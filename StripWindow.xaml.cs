@@ -48,19 +48,23 @@ public partial class StripWindow : Window
     {
         var t = _snapshot.Totals;
 
-        // Mention what matters most: a message, a session that needs attention, or the one that started working last.
+        // Mention what matters most: a message, a session that needs attention, or the work going on. A session is only named
+        // if it is the only one working; with more, naming one would be arbitrary, so the text says how many there are.
         var attention = ((App)Application.Current).Attention();
-        var active = _snapshot.Sessions.Where(s => s.State == SessionState.Working).MaxBy(s => s.StatusSinceUtc);
+        var working = _snapshot.Sessions.Where(s => s.State == SessionState.Working).ToList();
         bool message = DateTime.UtcNow < _messageUntil;
         bool alert = attention.Count > 0 && !message;
         bool alertIsError = alert && attention[0].State == SessionState.Stopped;
         string text = message ? _message
             : alert ? App.AlertText(attention[0])
-            : active != null ? (active.Activity != "" ? $"{active.Name}  ·  {active.Activity}" : active.Name)
+            : working.Count > 1 ? $"{working.Count} sessions are working"
+            : working.Count == 1 ? (working[0].Activity != "" ? $"{working[0].Name}  ·  {working[0].Activity}" : working[0].Name)
             : _snapshot.Sessions.Count == 0 ? "No sessions" : "No session is working";
+        // Pointing at the text shows it in full, or the names of the sessions if it only says how many are working.
+        string tip = !message && !alert && working.Count > 1 ? string.Join("\n", working.Select(s => s.Name)) : text;
 
         // Most of the time nothing has changed since a second ago; then there is nothing to draw.
-        var now = (t, text, alert, alertIsError, Theme.IsDark);
+        var now = (t, text, tip, alert, alertIsError, Theme.IsDark);
         if (now.Equals(_shown)) return;
         _shown = now;
 
@@ -73,7 +77,7 @@ public partial class StripWindow : Window
         Theme.Blink(NeedsDot, t.NeedsYou > 0);
 
         Now.Text = text;
-        Now.ToolTip = text;
+        Now.ToolTip = tip;
         Now.Visibility = ShowIf(!alert);
         Alert.Tag = text;
         Alert.SetResourceReference(BackgroundProperty, alertIsError ? "AlertStopped" : "Alert");
