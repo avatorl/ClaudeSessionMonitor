@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
+using ClaudeSessionMonitor.Core;
 using Microsoft.Win32;
 
 namespace ClaudeSessionMonitor;
@@ -22,11 +23,11 @@ public static class Theme
     public static Brush Dot(Tone tone) => Dots[tone];
     public static Brush Ink(Tone tone) => Inks[tone];
 
-    // The colour of the processor use: orange above 80%, red above 95%, otherwise the normal text colour (nothing).
-    public static Brush? CpuInk(int? percent) => percent switch
+    // The colour of the processor and memory use: orange or red if it is high, otherwise the normal text colour (nothing).
+    public static Brush? UsageInk(int? percent) => percent switch
     {
-        > 95 => Ink(Tone.Stopped),
-        > 80 => Ink(Tone.NeedsYou),
+        >= HighUse.Red => Ink(Tone.Stopped),
+        >= HighUse.Orange => Ink(Tone.NeedsYou),
         _ => null,
     };
 

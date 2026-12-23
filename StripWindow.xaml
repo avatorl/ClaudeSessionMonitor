@@ -59,12 +59,20 @@
                     </ControlTemplate>
                 </Button.Template>
             </Button>
+            <!-- The processor and memory use. Each is only there while it is high. -->
             <StackPanel x:Name="Cpu" Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,14,0" Visibility="Collapsed" ToolTip="Processor use of the whole PC">
                 <TextBlock Text="CPU" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0" />
                 <!-- The invisible widest value reserves the space, so nothing shifts when the number gets longer. -->
                 <Grid VerticalAlignment="Center">
                     <TextBlock Text="100%" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" Visibility="Hidden" />
                     <TextBlock x:Name="CpuValue" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" TextAlignment="Right" />
+                </Grid>
+            </StackPanel>
+            <StackPanel x:Name="Memory" Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,14,0" Visibility="Collapsed" ToolTip="Memory use of the whole PC">
+                <TextBlock Text="RAM" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <Grid VerticalAlignment="Center">
+                    <TextBlock Text="100%" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" Visibility="Hidden" />
+                    <TextBlock x:Name="MemoryValue" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" TextAlignment="Right" />
                 </Grid>
             </StackPanel>
         </StackPanel>

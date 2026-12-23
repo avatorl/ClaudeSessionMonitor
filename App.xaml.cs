@@ -21,6 +21,7 @@ public partial class App : Application
     private readonly CancellationTokenSource _stop = new();
     private readonly HashSet<string> _seenErrors = [];
     private readonly CpuMeter _cpu = new();
+    private readonly HighUse _highCpu = new(), _highMemory = new();
     private readonly TerminalLocator _terminals = new();
     private EventWaitHandle? _showSignal;
     private Forms.NotifyIcon? _tray;
@@ -106,7 +107,7 @@ public partial class App : Application
                 _window!.Show(snapshot);
                 _strip!.Show(snapshot);
                 UpdateIcon(snapshot);
-                UpdateCpu();
+                UpdateUsage();
                 // Separate from the rest, so that a terminal that does not answer cannot delay the list.
                 if (learning.IsCompleted) learning = Task.Run(() => _terminals.LearnTabs(snapshot.Sessions));
             }
@@ -120,16 +121,21 @@ public partial class App : Application
         }
     }
 
-    // Measures and shows the PC's processor use. If the user switched it off, or nothing is open to show it in, Windows
-    // is not asked for it at all.
-    private void UpdateCpu()
+    // Measures and shows the PC's processor and memory use: always in the full window, in the strip only while it is high.
+    // What the user switched off is not asked for at all, and neither is anything while no view is open to show it in.
+    private void UpdateUsage()
     {
         bool visible = _window!.IsVisible || _strip!.IsVisible;
         if (!visible || !Settings.Current.ShowCpu) _cpu.Reset();
-        int? percent = visible && Settings.Current.ShowCpu ? _cpu.Measure() : null;
-        string? text = !Settings.Current.ShowCpu ? null : percent == null ? "–" : $"{percent}%";
-        _window.ShowCpu(text, Theme.CpuInk(percent));
-        _strip!.ShowCpu(text, Theme.CpuInk(percent));
+        int? cpu = visible && Settings.Current.ShowCpu ? _cpu.Measure() : null;
+        int? memory = visible && Settings.Current.ShowMemory ? MemoryMeter.Measure() : null;
+
+        // A dash means that there is no value yet.
+        static string Text(int? percent) => percent == null ? "–" : $"{percent}%";
+        _window.ShowCpu(Settings.Current.ShowCpu ? Text(cpu) : null, Theme.UsageInk(cpu));
+        _window.ShowMemory(Settings.Current.ShowMemory ? Text(memory) : null, Theme.UsageInk(memory));
+        _strip!.ShowCpu(_highCpu.IsWorthShowing(cpu, DateTime.UtcNow) ? Text(cpu) : null, Theme.UsageInk(cpu));
+        _strip.ShowMemory(_highMemory.IsWorthShowing(memory, DateTime.UtcNow) ? Text(memory) : null, Theme.UsageInk(memory));
     }
 
     // Builds the tray icon and its right-click menu.
@@ -297,8 +303,8 @@ public partial class App : Application
             case nameof(Settings.AlwaysOnTop):
                 _window!.Topmost = Settings.Current.AlwaysOnTop;
                 break;
-            case nameof(Settings.ShowCpu):
-                UpdateCpu();
+            case nameof(Settings.ShowCpu) or nameof(Settings.ShowMemory):
+                UpdateUsage();
                 break;
             case nameof(Settings.ShowAllFinished) or nameof(Settings.KeepEndedMinutes):
                 _window!.Refresh();

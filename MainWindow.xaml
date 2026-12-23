@@ -205,7 +205,8 @@
                         <WrapPanel Grid.Row="6" Grid.ColumnSpan="2" Margin="0,6,0,0">
                             <CheckBox Content="Start with Windows" IsChecked="{Binding StartWithWindows}" ToolTip="Opens as the small strip when you sign in" />
                             <CheckBox Content="Always on top" IsChecked="{Binding AlwaysOnTop}" />
-                            <CheckBox Content="Show CPU usage" IsChecked="{Binding ShowCpu}" ToolTip="Processor use of the whole PC, not just of Claude" />
+                            <CheckBox Content="Show CPU usage" IsChecked="{Binding ShowCpu}" ToolTip="Processor use of the whole PC, not just of Claude. The strip shows it only from 75%." />
+                            <CheckBox Content="Show memory usage" IsChecked="{Binding ShowMemory}" ToolTip="Memory use of the whole PC, not just of Claude. The strip shows it only from 75%." />
                             <CheckBox Content="Collapse after switching to a session" IsChecked="{Binding CollapseAfterSwitch}" />
                             <CheckBox Content="Show all ended agents" IsChecked="{Binding ShowAllFinished}" ToolTip="Keeps ended agents in the list for as long as their session is open" />
                         </WrapPanel>
@@ -230,15 +231,25 @@
                     </ControlTemplate>
                 </Button.Template>
             </Button>
-            <!-- Bottom line: totals or a message on the left, the buttons for new and closed sessions and the processor use on the right. -->
+            <!-- Bottom line: totals or a message on the left, the buttons for new and closed sessions and the processor and memory use on the right. -->
             <DockPanel DockPanel.Dock="Bottom" Margin="18,8,18,12">
-                <StackPanel x:Name="Cpu" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="16,0,0,0" Visibility="Collapsed" ToolTip="Processor use of the whole PC">
-                    <TextBlock Text="CPU" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                    <!-- The invisible widest value reserves the space, so nothing shifts when the number gets longer. -->
-                    <Grid VerticalAlignment="Center">
-                        <TextBlock Text="100%" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" Visibility="Hidden" />
-                        <TextBlock x:Name="CpuValue" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" TextAlignment="Right" />
-                    </Grid>
+                <!-- Processor and memory use stand above each other, because a narrow window has no room for both side by side. -->
+                <StackPanel DockPanel.Dock="Right" VerticalAlignment="Bottom" Margin="16,0,0,0">
+                    <StackPanel x:Name="Cpu" Orientation="Horizontal" HorizontalAlignment="Right" Visibility="Collapsed" ToolTip="Processor use of the whole PC">
+                        <TextBlock Text="CPU" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <!-- The invisible widest value reserves the space, so nothing shifts when the number gets longer. -->
+                        <Grid VerticalAlignment="Center">
+                            <TextBlock Text="100%" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" Visibility="Hidden" />
+                            <TextBlock x:Name="CpuValue" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" TextAlignment="Right" />
+                        </Grid>
+                    </StackPanel>
+                    <StackPanel x:Name="Memory" Orientation="Horizontal" HorizontalAlignment="Right" Visibility="Collapsed" ToolTip="Memory use of the whole PC">
+                        <TextBlock Text="RAM" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <Grid VerticalAlignment="Center">
+                            <TextBlock Text="100%" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" Visibility="Hidden" />
+                            <TextBlock x:Name="MemoryValue" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" TextAlignment="Right" />
+                        </Grid>
+                    </StackPanel>
                 </StackPanel>
                 <Button x:Name="NewSession" DockPanel.Dock="Right" VerticalAlignment="Bottom" Margin="4,0,0,-4" Cursor="Hand" Click="NewSessionClicked"
                         ToolTip="Start Claude in a new Windows Terminal window (N)" AutomationProperties.Name="New session"

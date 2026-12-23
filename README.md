@@ -49,9 +49,11 @@ The strip shows how many there are of each, and leaves out colours with none. If
 
 Click the gear and tick **Start with Windows** to open the app automatically when you sign in. It then opens as the strip. You can also switch this off in Task Manager under **Startup apps**. If you move the app to another folder, tick it again.
 
-### CPU usage
+### CPU and memory usage
 
-The window and the strip also show how busy the processor of the whole PC is, for example `CPU 23%`. The number turns orange above 80% and red above 95%. Task Manager may show a somewhat different number, because it also takes the processor's current speed into account. You can switch this off in the settings; the app then doesn't measure it at all.
+The window also shows how busy the processor of the whole PC is and how full its memory is, for example `CPU 23%` and `RAM 50%`. The numbers turn orange from 75% and red from 90%. The strip shows each of them only from 75%, and until five seconds after it has dropped below that again.
+
+If the memory is nearly full, closing sessions or programs you don't need frees some. Task Manager may show a somewhat different CPU number, because it also takes the processor's current speed into account. You can switch each of the two off in the settings; the app then doesn't measure it at all.
 
 ### Keyboard
 
@@ -70,7 +72,7 @@ The two shortcuts for any program can be changed to `Ctrl+Shift+F12` and `Ctrl+S
 
 ### Settings
 
-Click the gear to choose dark or light colours, the text size, how transparent the glass is, the shortcuts, the default folder for new sessions, how many minutes ended agents stay in the list, and whether the app starts with Windows, shows the CPU usage, stays on top, collapses after you switch to a session or lists all ended agents. The app's version number is in the top right corner of the settings.
+Click the gear to choose dark or light colours, the text size, how transparent the glass is, the shortcuts, the default folder for new sessions, how many minutes ended agents stay in the list, and whether the app starts with Windows, shows the CPU and memory usage, stays on top, collapses after you switch to a session or lists all ended agents. The app's version number is in the top right corner of the settings.
 
 The glass at 0% is solid. Higher values let the blurred desktop shine through. Windows mixes grey and a fine grain into this effect, so the window looks grey even on top of black. For a clean dark window, choose 0%.
 

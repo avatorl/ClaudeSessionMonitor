@@ -105,6 +105,15 @@ public partial class StripWindow : Window
         else CpuValue.ClearValue(TextBlock.ForegroundProperty);
     }
 
+    // Shows the memory use, in the same way.
+    public void ShowMemory(string? text, Brush? colour)
+    {
+        Memory.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible;
+        MemoryValue.Text = text ?? "";
+        if (colour != null) MemoryValue.Foreground = colour;
+        else MemoryValue.ClearValue(TextBlock.ForegroundProperty);
+    }
+
     // Shows a message instead of the current activity for a few seconds.
     public void Say(string message)
     {
