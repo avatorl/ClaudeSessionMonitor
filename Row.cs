@@ -84,6 +84,7 @@ public sealed class Row(string key) : INotifyPropertyChanged
         _shown = now;
         PropertyChanged?.Invoke(this, new(string.Empty));
     }
+    // The values that are on the screen now.
     private (string, string, string, string, string, string, Brush, Brush, Thickness) _shown;
 
     // Writes a length of time in its largest useful units, such as "48s", "3m" or "2h 5m".
@@ -91,5 +92,6 @@ public sealed class Row(string key) : INotifyPropertyChanged
         t.TotalSeconds < 1 ? "0s" : t.TotalMinutes < 1 ? $"{t.Seconds}s" : t.TotalHours < 1 ? $"{t.Minutes}m"
         : t.TotalDays < 1 ? $"{t.Hours}h {t.Minutes}m" : $"{(int)t.TotalDays}d {t.Hours}h";
 
+    // Chooses the colours of the dot and the status text.
     private void Colour(Tone tone) => (Dot, Ink) = (Theme.Dot(tone), Theme.Ink(tone));
 }

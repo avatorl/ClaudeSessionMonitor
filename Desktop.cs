@@ -46,6 +46,8 @@ public static class Desktop
 
     // Windows' own number for the window. It is created first if the window has never been shown.
     private static IntPtr HandleOf(Window window) => new WindowInteropHelper(window).EnsureHandle();
+
+    // Translates a rectangle from Windows Forms into the app's own kind.
     private static Area ToArea(System.Drawing.Rectangle r) => new(r.Left, r.Top, r.Right, r.Bottom);
 
     // Declarations of the Windows functions used above.

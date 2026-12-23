@@ -1,6 +1,7 @@
 // Colours, text sizes and the glass effect shared by the main window and the strip.
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -29,6 +30,16 @@ public static class Theme
         >= 75 => Ink(Tone.NeedsYou),
         _ => null,
     };
+
+    // Fills in one of those numbers, or hides it together with its label if there is no text.
+    public static void ShowNumber(UIElement whole, TextBlock number, (string? Text, Brush? Colour) use)
+    {
+        whole.Visibility = use.Text == null ? Visibility.Collapsed : Visibility.Visible;
+        number.Text = use.Text ?? "";
+        if (use.Colour != null) number.Foreground = use.Colour;
+        // Back to the normal text colour, which follows the dark or light theme.
+        else number.ClearValue(TextBlock.ForegroundProperty);
+    }
 
     // Recalculates everything from the settings. The window and the strip refer to these values by name and change at once.
     public static void Apply()
@@ -148,6 +159,7 @@ public static class Theme
         Inks[tone] = Solid(IsDark ? dark : lightInk);
     }
 
+    // Makes a plain colour from its code. With eight digits, the first two say how opaque it is.
     private static Brush Solid(string color) => Frozen(new SolidColorBrush((Color)ColorConverter.ConvertFromString(color)));
 
     // Makes a colour unchangeable, which lets WPF draw it with less work.
@@ -171,6 +183,7 @@ public static class Blinking
     public static readonly DependencyProperty OnProperty = DependencyProperty.RegisterAttached("On", typeof(bool), typeof(Blinking),
         new PropertyMetadata(false, (element, change) => Theme.Blink((FrameworkElement)element, (bool)change.NewValue)));
 
+    // WPF finds these two by their names when it reads the layout file.
     public static bool GetOn(UIElement element) => (bool)element.GetValue(OnProperty);
     public static void SetOn(UIElement element, bool value) => element.SetValue(OnProperty, value);
 }

@@ -8,8 +8,10 @@ namespace ClaudeSessionMonitor.Core;
 // "read" returns those two counters; tests replace it with made-up numbers.
 public sealed class CpuMeter(Func<(long Idle, long Total)?> read)
 {
+    // The previous reading.
     private (long Idle, long Total)? _last;
 
+    // The normal meter, which asks Windows.
     public CpuMeter() : this(ReadWindowsCounters) { }
 
     // Returns the processor use since the previous call, from 0 to 100. Returns nothing the first time, because there

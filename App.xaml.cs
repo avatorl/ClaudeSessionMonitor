@@ -11,6 +11,10 @@ using Microsoft.Win32;
 using Drawing = System.Drawing;
 using Forms = System.Windows.Forms;
 
+// Load the Windows libraries that this app calls only from Windows' own folder. Otherwise Windows would look in the app's
+// folder first, where a harmful file with the same name could be waiting, for example among downloads.
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+
 namespace ClaudeSessionMonitor;
 
 public partial class App : Application
@@ -19,6 +23,7 @@ public partial class App : Application
     // Numbers by which Windows reports which of the two shortcuts was pressed.
     private const int ToggleKey = 1, WaitingKey = 2;
     private readonly CancellationTokenSource _stop = new();
+    // Errors the user has already been shown; the alert button leaves them out.
     private readonly HashSet<string> _seenErrors = [];
     private readonly CpuMeter _cpu = new();
     private readonly TerminalLocator _terminals = new();
@@ -28,9 +33,12 @@ public partial class App : Application
     private StripWindow? _strip;
     private DispatcherTimer? _save;
     private Snapshot _snapshot = Snapshot.Empty;
+    // The session that the alert button led to last, so that the next click goes to the next one.
     private string? _lastWaitingShown;
+    // The colour and number in the tray icon now. It is only drawn again when they change.
     private (Drawing.Color, int)? _iconShown;
 
+    // Prepares everything when the app starts: settings, both views, shortcuts and the tray icon. Then the watching begins.
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -129,13 +137,14 @@ public partial class App : Application
         int? cpu = visible && Settings.Current.ShowCpu ? _cpu.Measure() : null;
         int? memory = visible && Settings.Current.ShowMemory ? MemoryMeter.Measure() : null;
 
-        // A dash means that there is no value yet.
-        static string Text(int? percent) => percent == null ? "–" : $"{percent}%";
-        string? cpuText = Settings.Current.ShowCpu ? Text(cpu) : null, memoryText = Settings.Current.ShowMemory ? Text(memory) : null;
-        _window.ShowCpu(cpuText, Theme.UsageInk(cpu));
-        _window.ShowMemory(memoryText, Theme.UsageInk(memory));
-        _strip!.ShowCpu(cpuText, Theme.UsageInk(cpu));
-        _strip.ShowMemory(memoryText, Theme.UsageInk(memory));
+        var shownCpu = Describe(Settings.Current.ShowCpu, cpu);
+        var shownMemory = Describe(Settings.Current.ShowMemory, memory);
+        _window.ShowUsage(shownCpu, shownMemory);
+        _strip!.ShowUsage(shownCpu, shownMemory);
+
+        // No text means "hide it". A dash means that there is no value yet.
+        static (string?, System.Windows.Media.Brush?) Describe(bool wanted, int? percent) =>
+            (!wanted ? null : percent == null ? "–" : $"{percent}%", Theme.UsageInk(percent));
     }
 
     // Builds the tray icon and its right-click menu.

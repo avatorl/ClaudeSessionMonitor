@@ -44,6 +44,7 @@ public sealed record Snapshot(IReadOnlyList<SessionInfo> Sessions, string? Probl
 // How many sessions are in each state, and how many subagents are running.
 public readonly record struct Totals(int NeedsYou, int Stopped, int Working, int Idle, int Agents)
 {
+    // Counts the sessions of one look.
     public static Totals Of(IReadOnlyList<SessionInfo> sessions)
     {
         int needsYou = sessions.Count(s => s.State == SessionState.NeedsYou);

@@ -9,7 +9,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- app.manifest contains the version too. Change both. -->
-    <Version>1.3.1</Version>
+    <Version>1.3.2</Version>
     <!-- Tuned for a small app that runs all day: fewer threads and less memory matter more than peak speed. -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <TieredPGO>false</TieredPGO>

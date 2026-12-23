@@ -19,9 +19,11 @@ public partial class StripWindow : Window
     private bool _dragging;
     private string _message = "";
     private DateTime _messageUntil;
+    // Everything visible at the last drawing, to notice whether anything changed.
     private object? _shown;
     private long _appearedAt;
 
+    // Prepares the strip and gives it the glass look as soon as Windows has created it.
     public StripWindow()
     {
         InitializeComponent();
@@ -94,24 +96,14 @@ public partial class StripWindow : Window
         number.Text = count.ToString();
     }
 
+    // Something hidden takes up no room.
     private static Visibility ShowIf(bool condition) => condition ? Visibility.Visible : Visibility.Collapsed;
 
-    // Shows the processor use, or hides it if there is no text. Without a colour it looks like normal text.
-    public void ShowCpu(string? text, Brush? colour)
+    // Shows the processor and memory use. A number without a text is hidden.
+    public void ShowUsage((string? Text, Brush? Colour) cpu, (string? Text, Brush? Colour) memory)
     {
-        Cpu.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible;
-        CpuValue.Text = text ?? "";
-        if (colour != null) CpuValue.Foreground = colour;
-        else CpuValue.ClearValue(TextBlock.ForegroundProperty);
-    }
-
-    // Shows the memory use, in the same way.
-    public void ShowMemory(string? text, Brush? colour)
-    {
-        Memory.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible;
-        MemoryValue.Text = text ?? "";
-        if (colour != null) MemoryValue.Foreground = colour;
-        else MemoryValue.ClearValue(TextBlock.ForegroundProperty);
+        Theme.ShowNumber(Cpu, CpuValue, cpu);
+        Theme.ShowNumber(Memory, MemoryValue, memory);
     }
 
     // Shows a message instead of the current activity for a few seconds.
@@ -126,6 +118,7 @@ public partial class StripWindow : Window
     // land on it and undo the first, so clicks are ignored for half a second.
     private bool JustAppeared => Environment.TickCount64 - _appearedAt < 500;
 
+    // The orange or red button goes straight to the session it names.
     private void AlertClicked(object sender, RoutedEventArgs e)
     {
         if (!JustAppeared) ((App)Application.Current).GoToWaiting();
@@ -170,6 +163,7 @@ public partial class StripWindow : Window
         StayInPlace();
     }
 
+    // Notes the strip's place in the settings, so it returns there after a restart.
     private static void RememberPlace(int left, int top) => (Settings.Current.StripLeft, Settings.Current.StripTop) = (left, top);
 
     // The strip grows and shrinks with its content. While it is being dragged, the user decides where it is.

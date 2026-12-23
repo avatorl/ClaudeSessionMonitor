@@ -34,6 +34,7 @@ try
     TestPlacement();
     TestOddData();
     TestLeftovers();
+    TestMovedLog();
 }
 finally
 {
@@ -182,6 +183,12 @@ void TestOddData()
     var look = reader.Read();
     Check(look.Sessions.Count == 1 && look.Sessions[0].Activity == "Bash: Next step", "half an emoji in a log is tolerated");
 
+    // The same in a prompt that is written as one plain text. It ends the step before it.
+    File.AppendAllText(log, """{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1"}]}}""" + "\n"
+        + """{"type":"assistant","message":{"content":[{"type":"text","text":"Done"}]}}""" + "\n"
+        + """{"type":"user","message":{"content":"cut \ud83d"}}""" + "\n");
+    Check(reader.Read().Sessions[0].Activity == "Thinking", "half an emoji in a plain prompt is tolerated");
+
     // A date far outside the calendar.
     File.AppendAllText(log, """{"type":"assistant","isApiErrorMessage":true,"error":"rate_limit","quotaLimits":{"rateLimitType":"five_hour","resetsAt":99999999999999999},"message":{"content":[]}}""" + "\n");
     File.WriteAllText(Path.Combine(sessions, "1.json"), session.Replace("STATUS", "idle"));
@@ -262,6 +269,24 @@ void TestLeftovers()
     Check(SessionStarter.RecentFolders(home, 5) is [var only] && only == home, "an empty value in the history is tolerated");
 }
 
+// When the user changes the folder of a running session with /cd, Claude Code moves its log to another project folder.
+void TestMovedLog()
+{
+    string home = Path.Combine(root, "moved"), sessions = Directory.CreateDirectory(Path.Combine(home, "sessions")).FullName;
+    string old = Directory.CreateDirectory(Path.Combine(home, "projects", "Old")).FullName, next = Directory.CreateDirectory(Path.Combine(home, "projects", "New")).FullName;
+    string agents = Directory.CreateDirectory(Path.Combine(old, "s", "subagents")).FullName;
+    File.WriteAllText(Path.Combine(sessions, "1.json"), JsonSerializer.Serialize(new { pid = self.Id, sessionId = "s", procStart = selfStarted, status = "busy", name = "N", cwd = @"X:\p" }));
+    File.WriteAllText(Path.Combine(old, "s.jsonl"), ToolUse("a", "Bash", "description", "Before"));
+    File.WriteAllText(Path.Combine(agents, "agent-x.meta.json"), "{}");
+    var reader = new ClaudeReader(home, _ => new Dictionary<int, IntPtr>());
+    Check(reader.Read().Sessions is [{ Activity: "Bash: Before", Agents.Count: 1 }], "a session before its log is moved");
+
+    File.Move(Path.Combine(old, "s.jsonl"), Path.Combine(next, "s.jsonl"));
+    Directory.Move(Path.Combine(old, "s"), Path.Combine(next, "s"));
+    File.AppendAllText(Path.Combine(next, "s.jsonl"), ToolResult("a") + ToolUse("b", "Bash", "description", "After"));
+    Check(reader.Read().Sessions is [{ Activity: "Bash: After", Agents.Count: 1 }], "a log that was moved to another project folder is found again");
+}
+
 // The processor use is worked out from two readings of Windows' counters.
 void TestCpuMeter()
 {
@@ -277,6 +302,9 @@ void TestCpuMeter()
     meter.Reset();
     Check(readings == 5 && After(9000, 20000) == null && After(9250, 21000) == 75, "processor: starts afresh after a pause");
 }
+
+// The memory use Windows reports.
+void TestMemoryMeter() => Check(MemoryMeter.Measure() is > 0 and <= 100, "Windows' own memory value makes sense");
 
 // Windows return to their exact place, and to the nearest visible one if their monitor is gone.
 void TestPlacement()
@@ -296,17 +324,21 @@ void TestPlacement()
     Check(Placement.Strip(-6, 1080, 400, all) == (-6, 1080), "strip on a monitor below");
 }
 
+// A reader that remembers nothing yet, for the made-up Claude folder. No session is in a terminal.
 ClaudeReader NewReader() => new(root, _ => new Dictionary<int, IntPtr>());
 
+// Notes and shows the result of one check.
 void Check(bool ok, string what)
 {
     Console.WriteLine((ok ? "PASS  " : "FAIL  ") + what);
     if (!ok) failures++;
 }
 
+// The name, time and size of every file, to prove that reading changes nothing.
 List<(string, DateTime, long)> FileStates() =>
     new DirectoryInfo(root).GetFiles("*", SearchOption.AllDirectories).Select(f => (f.FullName, f.LastWriteTimeUtc, f.Length)).Order().ToList();
 
+// Writes a session file the way Claude Code does.
 void WriteSession(string file, int pid, string procStart, string sessionId, string status, string waitingFor = "") =>
     File.WriteAllText(Path.Combine(root, "sessions", file + ".json"), JsonSerializer.Serialize(new
     {
@@ -339,9 +371,6 @@ static string Error(string error, int status, string? limit = null, int resetsIn
     quotaLimits = limit == null ? null : new { rateLimitType = limit, resetsAt = DateTimeOffset.UtcNow.AddHours(resetsInHours).ToUnixTimeSeconds() },
     message = new { stop_reason = "stop_sequence", content = new object[] { new { type = "text", text = "The message" } } },
 });
-
-// The memory use Windows reports.
-void TestMemoryMeter() => Check(MemoryMeter.Measure() is > 0 and <= 100, "Windows' own memory value makes sense");
 
 // Lists the real sessions, without their content, and how long looking takes.
 static void ShowLive()

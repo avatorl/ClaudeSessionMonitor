@@ -19,12 +19,15 @@ public sealed class ClaudeReader(string claudeFolder, Func<IReadOnlyList<int>, I
     // A file that cannot be read this many times in a row is worth telling the user about.
     private const int FailuresBeforeWarning = 5;
 
-    // Things remembered between looks, so unchanged files are not read again.
+    // Things remembered between looks, so unchanged files are not read again. The first three are found by a file's path:
+    // the logs being followed, the descriptions of subagents, and how finished subagents ended.
     private readonly Dictionary<string, LogTail> _tails = [];
     private readonly Dictionary<string, (DateTime Written, AgentMeta Meta)> _metas = [];
     private readonly Dictionary<string, (DateTime LogWritten, StopError? Error)> _ended = [];
+    // Session id -> the project folder that holds its log, or when to look for that folder again.
     private readonly Dictionary<string, string> _projectOf = [];
     private readonly Dictionary<string, DateTime> _searchAgainAt = [];
+    // Session file -> what it said when it could last be read, and how often reading has failed since.
     private readonly Dictionary<string, (SessionInfo? Session, int Failures)> _lastGood = [];
 
     // Looks at files in subfolders too, and passes over folders that may not be opened.
@@ -263,20 +266,23 @@ public sealed class ClaudeReader(string claudeFolder, Func<IReadOnlyList<int>, I
     // Finds the project folder that holds a session's log. The folder name cannot be derived reliably, so look for the file.
     private string? FindProject(string sessionId)
     {
-        if (_projectOf.TryGetValue(sessionId, out string? known)) return known;
+        // Claude Code moves the log if the user changes the session's folder with /cd, so check that it is still there.
+        if (_projectOf.TryGetValue(sessionId, out string? known) && File.Exists(Path.Combine(known, sessionId + ".jsonl"))) return known;
         // A new session has no log until its first prompt. Don't search all project folders every second until then.
-        if (_searchAgainAt.TryGetValue(sessionId, out var again) && DateTime.UtcNow < again) return null;
+        if (_searchAgainAt.TryGetValue(sessionId, out var again) && DateTime.UtcNow < again) return known;
         string projects = Path.Combine(claudeFolder, "projects");
-        if (!Directory.Exists(projects)) return null;
+        if (!Directory.Exists(projects)) return known;
         string? found = Directory.EnumerateDirectories(projects)
             .Where(p => File.Exists(Path.Combine(p, sessionId + ".jsonl")))
             .MaxBy(p => File.GetLastWriteTimeUtc(Path.Combine(p, sessionId + ".jsonl")));
-        if (found != null)
+        if (found == null)
         {
-            _projectOf[sessionId] = found;
-            _searchAgainAt.Remove(sessionId);
+            _searchAgainAt[sessionId] = DateTime.UtcNow.AddSeconds(3);
+            return known;
         }
-        else _searchAgainAt[sessionId] = DateTime.UtcNow.AddSeconds(3);
+        if (known != null) ForgetFiles(known, sessionId);
+        _projectOf[sessionId] = found;
+        _searchAgainAt.Remove(sessionId);
         return found;
     }
 
@@ -307,15 +313,21 @@ public sealed class ClaudeReader(string claudeFolder, Func<IReadOnlyList<int>, I
         var alive = sessions.Select(s => s.SessionId).ToHashSet();
         foreach (string id in _projectOf.Keys.Where(id => !alive.Contains(id)).ToList())
         {
-            // The log and all subagent files of a session have paths that start with this.
-            string prefix = Path.Combine(_projectOf[id], id);
-            RemoveBelow(_tails, prefix);
-            RemoveBelow(_metas, prefix);
-            RemoveBelow(_ended, prefix);
+            ForgetFiles(_projectOf[id], id);
             _projectOf.Remove(id);
         }
         foreach (string id in _searchAgainAt.Keys.Where(id => !alive.Contains(id)).ToList()) _searchAgainAt.Remove(id);
         foreach (string file in _lastGood.Keys.Except(files).ToList()) _lastGood.Remove(file);
+    }
+
+    // Forgets everything remembered about the files of one session in this project folder.
+    private void ForgetFiles(string project, string sessionId)
+    {
+        // The log and all subagent files of a session have paths that start with this.
+        string prefix = Path.Combine(project, sessionId);
+        RemoveBelow(_tails, prefix);
+        RemoveBelow(_metas, prefix);
+        RemoveBelow(_ended, prefix);
     }
 
     // Forgets everything remembered about files whose path starts with this text.

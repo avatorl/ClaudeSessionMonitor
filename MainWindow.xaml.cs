@@ -26,6 +26,7 @@ public partial class MainWindow : Window
     // Where the app itself put the window. While it is still there, the user has not moved it.
     private Area? _putAt;
 
+    // Prepares the window: the list, the settings panel, and the reactions to messages from Windows.
     public MainWindow()
     {
         InitializeComponent();
@@ -117,6 +118,7 @@ public partial class MainWindow : Window
         Settings.Current.WindowPlace = new(place.Left, place.Top, place.Width, place.Height, maximized);
     }
 
+    // Where the window is. For a maximized or minimized one, this is the place it goes back to.
     private (Area Place, bool Maximized) CurrentPlace() =>
         WindowState == WindowState.Normal ? (Desktop.PlaceOf(this), false) : Desktop.NormalPlaceOf(this);
 
@@ -220,24 +222,14 @@ public partial class MainWindow : Window
             }.Where(part => part != ""));
     }
 
+    // Writes a number with its word in the singular or plural.
     private static string Count(int n, string word) => n == 1 ? $"1 {word}" : $"{n} {word}s";
 
-    // Shows the processor use, or hides it if there is no text. Without a colour it looks like normal text.
-    public void ShowCpu(string? text, Brush? colour)
+    // Shows the processor and memory use. A number without a text is hidden.
+    public void ShowUsage((string? Text, Brush? Colour) cpu, (string? Text, Brush? Colour) memory)
     {
-        Cpu.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible;
-        CpuValue.Text = text ?? "";
-        if (colour != null) CpuValue.Foreground = colour;
-        else CpuValue.ClearValue(TextBlock.ForegroundProperty);
-    }
-
-    // Shows the memory use, in the same way.
-    public void ShowMemory(string? text, Brush? colour)
-    {
-        Memory.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible;
-        MemoryValue.Text = text ?? "";
-        if (colour != null) MemoryValue.Foreground = colour;
-        else MemoryValue.ClearValue(TextBlock.ForegroundProperty);
+        Theme.ShowNumber(Cpu, CpuValue, cpu);
+        Theme.ShowNumber(Memory, MemoryValue, memory);
     }
 
     // Shows a message in the bottom line for a few seconds.
@@ -248,11 +240,13 @@ public partial class MainWindow : Window
         ShowSummary();
     }
 
+    // A click on a row goes to its session; for an agent, that is the session it belongs to.
     private void RowClicked(object sender, MouseButtonEventArgs e)
     {
         if (sender is ListBoxItem { DataContext: Row row }) App.GoTo(row.Session);
     }
 
+    // The orange or red button above the list.
     private void AlertClicked(object sender, RoutedEventArgs e) => App.GoToWaiting();
 
     private void NewSessionClicked(object sender, RoutedEventArgs e) => ChooseFolderForNewSession();
@@ -360,6 +354,7 @@ public partial class MainWindow : Window
         else FocusList();
     }
 
+    // The three buttons in the title bar.
     private void SettingsClicked(object sender, RoutedEventArgs e) => ToggleSettings();
     private void CollapseClicked(object sender, RoutedEventArgs e) => App.Collapse();
     private void HideClicked(object sender, RoutedEventArgs e) => Conceal();

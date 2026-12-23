@@ -54,6 +54,7 @@ public static class SessionStarter
         return found.OrderByDescending(s => s.ClosedUtc).Take(most).Select(s => new ClosedSession(s.Id, TitleIn(s.Log), s.Folder, s.ClosedUtc)).ToList();
     }
 
+    // The name Claude Code gives the log folder of a project folder.
     private static string ProjectName(string folder) => string.Concat(folder.Select(c => char.IsAsciiLetterOrDigit(c) ? c : '-'));
 
     // Returns the session's title: the name the user gave it, or else the one Claude made up. Claude Code repeats both in

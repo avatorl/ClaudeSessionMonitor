@@ -156,7 +156,7 @@ public sealed class LogTail(string path, bool isSubagentLog, int firstRead = Log
     {
         Interrupted = false;
         Error = null;
-        if (content.ValueKind == JsonValueKind.String) NoteText(content.GetString() ?? "");
+        if (content.ValueKind == JsonValueKind.String) NoteText(content.TextValue());
         else if (content.ValueKind == JsonValueKind.Array)
             foreach (var block in content.EnumerateArray())
             {
@@ -195,7 +195,7 @@ public sealed class LogTail(string path, bool isSubagentLog, int firstRead = Log
         if (root.Number("apiErrorStatus") >= 500) return new("Claude's server had a problem", "Tell Claude to continue, or try again later", at, null);
 
         // Anything else: Claude Code's own explanation is the best one available.
-        string text = content.ValueKind == JsonValueKind.String ? content.GetString() ?? ""
+        string text = content.ValueKind == JsonValueKind.String ? content.TextValue()
             : content.ValueKind == JsonValueKind.Array
                 ? string.Join(" ", content.EnumerateArray().Where(b => b.ValueKind == JsonValueKind.Object).Select(b => b.Text("text"))) : "";
         return new("Stopped by an error", text != "" ? Shorten(text) : "Look in the session for details", at, null);
@@ -244,31 +244,5 @@ public sealed class LogTail(string path, bool isSubagentLog, int firstRead = Log
         // Some symbols, such as emoji, take two places; don't cut one in half.
         int cut = char.IsHighSurrogate(line[longest - 2]) ? longest - 2 : longest - 1;
         return line[..cut] + "…";
-    }
-}
-
-// Small helpers that read a JSON field and return a harmless default if it is missing or of another type.
-// Claude Code's files are not a documented format, so no field can be taken for granted.
-public static class JsonHelpers
-{
-    public static string Text(this JsonElement e, string name)
-    {
-        if (!e.Has(name, out var v) || v.ValueKind != JsonValueKind.String) return "";
-        try { return v.GetString() ?? ""; }
-        // Claude Code sometimes shortens a text in the middle of an emoji, and half an emoji is not valid text.
-        catch (InvalidOperationException) { return ""; }
-    }
-
-    public static bool Flag(this JsonElement e, string name) =>
-        e.Has(name, out var v) && v.ValueKind == JsonValueKind.True;
-
-    public static long Number(this JsonElement e, string name) =>
-        e.Has(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out long n) ? n : 0;
-
-    // Looks up a field. Anything that is not a group of named fields, such as a list, simply doesn't have it.
-    private static bool Has(this JsonElement e, string name, out JsonElement value)
-    {
-        value = default;
-        return e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out value);
     }
 }
