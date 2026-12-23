@@ -204,6 +204,7 @@
                             <CheckBox Content="Show CPU usage" IsChecked="{Binding ShowCpu}" ToolTip="Processor use of the whole PC, not just of Claude" />
                             <CheckBox Content="Collapse after switching to a session" IsChecked="{Binding CollapseAfterSwitch}" />
                             <CheckBox Content="Show all ended agents" IsChecked="{Binding ShowAllFinished}" ToolTip="Keeps ended agents in the list for as long as their session is open" />
+                            <TextBlock x:Name="VersionText" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" FontSize="{DynamicResource SizeSmall}" />
                         </WrapPanel>
                     </Grid>
                 </Border>

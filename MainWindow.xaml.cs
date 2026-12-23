@@ -31,6 +31,8 @@ public partial class MainWindow : Window
         InitializeComponent();
         List.ItemsSource = _rows;
         SettingsPanel.DataContext = Settings.Current;
+        // The version comes from the project file, through the app itself.
+        VersionText.Text = $"Version {typeof(App).Assembly.GetName().Version?.ToString(3)}";
         // Press the choice buttons that match the saved settings.
         foreach (RadioButton b in ThemeChoices.Children) b.IsChecked = (string)b.Tag == Settings.Current.Theme.ToString();
         foreach (RadioButton b in ShortcutChoices.Children) b.IsChecked = (string)b.Tag == Settings.Current.Shortcut.ToString();
