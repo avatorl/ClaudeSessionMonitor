@@ -106,6 +106,9 @@ public partial class StripWindow : Window
         Theme.ShowNumber(Memory, MemoryValue, memory);
     }
 
+    // Shows which sounds are on, or hides the button if there is no plugin that makes sounds.
+    public void ShowSound(SoundMode? mode) => Theme.ShowSound(Sound, mode);
+
     // Shows a message instead of the current activity for a few seconds.
     public void Say(string message)
     {
@@ -122,6 +125,11 @@ public partial class StripWindow : Window
     private void AlertClicked(object sender, RoutedEventArgs e)
     {
         if (!JustAppeared) ((App)Application.Current).GoToWaiting();
+    }
+
+    private void SoundClicked(object sender, RoutedEventArgs e)
+    {
+        if (!JustAppeared) ((App)Application.Current).SwitchSound();
     }
 
     // Appears where the user left it. The very first time, that is the top centre of the monitor the main window is on.

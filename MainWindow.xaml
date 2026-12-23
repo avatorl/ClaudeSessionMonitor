@@ -144,7 +144,10 @@
                     <Button Style="{StaticResource BarButton}" Content="&#xE70E;" ToolTip="Collapse to a strip (Esc)" AutomationProperties.Name="Collapse to strip" Click="CollapseClicked" />
                     <Button Style="{StaticResource BarButton}" Content="&#xE8BB;" ToolTip="Hide (the app stays next to the clock)" AutomationProperties.Name="Hide" Click="HideClicked" />
                 </StackPanel>
-                <TextBlock Text="Claude Session Monitor" FontWeight="SemiBold" Margin="16,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="Claude Session Monitor" FontWeight="SemiBold" Margin="16,0,8,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <!-- Only there if the plugin that makes the sounds is switched on. It stands here because some programs draw their
+                     own buttons next to the ones on the right. -->
+                <Button x:Name="Sound" Style="{StaticResource BarButton}" Width="34" HorizontalAlignment="Left" Visibility="Collapsed" Click="SoundClicked" />
             </DockPanel>
             <Border DockPanel.Dock="Top" Height="1" Background="{DynamicResource Line}" />
 

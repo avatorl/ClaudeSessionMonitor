@@ -27,6 +27,8 @@ public partial class App : Application
     private readonly HashSet<string> _seenErrors = [];
     private readonly CpuMeter _cpu = new();
     private readonly TerminalLocator _terminals = new();
+    // Whether the plugin that makes the sounds is there. Without it, the sound buttons are hidden.
+    private bool _hasSounds;
     private EventWaitHandle? _showSignal;
     private Forms.NotifyIcon? _tray;
     private MainWindow? _window;
@@ -100,13 +102,14 @@ public partial class App : Application
     private async Task WatchAsync()
     {
         var reader = new ClaudeReader(ClaudeReader.DefaultFolder, _terminals.Find);
+        var sounds = new SoundSwitch(ClaudeReader.DefaultFolder);
         var learning = Task.CompletedTask;
         while (!_stop.IsCancellationRequested)
         {
             // Whatever goes wrong in one round must not end the watching; the next round starts afresh.
             try
             {
-                var snapshot = await Task.Run(reader.Read, _stop.Token);
+                (var snapshot, _hasSounds) = await Task.Run(() => (reader.Read(), sounds.PluginIsOn()), _stop.Token);
                 if (_stop.IsCancellationRequested) return;
                 _snapshot = snapshot;
                 // Forget seen errors that are over, so that the same trouble tomorrow is pointed out again.
@@ -115,6 +118,7 @@ public partial class App : Application
                 _strip!.Show(snapshot);
                 UpdateIcon(snapshot);
                 UpdateUsage();
+                ShowSound();
                 // Separate from the rest, so that a terminal that does not answer cannot delay the list.
                 if (learning.IsCompleted) learning = Task.Run(() => _terminals.LearnTabs(snapshot.Sessions));
             }
@@ -145,6 +149,25 @@ public partial class App : Application
         // No text means "hide it". A dash means that there is no value yet.
         static (string?, System.Windows.Media.Brush?) Describe(bool wanted, int? percent) =>
             (!wanted ? null : percent == null ? "–" : $"{percent}%", Theme.UsageInk(percent));
+    }
+
+    // Shows in both views which sounds are on. The user can also change that with the plugin's /sound command.
+    private void ShowSound()
+    {
+        SoundMode? mode = _hasSounds ? SoundSwitch.Current : null;
+        _window!.ShowSound(mode);
+        _strip!.ShowSound(mode);
+    }
+
+    // Switches the sounds of all Claude sessions to the next setting: on, only alerts, off.
+    public void SwitchSound()
+    {
+        try { SoundSwitch.Set(SoundSwitch.After(SoundSwitch.Current)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            Say($"Windows did not allow changing the sound setting. Type /sound in a Claude session instead. (Details: {e.Message})");
+        }
+        ShowSound();
     }
 
     // Builds the tray icon and its right-click menu.

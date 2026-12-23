@@ -76,7 +76,11 @@ Click the gear to choose dark or light colours, the text size, how transparent t
 
 The glass at 0% is solid. Higher values let the blurred desktop shine through. Windows mixes grey and a fine grain into this effect, so the window looks grey even on top of black. For a clean dark window, choose 0%.
 
-The app makes no sounds and shows no Windows notifications. If you want those, use the `sound-and-toast` plugin from [forclaude-plugins](https://github.com/avatorl/forclaude-plugins).
+### Sounds
+
+The app makes no sounds and shows no Windows notifications itself. If you want those, use the `sound-and-toast` plugin for Claude Code from [forclaude-plugins](https://github.com/avatorl/forclaude-plugins).
+
+If that plugin is switched on, a sound button appears in the strip and next to the title of the window. Each click goes to the next setting, for all sessions at once: all sounds (loudspeaker), important alerts only (bell), no sounds (crossed-out loudspeaker). It is the same setting as the plugin's `/sound` command. Without the plugin there is no button.
 
 ## How it works
 
@@ -88,7 +92,7 @@ While Claude Code runs, it keeps notes on your PC: which sessions are open, and 
 
 ## Privacy
 
-The app only reads Claude Code's files and sends nothing over the network. The only file it writes is its own `%APPDATA%\ClaudeSessionMonitor\settings.json`, which holds your settings and the positions of the window and the strip. You can delete it while the app is closed to go back to the normal settings. If you tick **Start with Windows**, the app also adds itself to your Windows startup list, and unticking removes it again. The first time the downloaded app starts, .NET also unpacks a few of its own helper files into `%TEMP%\.net`.
+The app only reads Claude Code's files and sends nothing over the network. The only file it writes is its own `%APPDATA%\ClaudeSessionMonitor\settings.json`, which holds your settings and the positions of the window and the strip. You can delete it while the app is closed to go back to the normal settings. If you tick **Start with Windows**, the app also adds itself to your Windows startup list, and unticking removes it again. If you click the sound button of the `sound-and-toast` plugin, the app changes that plugin's setting, the Windows user variable `CLI_SOUND`. The first time the downloaded app starts, .NET also unpacks a few of its own helper files into `%TEMP%\.net`.
 
 ## If something doesn't work
 

@@ -29,6 +29,7 @@ try
     TestManyAgents();
     TestCpuMeter();
     TestMemoryMeter();
+    TestSoundSwitch();
     TestRecentFolders();
     TestClosedSessions();
     TestPlacement();
@@ -305,6 +306,25 @@ void TestCpuMeter()
 
 // The memory use Windows reports.
 void TestMemoryMeter() => Check(MemoryMeter.Measure() is > 0 and <= 100, "Windows' own memory value makes sense");
+
+// The sound button only appears with the plugin, and goes through the settings in the right order. Nothing is changed here.
+void TestSoundSwitch()
+{
+    string folder = Directory.CreateDirectory(Path.Combine(root, "sounds")).FullName, settings = Path.Combine(folder, "settings.json");
+    var sounds = new SoundSwitch(folder);
+    int minute = 0;
+    // Each version of the file gets its own time, as if it had been changed a minute later.
+    bool With(string text) { File.WriteAllText(settings, text); File.SetLastWriteTimeUtc(settings, DateTime.UtcNow.AddMinutes(++minute)); return sounds.PluginIsOn(); }
+    Check(!sounds.PluginIsOn(), "no sound button without settings of Claude Code");
+    Check(!With("{}") && !With("[]") && !With("""{"enabledPlugins":{"other@x":true}}"""), "no sound button without the plugin");
+    Check(With("""{"enabledPlugins":{"sound-and-toast@avatorl":true}}"""), "sound button with the plugin");
+    Check(With("{\"enabledPl"), "a half-written settings file keeps the sound button");
+    Check(!With("""{"enabledPlugins":{"sound-and-toast@avatorl":false}}"""), "no sound button if the plugin is switched off");
+    Check(SoundSwitch.Parse("On") == SoundMode.On && SoundSwitch.Parse("alerts") == SoundMode.Alerts
+        && SoundSwitch.Parse(null) == SoundMode.Off && SoundSwitch.Parse("?") == SoundMode.Off, "sound settings are understood");
+    Check(SoundSwitch.After(SoundMode.On) == SoundMode.Alerts && SoundSwitch.After(SoundMode.Alerts) == SoundMode.Off
+        && SoundSwitch.After(SoundMode.Off) == SoundMode.On, "a click goes from on to alerts to off");
+}
 
 // Windows return to their exact place, and to the nearest visible one if their monitor is gone.
 void TestPlacement()

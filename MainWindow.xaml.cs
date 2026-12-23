@@ -232,6 +232,9 @@ public partial class MainWindow : Window
         Theme.ShowNumber(Memory, MemoryValue, memory);
     }
 
+    // Shows which sounds are on, or hides the button if there is no plugin that makes sounds.
+    public void ShowSound(SoundMode? mode) => Theme.ShowSound(Sound, mode);
+
     // Shows a message in the bottom line for a few seconds.
     public void Say(string message)
     {
@@ -354,7 +357,8 @@ public partial class MainWindow : Window
         else FocusList();
     }
 
-    // The three buttons in the title bar.
+    // The buttons in the title bar.
+    private void SoundClicked(object sender, RoutedEventArgs e) => App.SwitchSound();
     private void SettingsClicked(object sender, RoutedEventArgs e) => ToggleSettings();
     private void CollapseClicked(object sender, RoutedEventArgs e) => App.Collapse();
     private void HideClicked(object sender, RoutedEventArgs e) => Conceal();

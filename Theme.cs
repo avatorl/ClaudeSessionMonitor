@@ -1,10 +1,12 @@
 // Colours, text sizes and the glass effect shared by the main window and the strip.
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
+using ClaudeSessionMonitor.Core;
 using Microsoft.Win32;
 
 namespace ClaudeSessionMonitor;
@@ -39,6 +41,25 @@ public static class Theme
         if (use.Colour != null) number.Foreground = use.Colour;
         // Back to the normal text colour, which follows the dark or light theme.
         else number.ClearValue(TextBlock.ForegroundProperty);
+    }
+
+    // Gives a sound button the icon and explanation for this setting, or hides it if there is none.
+    public static void ShowSound(Button button, SoundMode? mode)
+    {
+        // This is called every second, but there is rarely anything to change.
+        if (Equals(button.Tag, mode)) return;
+        button.Tag = mode;
+        button.Visibility = mode == null ? Visibility.Collapsed : Visibility.Visible;
+        // The icons are a loudspeaker, a bell and a crossed-out loudspeaker.
+        (button.Content, string tip) = mode switch
+        {
+            SoundMode.On => ("\uE767", "Claude's sounds are on. Click for important alerts only."),
+            SoundMode.Alerts => ("\uEA8F", "Only important alerts make a sound. Click to turn all sounds off."),
+            _ => ("\uE74F", "Claude's sounds are off. Click to turn them on."),
+        };
+        button.ToolTip = tip;
+        AutomationProperties.SetName(button, tip);
+        button.SetResourceReference(Control.ForegroundProperty, mode == SoundMode.Off ? "Muted" : "Text");
     }
 
     // Recalculates everything from the settings. The window and the strip refer to these values by name and change at once.
