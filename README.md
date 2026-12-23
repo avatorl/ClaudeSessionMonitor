@@ -70,7 +70,7 @@ The two shortcuts for any program can be changed to `Ctrl+Shift+F12` and `Ctrl+S
 
 ### Settings
 
-Click the gear to choose dark or light colours, the text size, how transparent the glass is, the shortcuts, the default folder for new sessions, how many minutes ended agents stay in the list, and whether the app starts with Windows, shows the CPU usage, stays on top, collapses after you switch to a session or lists all ended agents. The app's version number is at the bottom of the settings.
+Click the gear to choose dark or light colours, the text size, how transparent the glass is, the shortcuts, the default folder for new sessions, how many minutes ended agents stay in the list, and whether the app starts with Windows, shows the CPU usage, stays on top, collapses after you switch to a session or lists all ended agents. The app's version number is in the top right corner of the settings.
 
 The glass at 0% is solid. Higher values let the blurred desktop shine through. Windows mixes grey and a fine grain into this effect, so the window looks grey even on top of black. For a clean dark window, choose 0%.
 

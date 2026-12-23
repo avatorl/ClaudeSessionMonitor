@@ -157,11 +157,15 @@
                             <RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition />
                         </Grid.RowDefinitions>
                         <TextBlock Style="{StaticResource Label}" Text="Colours" />
-                        <WrapPanel x:Name="ThemeChoices" Grid.Column="1" VerticalAlignment="Center">
-                            <RadioButton Style="{StaticResource Choice}" GroupName="Theme" Content="Same as Windows" Tag="Automatic" Checked="ThemeChosen" />
-                            <RadioButton Style="{StaticResource Choice}" GroupName="Theme" Content="Dark" Tag="Dark" Checked="ThemeChosen" />
-                            <RadioButton Style="{StaticResource Choice}" GroupName="Theme" Content="Light" Tag="Light" Checked="ThemeChosen" />
-                        </WrapPanel>
+                        <DockPanel Grid.Column="1">
+                            <!-- The app's version, in the top right corner. In a narrow window the choices beside it continue on the next line. -->
+                            <TextBlock x:Name="VersionText" DockPanel.Dock="Right" VerticalAlignment="Top" Foreground="{DynamicResource Muted}" FontSize="{DynamicResource SizeSmall}" />
+                            <WrapPanel x:Name="ThemeChoices" VerticalAlignment="Center">
+                                <RadioButton Style="{StaticResource Choice}" GroupName="Theme" Content="Same as Windows" Tag="Automatic" Checked="ThemeChosen" />
+                                <RadioButton Style="{StaticResource Choice}" GroupName="Theme" Content="Dark" Tag="Dark" Checked="ThemeChosen" />
+                                <RadioButton Style="{StaticResource Choice}" GroupName="Theme" Content="Light" Tag="Light" Checked="ThemeChosen" />
+                            </WrapPanel>
+                        </DockPanel>
                         <TextBlock Grid.Row="1" Style="{StaticResource Label}" Text="Text size" />
                         <DockPanel Grid.Row="1" Grid.Column="1" VerticalAlignment="Center">
                             <TextBlock DockPanel.Dock="Right" Text="{Binding FontSize}" Width="44" TextAlignment="Right" />
@@ -204,7 +208,6 @@
                             <CheckBox Content="Show CPU usage" IsChecked="{Binding ShowCpu}" ToolTip="Processor use of the whole PC, not just of Claude" />
                             <CheckBox Content="Collapse after switching to a session" IsChecked="{Binding CollapseAfterSwitch}" />
                             <CheckBox Content="Show all ended agents" IsChecked="{Binding ShowAllFinished}" ToolTip="Keeps ended agents in the list for as long as their session is open" />
-                            <TextBlock x:Name="VersionText" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" FontSize="{DynamicResource SizeSmall}" />
                         </WrapPanel>
                     </Grid>
                 </Border>
