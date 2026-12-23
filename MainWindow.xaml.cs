@@ -19,7 +19,6 @@ namespace ClaudeSessionMonitor;
 
 public partial class MainWindow : Window
 {
-    private static readonly TimeSpan RecentlyFinished = TimeSpan.FromMinutes(10);
     private readonly ObservableCollection<Row> _rows = [];
     private Snapshot _snapshot = Snapshot.Empty;
     private string _message = "";
@@ -198,10 +197,9 @@ public partial class MainWindow : Window
         ShowSummary();
     }
 
-    // Finished and stopped agents disappear after a while unless the user wants to see all of them.
+    // Ended agents disappear after the time chosen in the settings, unless the user wants to see all of them.
     private bool IsShown(AgentInfo a) =>
-        Settings.Current.ShowAllFinished || a.State is AgentState.Running or AgentState.Quiet
-        || DateTime.UtcNow - a.LastActivityUtc < RecentlyFinished;
+        Settings.Current.ShowAllFinished || a.IsRecent(DateTime.UtcNow, TimeSpan.FromMinutes(Settings.Current.KeepEndedMinutes));
 
     // Fills the bottom line: a recent message or problem if there is one, otherwise the totals.
     private void ShowSummary()
@@ -294,6 +292,7 @@ public partial class MainWindow : Window
         return item;
     }
 
+    // Lets the user choose the default folder in the normal Windows dialog.
     private void DefaultFolderClicked(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFolderDialog { Title = "Choose the default folder for new Claude sessions", InitialDirectory = Settings.Current.DefaultFolder };
@@ -329,7 +328,7 @@ public partial class MainWindow : Window
             else App.Collapse();
         }
         else if (e.Key == Key.Enter && List.IsKeyboardFocusWithin && List.SelectedItem is Row row) App.GoTo(row.Session);
-        // A: go to the session that needs approval or an answer.
+        // A: go to the session that needs approval or an answer, or that was stopped by an error.
         else if (e.Key == Key.A && Keyboard.Modifiers == ModifierKeys.None) App.GoToWaiting();
         // N: start a new session.
         else if (e.Key == Key.N && Keyboard.Modifiers == ModifierKeys.None) ChooseFolderForNewSession();
@@ -342,6 +341,7 @@ public partial class MainWindow : Window
     // Puts the keyboard in the list, so that number keys and arrows work at once.
     public void FocusList() => List.Focus();
 
+    // Opens or closes the settings panel. Closing it gives the keyboard back to the list.
     private void ToggleSettings()
     {
         SettingsPanel.Visibility = SettingsPanel.IsVisible ? Visibility.Collapsed : Visibility.Visible;

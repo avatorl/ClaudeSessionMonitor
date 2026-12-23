@@ -36,7 +36,15 @@ public partial class App : Application
         base.OnStartup(e);
 
         // Only one copy runs at a time. A second start just asks the first one to show its window.
-        _showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, InstanceName, out bool first);
+        bool first;
+        try { _showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, InstanceName, out first); }
+        // Windows doesn't let a normal program signal one that runs as administrator.
+        catch (UnauthorizedAccessException)
+        {
+            MessageBox.Show("Claude Session Monitor is already running as administrator. Use its round icon next to the clock, or exit it there and start it again normally.", "Claude Session Monitor");
+            Shutdown();
+            return;
+        }
         if (!first)
         {
             // Windows only lets the program the user just started come to the front; pass that right on.
@@ -51,6 +59,7 @@ public partial class App : Application
             problem.Handled = true;
             Say($"Something went wrong, but the app keeps running. If it happens again, exit and restart it. (Details: {problem.Exception.Message})");
         };
+        // Show the window whenever a second start gives the signal (see above). -1 means: wait without a time limit.
         ThreadPool.RegisterWaitForSingleObject(_showSignal, (_, _) => Dispatcher.BeginInvoke(ShowWindow), null, -1, false);
 
         Settings.Load();
@@ -65,6 +74,8 @@ public partial class App : Application
         // Follow Windows when the user switches it between dark and light mode.
         SystemEvents.UserPreferenceChanged += WindowsLookChanged;
         SystemEvents.DisplaySettingsChanged += MonitorsChanged;
+        SystemEvents.TimeChanged += ClockChanged;
+        // Windows reports the shortcuts to a window, so the full window must exist and pass them on, even while it is hidden.
         HwndSource.FromHwnd(new WindowInteropHelper(_window).EnsureHandle())!.AddHook(OnWindowMessage);
         RegisterShortcut();
         CreateTray();
@@ -203,12 +214,13 @@ public partial class App : Application
             Say("This session is not running in a Windows Terminal window, so there is no tab to show.");
             return;
         }
-        bool found = await Task.Run(() => _terminals.Show(s));
+        var sessions = _snapshot.Sessions;
+        bool found = await Task.Run(() => _terminals.Show(s, sessions));
         if (!found) Say("The terminal window is in front, but the right tab could not be identified. Please pick the tab yourself this time.");
         else if (Settings.Current.CollapseAfterSwitch && _window!.IsVisible) Collapse();
     }
 
-    // The numbers of all sessions that are running now.
+    // The identification numbers of all sessions that are running now.
     public HashSet<string> RunningSessions() => _snapshot.Sessions.Select(s => s.SessionId).ToHashSet();
 
     // Starts Claude in a new terminal window, with a closed session if one is given. The session appears in the list by
@@ -237,8 +249,8 @@ public partial class App : Application
             Say(reopen != null ? $"Reopening {reopen.Name}" : $"Starting Claude in {folder}");
             if (Settings.Current.CollapseAfterSwitch && _window!.IsVisible) Collapse();
         }
-        // Windows could not find or start Windows Terminal.
-        catch (Win32Exception e)
+        // Windows Terminal was not found or could not be started.
+        catch (Exception e) when (e is Win32Exception or FileNotFoundException)
         {
             Say($"Windows Terminal could not be started. Install or repair it from the Microsoft Store and try again. (Details: {e.Message})");
         }
@@ -251,6 +263,7 @@ public partial class App : Application
         _strip!.Say(message);
     }
 
+    // Writes the settings file, and tells the user if that fails.
     private void SaveSettings()
     {
         _save!.Stop();
@@ -267,6 +280,10 @@ public partial class App : Application
             if (Autostart.Problem is { } problem) Say(problem);
             return;
         }
+        // If the settings file could not be read, the user's own choices may still be in it. The app noting where its windows
+        // are is no reason to replace it then; only a choice the user makes now is.
+        if (Settings.Current.FileIsUnread
+            && e.PropertyName is (nameof(Settings.StripLeft) or nameof(Settings.StripTop) or nameof(Settings.WindowPlace))) return;
         _save!.Stop();
         _save.Start();
         switch (e.PropertyName)
@@ -283,12 +300,13 @@ public partial class App : Application
             case nameof(Settings.ShowCpu):
                 UpdateCpu();
                 break;
-            case nameof(Settings.ShowAllFinished):
+            case nameof(Settings.ShowAllFinished) or nameof(Settings.KeepEndedMinutes):
                 _window!.Refresh();
                 break;
         }
     }
 
+    // Gives both views the current colours, text size and glass.
     private void RefreshLook()
     {
         Theme.Apply();
@@ -301,6 +319,10 @@ public partial class App : Application
     // A monitor was connected, removed or resized, so the strip may have to move.
     private void MonitorsChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(_strip!.StayInPlace);
 
+    // The clock or time zone was changed. .NET remembers the time zone, so it must be told to look it up again.
+    private void ClockChanged(object? sender, EventArgs e) => TimeZoneInfo.ClearCachedData();
+
+    // The user changed something about how Windows looks. It only matters here if the app follows Windows' dark or light mode.
     private void WindowsLookChanged(object sender, UserPreferenceChangedEventArgs e)
     {
         if (e.Category == UserPreferenceCategory.General && Settings.Current.Theme == ThemeChoice.Automatic)
@@ -315,6 +337,7 @@ public partial class App : Application
         UnregisterHotKey(handle, ToggleKey);
         UnregisterHotKey(handle, WaitingKey);
         const uint alt = 1, ctrl = 2, shift = 4, noRepeat = 0x4000, end = 0x23, home = 0x24, f11 = 0x7A, f12 = 0x7B;
+        // The single "&" is on purpose: unlike "&&", it asks for the second shortcut even if the first one was refused.
         bool accepted = Settings.Current.Shortcut switch
         {
             ShortcutChoice.CtrlAltHome => RegisterHotKey(handle, ToggleKey, ctrl | alt | noRepeat, home)
@@ -326,6 +349,7 @@ public partial class App : Application
         if (!accepted) Say("Another program already uses one of these keyboard shortcuts. Please choose the other pair in the settings.");
     }
 
+    // Receives the messages Windows sends to the full window, and reacts when one says that a shortcut was pressed.
     private IntPtr OnWindowMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         const int shortcutPressed = 0x0312;
@@ -346,6 +370,7 @@ public partial class App : Application
         string tip = $"Claude: {snapshot.Sessions.Count} sessions, {t.Working} working, {t.NeedsYou} need you, {t.Stopped} stopped, {agents} agents";
         if (_tray!.Text != tip) _tray.Text = tip;
 
+        // These are the dark-mode colours of Theme.Apply. Change them in both places.
         var color = t.NeedsYou > 0 ? Drawing.Color.FromArgb(255, 123, 84)     // orange: a session needs the user
             : Attention().Count > 0 ? Drawing.Color.FromArgb(255, 79, 109)    // red: stopped by an error, not looked at yet
             : t.Working > 0 ? Drawing.Color.FromArgb(61, 220, 132)            // green: working
@@ -385,6 +410,7 @@ public partial class App : Application
         if (_save?.IsEnabled == true) Settings.Current.Save();
         SystemEvents.UserPreferenceChanged -= WindowsLookChanged;
         SystemEvents.DisplaySettingsChanged -= MonitorsChanged;
+        SystemEvents.TimeChanged -= ClockChanged;
         // Without this the icon would stay next to the clock until the mouse passes over it.
         _tray?.Dispose();
         base.OnExit(e);

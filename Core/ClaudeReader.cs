@@ -30,8 +30,10 @@ public sealed class ClaudeReader(string claudeFolder, Func<IReadOnlyList<int>, I
     // Looks at files in subfolders too, and passes over folders that may not be opened.
     private static readonly EnumerationOptions IncludeSubfolders = new() { RecurseSubdirectories = true, IgnoreInaccessible = true };
 
+    // The endings of a subagent's two files: its description and its log.
     private const string MetaEnding = ".meta.json", LogEnding = ".jsonl";
 
+    // What a subagent's description file says.
     private sealed record AgentMeta(string Type, string Description, string Model, string? ParentId, int Depth, bool Finished);
 
     // Claude Code's folder: the user's own choice if CLAUDE_CONFIG_DIR is set, otherwise ".claude" in the user profile.
@@ -65,7 +67,9 @@ public sealed class ClaudeReader(string claudeFolder, Func<IReadOnlyList<int>, I
                 var (known, failures) = _lastGood.GetValueOrDefault(file);
                 _lastGood[file] = (known, failures + 1);
                 session = known != null && IsRunning(known.Pid, null) ? known : null;
-                if (failures + 1 >= FailuresBeforeWarning) unreadable++;
+                // A damaged file that an ended session left behind is not worth a warning. Its name is the process number.
+                bool leftover = session == null && int.TryParse(Path.GetFileNameWithoutExtension(file), out int pid) && !IsRunning(pid, null);
+                if (failures + 1 >= FailuresBeforeWarning && !leftover) unreadable++;
             }
             if (session != null) sessions.Add(session);
         }
@@ -83,7 +87,8 @@ public sealed class ClaudeReader(string claudeFolder, Func<IReadOnlyList<int>, I
         var root = doc.RootElement;
         int pid = (int)root.Number("pid");
         string id = root.Text("sessionId");
-        if (id == "" || pid <= 0 || !IsRunning(pid, root.Text("procStart"))) return null;
+        // The id becomes part of file paths, so one that contains a folder is refused.
+        if (id == "" || id != Path.GetFileName(id) || pid <= 0 || !IsRunning(pid, root.Text("procStart"))) return null;
 
         string cwd = root.Text("cwd");
         var started = FromUnix(root.Number("startedAt"));
@@ -166,6 +171,7 @@ public sealed class ClaudeReader(string claudeFolder, Func<IReadOnlyList<int>, I
         var now = DateTime.UtcNow;
 
         // A finished subagent can be woken up again. Then its log grows although the old "finished" mark is still there.
+        // The log must be clearly newer than the mark, because both files are written at nearly the same time at the end.
         bool wokenUp = last - metaFile.LastWriteTimeUtc > TimeSpan.FromSeconds(15) && now - last < TimeSpan.FromMinutes(1);
         StopError? error = null;
         AgentState state;
@@ -216,6 +222,7 @@ public sealed class ClaudeReader(string claudeFolder, Func<IReadOnlyList<int>, I
     private StopError? HowItEnded(FileInfo log)
     {
         if (_ended.TryGetValue(log.FullName, out var known) && known.LogWritten == log.LastWriteTimeUtc) return known.Error;
+        // It may have been followed while the subagent was still working.
         _tails.Remove(log.FullName);
         var end = new LogTail(log.FullName, isSubagentLog: true, firstRead: 128 * 1024);
         end.Update();
@@ -277,16 +284,21 @@ public sealed class ClaudeReader(string claudeFolder, Func<IReadOnlyList<int>, I
     // Windows reuses process numbers, so a leftover file could otherwise point at an unrelated program.
     private static bool IsRunning(int pid, string? expectedStart)
     {
+        Process process;
+        try { process = Process.GetProcessById(pid); }
+        // No such process.
+        catch (ArgumentException) { return false; }
+        using var _ = process;
         try
         {
-            using var process = Process.GetProcessById(pid);
             if (!long.TryParse(expectedStart, out long expected)) return true;
             return Math.Abs(process.StartTime.ToFileTimeUtc() - expected) < TimeSpan.FromSeconds(2).Ticks;
         }
-        // No such process.
-        catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return false; }
-        // The process exists but Windows won't tell us more, for example because it runs as administrator.
-        catch (System.ComponentModel.Win32Exception) { return true; }
+        // It ended just now.
+        catch (InvalidOperationException) { return false; }
+        // Windows won't tell when it started, for example because it runs as administrator. Then the name decides, because
+        // the number may belong to a part of Windows by now. Claude Code runs as "claude", or as "node" if installed with npm.
+        catch (System.ComponentModel.Win32Exception) { return process.ProcessName.ToLowerInvariant() is "claude" or "node"; }
     }
 
     // Drops remembered details of sessions that have ended, so memory use stays small even after weeks.
@@ -306,6 +318,7 @@ public sealed class ClaudeReader(string claudeFolder, Func<IReadOnlyList<int>, I
         foreach (string file in _lastGood.Keys.Except(files).ToList()) _lastGood.Remove(file);
     }
 
+    // Forgets everything remembered about files whose path starts with this text.
     private static void RemoveBelow<T>(Dictionary<string, T> remembered, string prefix)
     {
         foreach (string path in remembered.Keys.Where(k => k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToList())

@@ -39,6 +39,7 @@ public static class Placement
         return (Math.Max(m.Left, Math.Min(left, m.Right - width)), m.Top);
     }
 
+    // Returns the monitor closest to a point.
     private static Area Nearest(int x, int y, IReadOnlyList<Area> monitors) => monitors.MinBy(m =>
     {
         // The distance is zero in the direction in which the point is already within the monitor.
@@ -46,5 +47,6 @@ public static class Placement
         return dx * dx + dy * dy;
     });
 
+    // How many pixels two stretches have in common; negative if there is a gap between them.
     private static int Overlap(int from1, int to1, int from2, int to2) => Math.Min(to1, to2) - Math.Max(from1, from2);
 }

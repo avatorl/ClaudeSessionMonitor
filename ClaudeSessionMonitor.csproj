@@ -8,7 +8,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.1.0</Version>
+    <!-- app.manifest contains the version too. Change both. -->
+    <Version>1.2.0</Version>
     <!-- Tuned for a small app that runs all day: fewer threads and less memory matter more than peak speed. -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <TieredPGO>false</TieredPGO>

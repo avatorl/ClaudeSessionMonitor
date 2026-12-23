@@ -8,7 +8,8 @@ using Microsoft.Win32;
 
 namespace ClaudeSessionMonitor;
 
-// What a coloured dot stands for. The same colours are used in the list, the strip and the tray icon.
+// What a coloured dot stands for. The list and the strip use the same colours. The tray icon always uses the dark-mode ones,
+// which App.UpdateIcon repeats.
 public enum Tone { Working, NeedsYou, Stopped, Idle, Agent, Faded }
 
 public static class Theme
@@ -29,7 +30,7 @@ public static class Theme
         _ => null,
     };
 
-    // Recalculates everything from the settings. Windows using these named values change at once.
+    // Recalculates everything from the settings. The window and the strip refer to these values by name and change at once.
     public static void Apply()
     {
         var settings = Settings.Current;
@@ -98,6 +99,7 @@ public static class Theme
         return DefWindowProc(window, message, 1, lParam);
     }
 
+    // Everything that is blinking now, and the timer that makes it blink.
     private static readonly HashSet<FrameworkElement> Blinkers = [];
     private static readonly DispatcherTimer BlinkTimer = CreateBlinkTimer();
 
@@ -112,6 +114,7 @@ public static class Theme
         }
     }
 
+    // Leaves the element steady and fully visible. This also runs by itself when the element disappears from the window.
     private static void StopBlinking(object sender, RoutedEventArgs? e)
     {
         var element = (FrameworkElement)sender;
@@ -138,6 +141,7 @@ public static class Theme
     private static bool WindowsUsesDarkApps() =>
         Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is 0;
 
+    // Sets the dot and text colour of one meaning. In dark mode they are the same.
     private static void Tones(Tone tone, string dark, string lightDot, string lightInk)
     {
         Dots[tone] = Solid(IsDark ? dark : lightDot);
@@ -146,12 +150,14 @@ public static class Theme
 
     private static Brush Solid(string color) => Frozen(new SolidColorBrush((Color)ColorConverter.ConvertFromString(color)));
 
+    // Makes a colour unchangeable, which lets WPF draw it with less work.
     private static Brush Frozen(Brush brush)
     {
         brush.Freeze();
         return brush;
     }
 
+    // Asks Windows to change one detail of how it draws the window. A refusal only affects the look, so it is ignored.
     private static void SetAttribute(IntPtr window, int attribute, int value) =>
         _ = DwmSetWindowAttribute(window, attribute, ref value, sizeof(int));
 

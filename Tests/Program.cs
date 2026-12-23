@@ -19,6 +19,7 @@ Directory.CreateDirectory(Path.Combine(subagents, "workflows", "w"));
 using var self = Process.GetCurrentProcess();
 string selfStarted = self.StartTime.ToFileTimeUtc().ToString();
 
+// The order matters: the tests up to TestManyAgents go on with the files that the ones before them wrote.
 try
 {
     TestSessionsAndAgents();
@@ -31,6 +32,7 @@ try
     TestClosedSessions();
     TestPlacement();
     TestOddData();
+    TestLeftovers();
 }
 finally
 {
@@ -72,6 +74,11 @@ void TestSessionsAndAgents()
     Check(Agent("woken") is { State: AgentState.Running, Activity: "Read: f.txt" }, "finished agent that was woken up");
     Check(Agent("limited").State == AgentState.Failed, "agent ended by a limit, although marked finished");
     Check(before.SequenceEqual(FileStates()), "reading changes no files");
+
+    // "done" ended 5 minutes ago and "limited" 1 minute ago; "quiet" was last active 30 minutes ago but never ended.
+    bool Kept(string id, int minutes) => Agent(id).IsRecent(DateTime.UtcNow, TimeSpan.FromMinutes(minutes));
+    Check(Kept("done", 10) && !Kept("done", 3) && Kept("limited", 3), "ended agents stay for the chosen time");
+    Check(!Kept("limited", 0) && Kept("run", 0) && Kept("quiet", 0), "0 minutes removes ended agents only");
 }
 
 // A log is followed while it grows, even if a line is only half written or the writer keeps the file open.
@@ -215,6 +222,43 @@ void TestClosedSessions()
     Check(found.Select(s => s.Id).SequenceEqual([ids[1], ids[0], ids[3]]), "closed sessions, newest first, without running, deleted or suspicious ones");
     Check(found.Count == 3 && found[1].Name == "Made up" && found[0].Name == "Given" && found[2].Name == "Untitled session", "titles of closed sessions");
     Check(found.Count == 3 && found[1].Folder == web, "a session is reopened in the folder it belongs to");
+}
+
+// What ended sessions leave behind must not show up as running, waiting or unreadable.
+void TestLeftovers()
+{
+    string home = Path.Combine(root, "leftovers"), sessions = Directory.CreateDirectory(Path.Combine(home, "sessions")).FullName;
+    string project = Directory.CreateDirectory(Path.Combine(home, "projects", "P")).FullName;
+    var reader = new ClaudeReader(home, _ => new Dictionary<int, IntPtr>());
+    string Session(int pid, string id, string start) => JsonSerializer.Serialize(new { pid, sessionId = id, procStart = start, status = "busy", name = "N", cwd = @"X:\p" });
+
+    // A question that was cut off, after which the session was reopened and went on with something else.
+    string Message(string id, string tool, string name) => Line(new { type = "assistant", message = new { id, content = new object[] { new { type = "tool_use", id = tool, name, input = new { } } } } });
+    string log = Path.Combine(project, "s.jsonl");
+    File.WriteAllText(Path.Combine(sessions, "1.json"), Session(self.Id, "s", selfStarted));
+    File.WriteAllText(log, Message("m1", "a", "Read") + Message("m1", "b", "AskUserQuestion"));
+    Check(reader.Read().Sessions[0] is { State: SessionState.NeedsYou, Activity: "Asking you a question (+1 more)" }, "an open question, in a message of two lines");
+    File.AppendAllText(log, UserText("go on") + Message("m2", "c", "Bash"));
+    Check(reader.Read().Sessions[0] is { State: SessionState.Working, Activity: "Bash" }, "a question that was cut off is no longer open");
+
+    // Process 4 is Windows itself, which doesn't tell when it started. The other files are damaged or point elsewhere.
+    File.WriteAllText(Path.Combine(sessions, "4.json"), Session(4, "windows", "5"));
+    File.WriteAllText(Path.Combine(sessions, "2.json"), Session(self.Id, @"..\P\s", selfStarted));
+    File.WriteAllBytes(Path.Combine(sessions, "999999.json"), new byte[300]);
+    Snapshot look = reader.Read();
+    for (int i = 0; i < 6; i++) look = reader.Read();
+    Check(look.Sessions.Count == 1, "a process number that Windows gave to another program is not a session");
+    Check(look.Problem == null, "a damaged file of an ended session gives no warning");
+    File.WriteAllBytes(Path.Combine(sessions, self.Id + ".json"), new byte[300]);
+    for (int i = 0; i < 6; i++) look = reader.Read();
+    Check(look.Problem != null, "a damaged file of a running session does");
+
+    // Valid JSON of an unexpected kind.
+    string agents = Directory.CreateDirectory(Path.Combine(project, "s", "subagents")).FullName;
+    File.WriteAllText(Path.Combine(agents, "agent-x.meta.json"), "[]");
+    File.WriteAllText(Path.Combine(home, "history.jsonl"), "null\n" + Line(new { project = home, sessionId = "s" }));
+    Check(reader.Read().Sessions is [{ Agents.Count: 1 }], "a list instead of an agent's description is tolerated");
+    Check(SessionStarter.RecentFolders(home, 5) is [var only] && only == home, "an empty value in the history is tolerated");
 }
 
 // The processor use is worked out from two readings of Windows' counters.

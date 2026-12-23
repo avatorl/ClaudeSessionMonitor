@@ -1,6 +1,7 @@
-// The narrow strip shown when the window is collapsed. Click it to expand; drag it to move it along
-// the screen's top edge. While a session needs the user, a dot blinks and an orange button leads to
-// that session. A red dot and button do the same for a session stopped by an error.
+// The narrow strip shown when the window is collapsed. Click it to expand; drag it to move it along the top edge of any
+// monitor. While a session needs the user, a dot blinks and an orange button leads to that session. For a session stopped
+// by an error, the dot and the button are red and the dot does not blink.
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -30,6 +31,10 @@ public partial class StripWindow : Window
             Theme.ApplyGlass(this);
         };
     }
+
+    // Alt+F4 would close the strip for good, and a closed window can never be shown again. Exiting the app still works,
+    // because closing can't be refused then.
+    protected override void OnClosing(CancelEventArgs e) => e.Cancel = true;
 
     // Shows the newest look at the PC.
     public void Show(Snapshot snapshot)

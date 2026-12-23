@@ -1,7 +1,8 @@
 // The plain facts the monitor collects: what a session is, what a subagent is, and what state each is in.
 namespace ClaudeSessionMonitor.Core;
 
-// What a session is doing. "Stopped" means an error or a usage limit ended its work. "Other" covers any status a future Claude Code version may add.
+// What a session is doing. "Stopped" means an error or a usage limit ended its work. "Other" covers a session that has only
+// just started, and any status a future Claude Code version may add.
 public enum SessionState { Working, NeedsYou, Stopped, Idle, Other }
 
 // What a subagent is doing. "Quiet" means it never reported finishing, but its log has not moved for a long time.
@@ -18,7 +19,13 @@ public sealed record StopError(string Title, string Advice, DateTime AtUtc, Date
 // One subagent (a helper that a session started for part of its work).
 public sealed record AgentInfo(
     string Id, string? ParentId, string Type, string Description, string Model,
-    AgentState State, string Activity, DateTime StartedUtc, DateTime LastActivityUtc, int Depth);
+    AgentState State, string Activity, DateTime StartedUtc, DateTime LastActivityUtc, int Depth)
+{
+    // Whether the agent still belongs in the list. One that has ended (finished, stopped or failed) stays for a while
+    // after its last activity; all others always stay.
+    public bool IsRecent(DateTime nowUtc, TimeSpan keepEnded) =>
+        State is AgentState.Running or AgentState.Quiet || nowUtc - LastActivityUtc < keepEnded;
+}
 
 // One running Claude Code session. TerminalWindow is zero when it does not run in Windows Terminal.
 public sealed record SessionInfo(

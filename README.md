@@ -70,7 +70,7 @@ The two shortcuts for any program can be changed to `Ctrl+Shift+F12` and `Ctrl+S
 
 ### Settings
 
-Click the gear to choose dark or light colours, the text size, how transparent the glass is, the shortcuts, the default folder for new sessions, and whether the app starts with Windows, shows the CPU usage, stays on top, collapses after you switch to a session or lists all finished agents.
+Click the gear to choose dark or light colours, the text size, how transparent the glass is, the shortcuts, the default folder for new sessions, how many minutes ended agents stay in the list, and whether the app starts with Windows, shows the CPU usage, stays on top, collapses after you switch to a session or lists all ended agents.
 
 The glass at 0% is solid. Higher values let the blurred desktop shine through. Windows mixes grey and a fine grain into this effect, so the window looks grey even on top of black. For a clean dark window, choose 0%.
 
@@ -81,7 +81,7 @@ The app makes no sounds and shows no Windows notifications. If you want those, u
 While Claude Code runs, it keeps notes on your PC: which sessions are open, and what each one does. Once a second this app looks at those notes and shows what it finds. It doesn't talk to Claude, doesn't use any of your Claude usage, and doesn't change your running sessions.
 
 - **Sessions** appear within a second or two of starting Claude, and disappear when you close them. If a session you thought was closed is still listed, its terminal tab is still open somewhere, perhaps behind another window. Click it to find it.
-- **Agents** are listed below the session that started them. They stay for 10 minutes after they finish.
+- **Agents** are listed below the session that started them. They stay for 10 minutes after they end; you can choose 0 to 60 minutes in the settings, or show all of them.
 - **The time on the right** shows how long a session has been in its current state, how long a running agent has been working, or how long ago an agent was last active.
 
 ## Privacy

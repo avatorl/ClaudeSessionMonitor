@@ -75,7 +75,7 @@
             </Setter>
         </Style>
         <!-- A button that looks like text. It is blue only while the mouse is on it. It never takes the keyboard focus,
-             so a click leaves the keyboard in the list; the N key does the same as the button.
+             so a click leaves the keyboard in the list; the N and R keys do the same as the two buttons.
              The transparent background makes the space around the letters clickable too. -->
         <Style x:Key="TextButton" TargetType="Button">
             <Setter Property="FontSize" Value="{DynamicResource SizeSmall}" />
@@ -95,7 +95,16 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <!-- The menu of the "New session" button, in the colours of the window -->
+        <!-- Tooltips, in the colours of the window: long texts continue on the next line -->
+        <Style TargetType="ToolTip">
+            <Setter Property="Background" Value="{DynamicResource Menu}" /><Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+            <Setter Property="Foreground" Value="{DynamicResource Text}" /><Setter Property="FontSize" Value="{DynamicResource SizeSmall}" />
+            <Setter Property="Padding" Value="10,8" />
+            <Setter Property="ContentTemplate">
+                <Setter.Value><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="560" /></DataTemplate></Setter.Value>
+            </Setter>
+        </Style>
+        <!-- The menus of the "New session" and "Reopen session" buttons, in the colours of the window -->
         <Style TargetType="ContextMenu">
             <Setter Property="Foreground" Value="{DynamicResource Text}" /><Setter Property="FontSize" Value="{DynamicResource SizeSmall}" />
             <Setter Property="Template">
@@ -131,7 +140,7 @@
             <!-- Title bar. Dragging it moves the window; clicking it collapses the window to the strip. -->
             <DockPanel DockPanel.Dock="Top" Height="42">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="0,0,6,0">
-                    <Button x:Name="SettingsButton" Style="{StaticResource BarButton}" Content="&#xE713;" ToolTip="Settings" AutomationProperties.Name="Settings" Click="SettingsClicked" />
+                    <Button Style="{StaticResource BarButton}" Content="&#xE713;" ToolTip="Settings" AutomationProperties.Name="Settings" Click="SettingsClicked" />
                     <Button Style="{StaticResource BarButton}" Content="&#xE70E;" ToolTip="Collapse to a strip (Esc)" AutomationProperties.Name="Collapse to strip" Click="CollapseClicked" />
                     <Button Style="{StaticResource BarButton}" Content="&#xE8BB;" ToolTip="Hide (the app stays next to the clock)" AutomationProperties.Name="Hide" Click="HideClicked" />
                 </StackPanel>
@@ -139,12 +148,13 @@
             </DockPanel>
             <Border DockPanel.Dock="Top" Height="1" Background="{DynamicResource Line}" />
 
+            <!-- The settings, hidden until the gear is clicked. Every change is applied and saved at once. -->
             <ScrollViewer x:Name="SettingsPanel" DockPanel.Dock="Top" Visibility="Collapsed" MaxHeight="360" VerticalScrollBarVisibility="Auto">
                 <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="18,12,18,10">
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition /></Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
-                            <RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition />
+                            <RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition />
                         </Grid.RowDefinitions>
                         <TextBlock Style="{StaticResource Label}" Text="Colours" />
                         <WrapPanel x:Name="ThemeChoices" Grid.Column="1" VerticalAlignment="Center">
@@ -155,7 +165,7 @@
                         <TextBlock Grid.Row="1" Style="{StaticResource Label}" Text="Text size" />
                         <DockPanel Grid.Row="1" Grid.Column="1" VerticalAlignment="Center">
                             <TextBlock DockPanel.Dock="Right" Text="{Binding FontSize}" Width="44" TextAlignment="Right" />
-                            <Slider Minimum="12" Maximum="24" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding FontSize}" VerticalAlignment="Center" AutomationProperties.Name="Text size" ToolTip="Also Ctrl and + or -" />
+                            <Slider Minimum="{x:Static local:Settings.SmallestFont}" Maximum="{x:Static local:Settings.LargestFont}" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding FontSize}" VerticalAlignment="Center" AutomationProperties.Name="Text size" ToolTip="Also Ctrl and + or -" />
                         </DockPanel>
                         <TextBlock Grid.Row="2" Style="{StaticResource Label}" Text="Glass" />
                         <DockPanel Grid.Row="2" Grid.Column="1" VerticalAlignment="Center">
@@ -173,18 +183,33 @@
                             <Button DockPanel.Dock="Right" Content="Change…" Style="{StaticResource PlainButton}" AutomationProperties.Name="Change default folder" Click="DefaultFolderClicked" />
                             <TextBlock Text="{Binding DefaultFolder}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,12,0" />
                         </DockPanel>
-                        <WrapPanel Grid.Row="5" Grid.ColumnSpan="2" Margin="0,6,0,0">
+                        <TextBlock Grid.Row="5" Style="{StaticResource Label}" Text="Keep ended agents" />
+                        <DockPanel Grid.Row="5" Grid.Column="1" VerticalAlignment="Center" ToolTip="How long an agent stays in the list after it has finished, stopped or failed. 0 removes it at once.">
+                            <!-- The time has no effect while all ended agents are shown, so it is greyed out then. -->
+                            <DockPanel.Style>
+                                <Style TargetType="DockPanel">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ShowAllFinished}" Value="True">
+                                            <Setter Property="IsEnabled" Value="False" /><Setter Property="Opacity" Value="0.4" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DockPanel.Style>
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding KeepEndedMinutes, StringFormat={}{0} min}" MinWidth="64" TextAlignment="Right" />
+                            <Slider Maximum="{x:Static local:Settings.LongestKeepEnded}" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="5" Value="{Binding KeepEndedMinutes}" VerticalAlignment="Center" AutomationProperties.Name="Minutes to keep ended agents" />
+                        </DockPanel>
+                        <WrapPanel Grid.Row="6" Grid.ColumnSpan="2" Margin="0,6,0,0">
                             <CheckBox Content="Start with Windows" IsChecked="{Binding StartWithWindows}" ToolTip="Opens as the small strip when you sign in" />
                             <CheckBox Content="Always on top" IsChecked="{Binding AlwaysOnTop}" />
                             <CheckBox Content="Show CPU usage" IsChecked="{Binding ShowCpu}" ToolTip="Processor use of the whole PC, not just of Claude" />
                             <CheckBox Content="Collapse after switching to a session" IsChecked="{Binding CollapseAfterSwitch}" />
-                            <CheckBox Content="Show all finished agents" IsChecked="{Binding ShowAllFinished}" ToolTip="Otherwise only agents that finished in the last 10 minutes are listed" />
+                            <CheckBox Content="Show all ended agents" IsChecked="{Binding ShowAllFinished}" ToolTip="Keeps ended agents in the list for as long as their session is open" />
                         </WrapPanel>
                     </Grid>
                 </Border>
             </ScrollViewer>
 
-            <!-- Appears while a session needs the user; one click goes straight to its terminal tab. -->
+            <!-- Appears while a session needs the user or was stopped by an error; one click goes straight to its terminal tab. -->
             <Button x:Name="Alert" DockPanel.Dock="Top" Visibility="Collapsed" Margin="12,10,12,2" Click="AlertClicked" Cursor="Hand">
                 <Button.Template>
                     <ControlTemplate TargetType="Button">
@@ -220,6 +245,7 @@
                 <TextBlock x:Name="Summary" VerticalAlignment="Bottom" Foreground="{DynamicResource Muted}" FontSize="{DynamicResource SizeSmall}" TextWrapping="Wrap" />
             </DockPanel>
             <Grid>
+                <!-- One row per session or agent; Row.cs supplies the values. While the list is empty, the text below it shows. -->
                 <ListBox x:Name="List" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Text}" Padding="6,4"
                          HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Grid.IsSharedSizeScope="True"
                          AutomationProperties.Name="Claude sessions and agents" FocusVisualStyle="{x:Null}">

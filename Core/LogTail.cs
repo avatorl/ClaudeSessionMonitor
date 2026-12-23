@@ -8,15 +8,16 @@ namespace ClaudeSessionMonitor.Core;
 
 public sealed class LogTail(string path, bool isSubagentLog, int firstRead = LogTail.NormalFirstRead)
 {
+    // How many bytes at the end of a log are read at first, and the most that is read in one go after that.
     public const int NormalFirstRead = 1024 * 1024;
     private const int MaxRead = 4 * 1024 * 1024;
 
-    // Tools that were started and have not returned a result yet: tool call id -> (tool name, description).
-    private readonly Dictionary<string, (string Tool, string Label)> _pending = [];
-    private readonly List<string> _pendingOrder = [];
+    // Tools that were started and have not returned a result yet, oldest first: tool call id -> (tool name, description).
+    private readonly OrderedDictionary<string, (string Tool, string Label)> _pending = [];
     private long _offset = -1;      // everything before this position has been handled
     private long _seenLength = -1;  // size of the file at the last look
     private bool _skipPartialLine;
+    private string _messageId = "";  // of Claude's latest message
 
     // A short description of the current step, such as "Bash: Run tests".
     public string Activity { get; private set; } = "";
@@ -77,16 +78,10 @@ public sealed class LogTail(string path, bool isSubagentLog, int firstRead = Log
     // Forgets everything learned so far.
     private void Reset()
     {
-        ClearPending();
+        _pending.Clear();
         Activity = "";
         Interrupted = false;
         Error = null;
-    }
-
-    private void ClearPending()
-    {
-        _pending.Clear();
-        _pendingOrder.Clear();
     }
 
     // Interprets one log line. Lines that are not conversation messages, or cannot be understood, are ignored.
@@ -119,11 +114,17 @@ public sealed class LogTail(string path, bool isSubagentLog, int firstRead = Log
         Error = root.Flag("isApiErrorMessage") ? ReadError(root, content) : null;
         if (Error != null)
         {
-            ClearPending();
+            _pending.Clear();
             Activity = "";
             return;
         }
         if (content.ValueKind != JsonValueKind.Array) return;
+        // Claude only starts a new message once all tools of the previous one have returned. Tools still open then were cut
+        // off, for example because the terminal was closed during a question, and will never return. One message can be
+        // spread over several lines, which all carry its id.
+        string messageId = message.Text("id");
+        if (messageId != "" && messageId != _messageId) _pending.Clear();
+        _messageId = messageId;
         foreach (var block in content.EnumerateArray())
         {
             if (block.ValueKind != JsonValueKind.Object) continue;
@@ -131,7 +132,7 @@ public sealed class LogTail(string path, bool isSubagentLog, int firstRead = Log
             {
                 case "tool_use":
                     string id = block.Text("id"), tool = block.Text("name");
-                    if (_pending.TryAdd(id, (tool, Describe(tool, block)))) _pendingOrder.Add(id);
+                    _pending.TryAdd(id, (tool, Describe(tool, block)));
                     break;
                 case "text":
                     Activity = "Writing a reply";
@@ -144,7 +145,7 @@ public sealed class LogTail(string path, bool isSubagentLog, int firstRead = Log
         // "end_turn" is Claude's marker for "I have finished answering".
         if (message.Text("stop_reason") == "end_turn")
         {
-            ClearPending();
+            _pending.Clear();
             Activity = "";
         }
         ShowPending();
@@ -160,12 +161,7 @@ public sealed class LogTail(string path, bool isSubagentLog, int firstRead = Log
             foreach (var block in content.EnumerateArray())
             {
                 if (block.ValueKind != JsonValueKind.Object) continue;
-                if (block.Text("type") == "tool_result")
-                {
-                    string id = block.Text("tool_use_id");
-                    _pending.Remove(id);
-                    _pendingOrder.Remove(id);
-                }
+                if (block.Text("type") == "tool_result") _pending.Remove(block.Text("tool_use_id"));
                 else if (block.Text("type") == "text") NoteText(block.Text("text"));
             }
         if (!Interrupted) Activity = "Thinking";
@@ -210,16 +206,16 @@ public sealed class LogTail(string path, bool isSubagentLog, int firstRead = Log
     {
         if (!text.StartsWith("[Request interrupted", StringComparison.Ordinal)) return;
         Interrupted = true;
-        ClearPending();
+        _pending.Clear();
         Activity = "";
     }
 
     // A tool that is still running is the best description of the current step; the newest one wins.
     private void ShowPending()
     {
-        if (_pendingOrder.Count == 0) return;
-        string label = _pending[_pendingOrder[^1]].Label;
-        Activity = _pendingOrder.Count == 1 ? label : $"{label} (+{_pendingOrder.Count - 1} more)";
+        if (_pending.Count == 0) return;
+        string label = _pending.GetAt(_pending.Count - 1).Value.Label;
+        Activity = _pending.Count == 1 ? label : $"{label} (+{_pending.Count - 1} more)";
     }
 
     // Turns a tool call into a short label, using the most readable detail the call contains.
@@ -257,15 +253,22 @@ public static class JsonHelpers
 {
     public static string Text(this JsonElement e, string name)
     {
-        if (!e.TryGetProperty(name, out var v) || v.ValueKind != JsonValueKind.String) return "";
+        if (!e.Has(name, out var v) || v.ValueKind != JsonValueKind.String) return "";
         try { return v.GetString() ?? ""; }
         // Claude Code sometimes shortens a text in the middle of an emoji, and half an emoji is not valid text.
         catch (InvalidOperationException) { return ""; }
     }
 
     public static bool Flag(this JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+        e.Has(name, out var v) && v.ValueKind == JsonValueKind.True;
 
     public static long Number(this JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out long n) ? n : 0;
+        e.Has(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out long n) ? n : 0;
+
+    // Looks up a field. Anything that is not a group of named fields, such as a list, simply doesn't have it.
+    private static bool Has(this JsonElement e, string name, out JsonElement value)
+    {
+        value = default;
+        return e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out value);
+    }
 }

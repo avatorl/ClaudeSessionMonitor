@@ -70,7 +70,7 @@ public sealed class TerminalLocator
             try
             {
                 var tabs = TabsOf(inWindow.Key);
-                foreach (var session in inWindow)
+                foreach (var session in inWindow.Where(s => HasOwnName(s, sessions)))
                     if (ByTitle(tabs, session.Name) is { } tab) _tabOf[session.Pid] = tab.Id;
             }
             // The window closed meanwhile or does not answer. The accessibility service can fail in many ways, and none
@@ -79,9 +79,13 @@ public sealed class TerminalLocator
         }
     }
 
-    // Brings a session's window to the front and selects its tab.
+    // Whether no other session in the same window has this name. Otherwise the title of a tab doesn't tell whose it is.
+    private static bool HasOwnName(SessionInfo session, IReadOnlyList<SessionInfo> sessions) =>
+        !sessions.Any(s => s.Pid != session.Pid && s.TerminalWindow == session.TerminalWindow && s.Name == session.Name);
+
+    // Brings a session's window to the front and selects its tab. "sessions" are all running sessions.
     // Returns false if the window is up but the tab could not be identified.
-    public bool Show(SessionInfo session)
+    public bool Show(SessionInfo session, IReadOnlyList<SessionInfo> sessions)
     {
         IntPtr window = session.TerminalWindow;
         if (IsIconic(window)) ShowWindow(window, 9 /* restore */);
@@ -89,7 +93,7 @@ public sealed class TerminalLocator
         try
         {
             var tabs = TabsOf(window);
-            if (Identify(tabs, session) is not { } tab) return false;
+            if (Identify(tabs, session, HasOwnName(session, sessions)) is not { } tab) return false;
             _tabOf[session.Pid] = tab.Id;
             ((SelectionItemPattern)tab.Element.GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
             return true;
@@ -99,11 +103,11 @@ public sealed class TerminalLocator
     }
 
     // Works out which tab a session is in, from the most to the least certain clue.
-    private Tab? Identify(List<Tab> tabs, SessionInfo session)
+    private Tab? Identify(List<Tab> tabs, SessionInfo session, bool hasOwnName)
     {
         // The tab it was seen in before. It is not found if the tab was moved to another window since.
         if (_tabOf.TryGetValue(session.Pid, out string? known) && tabs.Find(t => t.Id == known) is { } remembered) return remembered;
-        if (ByTitle(tabs, session.Name) is { } titled) return titled;
+        if (hasOwnName && ByTitle(tabs, session.Name) is { } titled) return titled;
         // If all tabs but one belong to other sessions, it must be that one.
         var others = _tabOf.Where(t => t.Key != session.Pid).Select(t => t.Value).ToHashSet();
         var free = tabs.Where(t => !others.Contains(t.Id)).ToList();
@@ -131,6 +135,7 @@ public sealed class TerminalLocator
     // Lists a process and the processes that started it, nearest first.
     private static List<int> Ancestors(int pid)
     {
+        // Ask Windows for a list of all processes, and note for each one which process started it.
         var parents = new Dictionary<int, int>();
         IntPtr list = CreateToolhelp32Snapshot(2 /* processes */, 0);
         if (list != new IntPtr(-1))
@@ -140,12 +145,15 @@ public sealed class TerminalLocator
                 parents[(int)entry.Pid] = (int)entry.ParentPid;
             CloseHandle(list);
         }
+        // Follow the parents upwards. Numbers up to 4 belong to Windows itself. The limit of 8 and the check for repeats
+        // prevent an endless walk, because a reused process number can make the chain a circle.
         var chain = new List<int> { pid };
         while (chain.Count < 8 && parents.TryGetValue(chain[^1], out int parent) && parent > 4 && !chain.Contains(parent))
             chain.Add(parent);
         return chain;
     }
 
+    // Asks Windows what kind of window this is.
     private static string ClassOf(IntPtr window)
     {
         var name = new StringBuilder(128);

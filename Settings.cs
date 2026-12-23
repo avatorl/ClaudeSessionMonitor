@@ -18,7 +18,9 @@ public sealed record SavedPlace(int Left, int Top, int Width, int Height, bool M
 
 public sealed class Settings : INotifyPropertyChanged
 {
-    public const double SmallestFont = 12, LargestFont = 24, NormalFont = 16;
+    // The limits of the sliders in the settings panel; MainWindow.xaml uses them too. The sliders only accept numbers of the
+    // type "double", also for whole minutes.
+    public const double SmallestFont = 12, LargestFont = 24, NormalFont = 16, LongestKeepEnded = 60;
 
     private static readonly JsonSerializerOptions Format = new() { WriteIndented = true, Converters = { new JsonStringEnumConverter() } };
     private static readonly string FilePath = Path.Combine(
@@ -29,11 +31,15 @@ public sealed class Settings : INotifyPropertyChanged
     // A plain-language message if the settings could not be loaded or saved.
     [JsonIgnore] public string? Problem { get; private set; }
 
+    // True while the settings file could not be read and has not been replaced yet.
+    [JsonIgnore] public bool FileIsUnread { get; private set; }
+
     public event PropertyChangedEventHandler? PropertyChanged;
 
     private ThemeChoice _theme;
     private ShortcutChoice _shortcut;
     private double _fontSize = NormalFont, _transparency = 45;
+    private int _keepEndedMinutes = 10;
     private bool _showCpu = true;
     private bool _alwaysOnTop, _showAllFinished, _collapseAfterSwitch;
     private string _defaultFolder = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -48,6 +54,10 @@ public sealed class Settings : INotifyPropertyChanged
     public double Transparency { get => _transparency; set => Set(ref _transparency, Math.Clamp(value, 0, 100)); }
     public bool AlwaysOnTop { get => _alwaysOnTop; set => Set(ref _alwaysOnTop, value); }
     public bool ShowAllFinished { get => _showAllFinished; set => Set(ref _showAllFinished, value); }
+
+    // How many minutes an agent stays in the list after it has ended; 0 removes it at once. Not used while all
+    // ended agents are shown (ShowAllFinished).
+    public int KeepEndedMinutes { get => _keepEndedMinutes; set => Set(ref _keepEndedMinutes, (int)Math.Clamp(value, 0, LongestKeepEnded)); }
     public bool CollapseAfterSwitch { get => _collapseAfterSwitch; set => Set(ref _collapseAfterSwitch, value); }
 
     // While this is off, the app does not read the processor use at all.
@@ -83,12 +93,21 @@ public sealed class Settings : INotifyPropertyChanged
     {
         try
         {
-            if (File.Exists(FilePath)) Current = JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath), Format) ?? new();
+            if (File.Exists(FilePath)) Current = JsonSerializer.Deserialize<Settings>(ReadPatiently(), Format) ?? new();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
-            Current = new() { Problem = $"Your saved settings could not be read, so the normal ones are used. Changing any setting saves a new file. ({FilePath})" };
+            Current = new() { FileIsUnread = true, Problem = $"Your saved settings could not be read, so the normal ones are used. Changing any setting saves a new file. ({FilePath})" };
         }
+    }
+
+    // Reads the settings file. Another program, such as a virus scanner, may be using it for a moment, especially right
+    // after signing in to Windows. So it is tried up to five times within half a second.
+    private static string ReadPatiently()
+    {
+        for (int attempt = 1; ; attempt++)
+            try { return File.ReadAllText(FilePath); }
+            catch (Exception e) when (attempt < 5 && e is (IOException or UnauthorizedAccessException)) { Thread.Sleep(100); }
     }
 
     // WARNING: replaces the app's own settings file. The path is fixed and belongs to this app only, so no other
@@ -101,6 +120,7 @@ public sealed class Settings : INotifyPropertyChanged
             File.WriteAllText(FilePath + ".new", JsonSerializer.Serialize(this, Format));
             File.Move(FilePath + ".new", FilePath, overwrite: true);
             Problem = null;
+            FileIsUnread = false;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

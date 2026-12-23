@@ -109,15 +109,21 @@ public static class SessionStarter
     }
 
     // Opens a new Windows Terminal window in the folder and starts Claude there, with a closed session if "reopen" holds
-    // the number of one. PowerShell 7 runs it, so the window stays
-    // open with a prompt after Claude ends. The profile "PowerShell" gives the window its usual look; Windows Terminal
-    // creates that profile for PowerShell 7 by itself, and uses the default profile if it is missing.
-    // Fails with an exception if Windows Terminal can't be started.
+    // the number of one. PowerShell 7 runs it, so the window stays open with a prompt after Claude ends. The profile
+    // "PowerShell" gives the window its usual look; Windows Terminal creates that profile for PowerShell 7 by itself, and
+    // uses the default profile if it is missing. Fails with an exception if one of the programs can't be found or started.
+    // WARNING: starts a program, and PowerShell runs "claude --resume <number>" as a command. A harmful text in place of the
+    // number would be run too, so ClosedSessions only returns proper session numbers. The folder is passed on as one
+    // separate value and never becomes part of the command.
     public static void Start(string folder, string? reopen = null)
     {
-        var start = new ProcessStartInfo("wt.exe") { UseShellExecute = false };
+        // Full paths, and a folder of Windows to start from: with only a name, Windows would first look in the app's own and
+        // current folder, where a harmful file with that name could be waiting, for example among downloads.
+        string terminal = FindProgram("wt.exe") ?? throw new FileNotFoundException("wt.exe was not found.");
+        string powerShell = FindProgram("pwsh.exe") ?? throw new FileNotFoundException("pwsh.exe was not found.");
+        var start = new ProcessStartInfo(terminal) { UseShellExecute = false, WorkingDirectory = Environment.SystemDirectory };
         // Windows Terminal reads ";" as the start of its next command, unless it is marked with "\".
-        string[] arguments = ["-w", "new", "new-tab", "-p", "PowerShell", "-d", folder.Replace(";", "\\;"), "pwsh.exe", "-NoLogo", "-NoExit", "-Command", "claude"];
+        string[] arguments = ["-w", "new", "new-tab", "-p", "PowerShell", "-d", folder.Replace(";", "\\;"), powerShell.Replace(";", "\\;"), "-NoLogo", "-NoExit", "-Command", "claude"];
         if (reopen != null) arguments = [.. arguments, "--resume", reopen];
         foreach (string argument in arguments) start.ArgumentList.Add(argument);
         RemoveClaudeVariables(start.Environment);
@@ -125,9 +131,14 @@ public static class SessionStarter
     }
 
     // Whether PowerShell 7 (pwsh.exe) is installed. The older PowerShell 5 that is part of Windows is never used.
-    public static bool HasPowerShell7() =>
-        (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries)
-            .Any(folder => File.Exists(Path.Combine(folder, "pwsh.exe")));
+    public static bool HasPowerShell7() => FindProgram("pwsh.exe") != null;
+
+    // Returns the full path of a program in one of the folders that Windows searches for programs (PATH), or nothing.
+    // Folders without a full path are passed over, because they would depend on the current folder.
+    private static string? FindProgram(string name) =>
+        (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(folder => folder.Trim('"')).Where(Path.IsPathFullyQualified)
+            .Select(folder => Path.Combine(folder, name)).FirstOrDefault(File.Exists);
 
     // If this app itself was started from within a Claude session, it carries that session's identification. A new
     // session must not inherit it, or it would take itself for a part of the old one. It also carries settings meant for

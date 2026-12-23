@@ -32,8 +32,8 @@ public sealed class Row(string key) : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    // Fills the row with a session's current state.
-    public void Show(SessionInfo s, int hiddenFinished, string number)
+    // Fills the row with a session's current state. "hiddenEnded" is how many of its ended agents are not in the list.
+    public void Show(SessionInfo s, int hiddenEnded, string number)
     {
         Session = s;
         IsSession = true;
@@ -44,7 +44,7 @@ public sealed class Row(string key) : INotifyPropertyChanged
         Colour(s.State switch { SessionState.Working => Tone.Working, SessionState.NeedsYou => Tone.NeedsYou, SessionState.Stopped => Tone.Stopped, _ => Tone.Idle });
         var parts = new List<string> { s.Folder };
         if (s.Activity != "") parts.Add(s.Activity);
-        if (hiddenFinished > 0) parts.Add($"{hiddenFinished} finished earlier");
+        if (hiddenEnded > 0) parts.Add($"{hiddenEnded} ended earlier");
         Detail = string.Join("  ·  ", parts);
         Tip = $"{s.Name}\n{s.Folder}\nStarted {s.StartedUtc.ToLocalTime():g}  ·  process {s.Pid}\n" +
               (s.TerminalWindow != IntPtr.Zero ? "Click to go to its terminal tab" + (number != "" ? $" (or press {number})" : "") : "Not running in a Windows Terminal window");
@@ -70,6 +70,7 @@ public sealed class Row(string key) : INotifyPropertyChanged
         Colour(tone);
         Tip = $"{Title}\n{a.Type}{(a.Model != "" ? $"  ·  {a.Model}" : "")}\nStarted {a.StartedUtc.ToLocalTime():g}\n" +
               $"Last activity {a.LastActivityUtc.ToLocalTime():g}";
+        // Each agent stands further to the right than the one that started it, up to five levels.
         Indent = new Thickness(22 + 28 * Math.Min(a.Depth, 5), 0, 0, 0);
         Changed();
     }

@@ -44,6 +44,7 @@ public static class Desktop
         if (!keepSize && PlaceOf(window) != place) SetWindowPos(handle, IntPtr.Zero, place.Left, place.Top, place.Width, place.Height, how);
     }
 
+    // Windows' own number for the window. It is created first if the window has never been shown.
     private static IntPtr HandleOf(Window window) => new WindowInteropHelper(window).EnsureHandle();
     private static Area ToArea(System.Drawing.Rectangle r) => new(r.Left, r.Top, r.Right, r.Bottom);
 
