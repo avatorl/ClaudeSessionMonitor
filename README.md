@@ -76,11 +76,26 @@ Click the gear to choose dark or light colours, the text size, how transparent t
 
 The glass at 0% is solid. Higher values let the blurred desktop shine through. Windows mixes grey and a fine grain into this effect, so the window looks grey even on top of black. For a clean dark window, choose 0%.
 
-### Sounds
+### Sound button (only with the sound-and-toast plugin)
 
-The app makes no sounds and shows no Windows notifications itself. If you want those, use the `sound-and-toast` plugin for Claude Code from [forclaude-plugins](https://github.com/avatorl/forclaude-plugins).
+**This button only appears if the `sound-and-toast` plugin from the [forclaude-plugins](https://github.com/avatorl/forclaude-plugins) marketplace is installed and switched on in Claude Code.** Without it you see no button, and everything else works the same. The app itself makes no sounds and shows no Windows notifications; the plugin does.
 
-If that plugin is switched on, a sound button appears in the strip and next to the title of the window. Each click goes to the next setting, for all sessions at once: all sounds (loudspeaker), important alerts only (bell), no sounds (crossed-out loudspeaker). It is the same setting as the plugin's `/sound` command. Without the plugin there is no button.
+To install the plugin, type these two commands in Claude Code:
+
+```
+/plugin marketplace add avatorl/forclaude-plugins
+/plugin install sound-and-toast@avatorl
+```
+
+The button is in the strip and next to the title of the window. Each click goes to the next setting, for all sessions at once:
+
+| Icon | Meaning |
+|---|---|
+| Loudspeaker | All sounds |
+| Bell | Important alerts only |
+| Crossed-out loudspeaker | No sounds (also the setting right after installing the plugin) |
+
+It is the same setting as the plugin's `/sound` command.
 
 ## How it works
 
