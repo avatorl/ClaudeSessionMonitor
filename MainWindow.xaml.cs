@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -255,23 +256,42 @@ public partial class MainWindow : Window
         // One more is asked for, because the default folder is usually among them and is listed only once.
         string normal = Settings.Current.DefaultFolder;
         var recent = await Task.Run(() => SessionStarter.RecentFolders(ClaudeReader.DefaultFolder, most: 6));
-        var menu = new ContextMenu { PlacementTarget = NewSession, Placement = PlacementMode.Top };
-        foreach (string folder in recent.Where(f => !f.Equals(normal, StringComparison.OrdinalIgnoreCase)).Take(5))
-            menu.Items.Add(Item(folder, () => App.StartSession(folder)));
-        // The default folder is set apart by a slightly greyer text.
-        var last = Item($"{normal}  (default)", () => App.StartSession(normal));
-        ((TextBlock)last.Header).SetResourceReference(TextBlock.ForegroundProperty, "Muted");
-        menu.Items.Add(last);
-        menu.IsOpen = true;
+        OpenMenu(NewSession, recent.Where(f => !f.Equals(normal, StringComparison.OrdinalIgnoreCase)).Take(5)
+            .Select(folder => MenuEntry(folder, "", () => App.StartSession(folder)))
+            // The default folder is set apart by a slightly greyer text.
+            .Append(MenuEntry("", $"{normal}  (default)", () => App.StartSession(normal))));
+    }
 
-        // The text goes into its own element, because a menu would swallow the first "_" of a folder name.
-        static MenuItem Item(string text, Action chosen)
-        {
-            var item = new MenuItem { Header = new TextBlock { Text = text } };
-            AutomationProperties.SetName(item, text);
-            item.Click += (_, _) => chosen();
-            return item;
-        }
+    private void ReopenClicked(object sender, RoutedEventArgs e) => ChooseSessionToReopen();
+
+    // Opens a menu with the ten sessions closed last. Choosing one opens it again in a new terminal window.
+    private async void ChooseSessionToReopen()
+    {
+        var running = App.RunningSessions();
+        // Finding the titles means reading the end of several logs, so it runs separately.
+        var closed = await Task.Run(() => SessionStarter.ClosedSessions(ClaudeReader.DefaultFolder, running, most: 10));
+        if (closed.Count == 0) Say("No closed sessions were found that can be reopened.");
+        else OpenMenu(Reopen, closed.Select(s => MenuEntry(s.Name, $"{s.Folder}  ·  {Row.Ago(DateTime.UtcNow - s.ClosedUtc)} ago", () => App.StartSession(s.Folder, s))));
+    }
+
+    // Shows a menu above one of the text buttons in the bottom line.
+    private static void OpenMenu(Button button, IEnumerable<MenuItem> entries)
+    {
+        var menu = new ContextMenu { PlacementTarget = button, Placement = PlacementMode.Top, ItemsSource = entries.ToList() };
+        menu.IsOpen = true;
+    }
+
+    // Makes a menu entry of a main text and a greyer detail; either can be empty.
+    // The text goes into its own element, because a menu would swallow the first "_" of a folder name.
+    private static MenuItem MenuEntry(string text, string detail, Action chosen)
+    {
+        string gap = text != "" && detail != "" ? "    " : "";
+        var grey = new Run(gap + detail);
+        grey.SetResourceReference(TextElement.ForegroundProperty, "Muted");
+        var item = new MenuItem { Header = new TextBlock { Inlines = { new Run(text), grey } } };
+        AutomationProperties.SetName(item, text + gap + detail);
+        item.Click += (_, _) => chosen();
+        return item;
     }
 
     private void DefaultFolderClicked(object sender, RoutedEventArgs e)
@@ -313,6 +333,8 @@ public partial class MainWindow : Window
         else if (e.Key == Key.A && Keyboard.Modifiers == ModifierKeys.None) App.GoToWaiting();
         // N: start a new session.
         else if (e.Key == Key.N && Keyboard.Modifiers == ModifierKeys.None) ChooseFolderForNewSession();
+        // R: reopen a closed session.
+        else if (e.Key == Key.R && Keyboard.Modifiers == ModifierKeys.None) ChooseSessionToReopen();
         else return;
         e.Handled = true;
     }

@@ -208,9 +208,19 @@ public partial class App : Application
         else if (Settings.Current.CollapseAfterSwitch && _window!.IsVisible) Collapse();
     }
 
-    // Starts Claude in a new terminal window. The new session appears in the list by itself a few seconds later.
-    public void StartSession(string folder)
+    // The numbers of all sessions that are running now.
+    public HashSet<string> RunningSessions() => _snapshot.Sessions.Select(s => s.SessionId).ToHashSet();
+
+    // Starts Claude in a new terminal window, with a closed session if one is given. The session appears in the list by
+    // itself a few seconds later.
+    public void StartSession(string folder, ClosedSession? reopen = null)
     {
+        // It may have been reopened elsewhere while the menu was open. Two copies of one session would get mixed up.
+        if (reopen != null && _snapshot.Sessions.FirstOrDefault(s => s.SessionId == reopen.Id) is { } running)
+        {
+            GoTo(running);
+            return;
+        }
         if (!Directory.Exists(folder))
         {
             Say($"The folder {folder} does not exist any more. Choose another one, or change the default folder in the settings.");
@@ -223,8 +233,8 @@ public partial class App : Application
         }
         try
         {
-            SessionStarter.Start(folder);
-            Say($"Starting Claude in {folder}");
+            SessionStarter.Start(folder, reopen?.Id);
+            Say(reopen != null ? $"Reopening {reopen.Name}" : $"Starting Claude in {folder}");
             if (Settings.Current.CollapseAfterSwitch && _window!.IsVisible) Collapse();
         }
         // Windows could not find or start Windows Terminal.

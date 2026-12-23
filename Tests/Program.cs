@@ -28,6 +28,7 @@ try
     TestManyAgents();
     TestCpuMeter();
     TestRecentFolders();
+    TestClosedSessions();
     TestPlacement();
     TestOddData();
 }
@@ -188,6 +189,32 @@ void TestOddData()
     File.SetLastWriteTimeUtc(meta, DateTime.UtcNow.AddSeconds(1));
     var during = reader.Read().Sessions[0].Agents;
     Check(before && during.Count == 1 && during[0].Description == "Steady", "a half-written agent file does not make the agent flicker");
+}
+
+// Closed sessions can be listed for reopening, with their title and the folder Claude needs to find them again.
+void TestClosedSessions()
+{
+    string claude = Path.Combine(root, "closed"), web = Directory.CreateDirectory(Path.Combine(root, "web.shop")).FullName;
+    string sub = Directory.CreateDirectory(Path.Combine(web, "sub")).FullName;
+    string project = Directory.CreateDirectory(Path.Combine(claude, "projects", string.Concat(web.Select(c => char.IsAsciiLetterOrDigit(c) ? c : '-')))).FullName;
+    string[] ids = Enumerable.Range(0, 5).Select(_ => Guid.NewGuid().ToString()).ToArray();
+    string Prompt(string id, string folder) => Line(new { display = "text", project = folder, sessionId = id });
+    void Log(string id, string text) => File.WriteAllText(Path.Combine(project, id + ".jsonl"), text);
+    Log(ids[0], Line(new { type = "ai-title", aiTitle = "Old" }) + Line(new { type = "ai-title", aiTitle = "Made up" }));
+    Log(ids[1], Line(new { type = "custom-title", customTitle = "Given" }) + Line(new { type = "ai-title", aiTitle = "Made up" }));
+    Log(ids[2], "");
+    Log(ids[3], "");
+    Log("x; calc", "");
+    // The logs were last written in another order than the prompts.
+    foreach (var (id, minutes) in new[] { (ids[1], 1), (ids[0], 2), (ids[3], 3) })
+        File.SetLastWriteTimeUtc(Path.Combine(project, id + ".jsonl"), DateTime.UtcNow.AddMinutes(-minutes));
+    // ids[2] is still running, and ids[4] has no log any more.
+    File.WriteAllText(Path.Combine(claude, "history.jsonl"),
+        Prompt(ids[3], web) + Prompt(ids[1], web) + Prompt(ids[0], web) + Prompt(ids[0], sub) + Prompt(ids[2], web) + Prompt(ids[4], web) + Prompt("x; calc", web));
+    var found = SessionStarter.ClosedSessions(claude, new HashSet<string> { ids[2] }, 9);
+    Check(found.Select(s => s.Id).SequenceEqual([ids[1], ids[0], ids[3]]), "closed sessions, newest first, without running, deleted or suspicious ones");
+    Check(found.Count == 3 && found[1].Name == "Made up" && found[0].Name == "Given" && found[2].Name == "Untitled session", "titles of closed sessions");
+    Check(found.Count == 3 && found[1].Folder == web, "a session is reopened in the folder it belongs to");
 }
 
 // The processor use is worked out from two readings of Windows' counters.

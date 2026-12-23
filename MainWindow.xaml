@@ -201,7 +201,7 @@
                     </ControlTemplate>
                 </Button.Template>
             </Button>
-            <!-- Bottom line: totals or a message on the left, the button for new sessions and the processor use on the right. -->
+            <!-- Bottom line: totals or a message on the left, the buttons for new and closed sessions and the processor use on the right. -->
             <DockPanel DockPanel.Dock="Bottom" Margin="18,8,18,12">
                 <StackPanel x:Name="Cpu" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="16,0,0,0" Visibility="Collapsed" ToolTip="Processor use of the whole PC">
                     <TextBlock Text="CPU" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0" />
@@ -211,9 +211,12 @@
                         <TextBlock x:Name="CpuValue" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" TextAlignment="Right" />
                     </Grid>
                 </StackPanel>
-                <Button x:Name="NewSession" DockPanel.Dock="Right" VerticalAlignment="Bottom" Margin="16,0,0,-4" Cursor="Hand" Click="NewSessionClicked"
+                <Button x:Name="NewSession" DockPanel.Dock="Right" VerticalAlignment="Bottom" Margin="4,0,0,-4" Cursor="Hand" Click="NewSessionClicked"
                         ToolTip="Start Claude in a new Windows Terminal window (N)" AutomationProperties.Name="New session"
                         Content="+  New session" Style="{StaticResource TextButton}" />
+                <Button x:Name="Reopen" DockPanel.Dock="Right" VerticalAlignment="Bottom" Margin="16,0,0,-4" Cursor="Hand" Click="ReopenClicked"
+                        ToolTip="Open a closed session again in a new Windows Terminal window (R)" AutomationProperties.Name="Reopen session"
+                        Content="↺  Reopen session" Style="{StaticResource TextButton}" />
                 <TextBlock x:Name="Summary" VerticalAlignment="Bottom" Foreground="{DynamicResource Muted}" FontSize="{DynamicResource SizeSmall}" TextWrapping="Wrap" />
             </DockPanel>
             <Grid>

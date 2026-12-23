@@ -18,7 +18,7 @@ Collapsed, it is a narrow strip at the top of the screen:
 
 Windows may show "Windows protected your PC", because the file is not signed with a paid certificate. If you downloaded it from this page, click **More info**, then **Run anyway**.
 
-You need Windows 11 (version 22H2 or newer) and Claude Code running in Windows Terminal. Starting new sessions from the app also needs [PowerShell 7](https://aka.ms/powershell).
+You need Windows 11 (version 22H2 or newer) and Claude Code running in Windows Terminal. Starting or reopening sessions from the app also needs [PowerShell 7](https://aka.ms/powershell).
 
 **To update**, choose **Exit** from the round icon next to the clock and replace the file with the new one. **To remove it**, untick **Start with Windows** in the settings, exit the app and delete the file.
 
@@ -30,7 +30,8 @@ You need Windows 11 (version 22H2 or newer) and Claude Code running in Windows T
 4. When a session **needs your approval or an answer**, its dot blinks and an orange button appears in the window and in the strip. Click the button to go straight to that session.
 5. When a session was **stopped by an error or a usage limit**, a red dot and a red button show why, for example "5-hour limit · Resets at 07:00". The button disappears once you have gone to the session, and comes back when the limit is over.
 6. To **start a new session**, click **+ New session** at the bottom of the window and choose one of the five folders you used last, or your default folder. Claude starts there in a new Windows Terminal window with PowerShell 7.
-7. The `X` only hides the window. Click the round icon to bring it back, or right-click it and choose **Exit** to stop the app.
+7. To **reopen a closed session**, click **↺ Reopen session** and choose one of the ten sessions closed last. It continues in a new Windows Terminal window.
+8. The `X` only hides the window. Click the round icon to bring it back, or right-click it and choose **Exit** to stop the app.
 
 ### Colours
 
@@ -61,6 +62,7 @@ The window and the strip also show how busy the processor of the whole PC is, fo
 | `1` to `9`, `0` | Go to that session (while the window is in use) |
 | `A` | Go to the session that needs you (while the window is in use) |
 | `N` | Start a new session (while the window is in use) |
+| `R` | Reopen a closed session (while the window is in use) |
 | `Esc` | Close the settings, or collapse to the strip |
 | `Ctrl` and `+`, `-` or `0` | Larger, smaller or normal text |
 

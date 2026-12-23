@@ -86,7 +86,7 @@ public sealed class Row(string key) : INotifyPropertyChanged
     private (string, string, string, string, string, string, Brush, Brush, Thickness) _shown;
 
     // Writes a length of time in its largest useful units, such as "48s", "3m" or "2h 5m".
-    private static string Ago(TimeSpan t) =>
+    public static string Ago(TimeSpan t) =>
         t.TotalSeconds < 1 ? "0s" : t.TotalMinutes < 1 ? $"{t.Seconds}s" : t.TotalHours < 1 ? $"{t.Minutes}m"
         : t.TotalDays < 1 ? $"{t.Hours}h {t.Minutes}m" : $"{(int)t.TotalDays}d {t.Hours}h";
 
