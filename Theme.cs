@@ -1,0 +1,170 @@
+// Colours, text sizes and the glass effect shared by the main window and the strip.
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Microsoft.Win32;
+
+namespace ClaudeSessionMonitor;
+
+// What a coloured dot stands for. The same colours are used in the list, the strip and the tray icon.
+public enum Tone { Working, NeedsYou, Stopped, Idle, Agent, Faded }
+
+public static class Theme
+{
+    private static readonly Dictionary<Tone, Brush> Dots = [], Inks = [];
+
+    public static bool IsDark { get; private set; } = true;
+
+    // The colour of a dot, and the matching text colour (darker in light mode so that it stays readable).
+    public static Brush Dot(Tone tone) => Dots[tone];
+    public static Brush Ink(Tone tone) => Inks[tone];
+
+    // The colour of the processor use: orange above 80%, red above 95%, otherwise the normal text colour (nothing).
+    public static Brush? CpuInk(int? percent) => percent switch
+    {
+        > 95 => Ink(Tone.Stopped),
+        > 80 => Ink(Tone.NeedsYou),
+        _ => null,
+    };
+
+    // Recalculates everything from the settings. Windows using these named values change at once.
+    public static void Apply()
+    {
+        var settings = Settings.Current;
+        IsDark = settings.Theme switch
+        {
+            ThemeChoice.Dark => true,
+            ThemeChoice.Light => false,
+            _ => WindowsUsesDarkApps(),
+        };
+
+        Tones(Tone.Working, "#3DDC84", "#16A34A", "#11703A");
+        Tones(Tone.NeedsYou, "#FF7B54", "#E4501B", "#B53A0C");
+        Tones(Tone.Stopped, "#FF4F6D", "#D11A3A", "#B0132F");
+        Tones(Tone.Idle, "#A3AAB5", "#7B8492", "#4F5764");
+        Tones(Tone.Agent, "#FFD84A", "#E3AC00", "#7A5A00");
+        Tones(Tone.Faded, "#7F8692", "#A4ABB6", "#5C6471");
+
+        var r = Application.Current.Resources;
+        r["Text"] = Solid(IsDark ? "#F4F6F9" : "#12161C");
+        r["Muted"] = Solid(IsDark ? "#C0C6D0" : "#414957");
+        r["Hover"] = Solid(IsDark ? "#26FFFFFF" : "#1F000000");
+        r["Badge"] = Solid(IsDark ? "#30FFFFFF" : "#24000000");
+        r["Menu"] = Solid(IsDark ? "#23272F" : "#FBFCFE");
+        r["Line"] = Solid(IsDark ? "#40FFFFFF" : "#38000000");
+        r["Link"] = Solid(IsDark ? "#6CB8F5" : "#0B5CAD");
+        r["Alert"] = Solid("#C2410C");
+        r["AlertStopped"] = Solid("#A8122E");
+        r["Accent"] = Solid(IsDark ? "#3B82C4" : "#9CCBF2");
+
+        // The tint lies over the blurred desktop. The more transparent, the more of the desktop shines through.
+        var tint = (Color)ColorConverter.ConvertFromString(IsDark ? "#161A21" : "#F3F7FC");
+        tint.A = (byte)(255 * (1 - settings.Transparency / 100 * 0.8));
+        r["Tint"] = Frozen(new SolidColorBrush(tint));
+
+        // The Aero shine: a bright upper half that ends in a soft edge.
+        Color White(int alpha) => Color.FromArgb((byte)alpha, 255, 255, 255);
+        int shine = IsDark ? 1 : 3;
+        r["Gloss"] = Frozen(new LinearGradientBrush(
+            [new(White(58 * shine), 0), new(White(26 * shine), 0.48), new(White(8 * shine), 0.52), new(White(0), 1)], 90));
+
+        r["SizeTitle"] = settings.FontSize + 1;
+        r["SizeBody"] = settings.FontSize;
+        r["SizeSmall"] = settings.FontSize - 2;
+        r["StripHeight"] = settings.FontSize * 2;
+        r["StripTextWidth"] = settings.FontSize * 17;
+    }
+
+    // Turns a window into dark or light blurred glass with rounded corners. Call again after a theme change.
+    public static void ApplyGlass(Window window)
+    {
+        IntPtr handle = new WindowInteropHelper(window).Handle;
+        if (handle == IntPtr.Zero) return;
+        if (HwndSource.FromHwnd(handle)?.CompositionTarget is { } target) target.BackgroundColor = Colors.Transparent;
+        SetAttribute(handle, 20 /* dark mode */, IsDark ? 1 : 0);
+        SetAttribute(handle, 33 /* corners */, 2 /* rounded */);
+        SetAttribute(handle, 38 /* background */, 3 /* acrylic, Windows 11's blurred glass */);
+    }
+
+    // Windows normally turns the glass solid when a window loses focus. This monitor is mostly looked at while
+    // another program has the focus, so tell Windows to keep drawing it as active.
+    public static IntPtr KeepGlass(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        const int activationChanged = 0x0086;
+        if (message != activationChanged || wParam != IntPtr.Zero) return IntPtr.Zero;
+        handled = true;
+        return DefWindowProc(window, message, 1, lParam);
+    }
+
+    private static readonly HashSet<FrameworkElement> Blinkers = [];
+    private static readonly DispatcherTimer BlinkTimer = CreateBlinkTimer();
+
+    // Makes something blink, or stops it. If the user switched off animations in Windows, it stays steady.
+    public static void Blink(FrameworkElement element, bool on)
+    {
+        if (!on || !SystemParameters.ClientAreaAnimation) StopBlinking(element, null);
+        else if (Blinkers.Add(element))
+        {
+            element.Unloaded += StopBlinking;
+            BlinkTimer.Start();
+        }
+    }
+
+    private static void StopBlinking(object sender, RoutedEventArgs? e)
+    {
+        var element = (FrameworkElement)sender;
+        if (!Blinkers.Remove(element)) return;
+        element.Unloaded -= StopBlinking;
+        element.Opacity = 1;
+        if (Blinkers.Count == 0) BlinkTimer.Stop();
+    }
+
+    // One timer switches everything between bright and faint. A smooth fade would keep the processor busy all the time.
+    private static DispatcherTimer CreateBlinkTimer()
+    {
+        bool faint = false;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(0.5) };
+        timer.Tick += (_, _) =>
+        {
+            faint = !faint;
+            foreach (var element in Blinkers) if (element.IsVisible) element.Opacity = faint ? 0.15 : 1;
+        };
+        return timer;
+    }
+
+    // Reads (never changes) the Windows setting "Choose your default app mode".
+    private static bool WindowsUsesDarkApps() =>
+        Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is 0;
+
+    private static void Tones(Tone tone, string dark, string lightDot, string lightInk)
+    {
+        Dots[tone] = Solid(IsDark ? dark : lightDot);
+        Inks[tone] = Solid(IsDark ? dark : lightInk);
+    }
+
+    private static Brush Solid(string color) => Frozen(new SolidColorBrush((Color)ColorConverter.ConvertFromString(color)));
+
+    private static Brush Frozen(Brush brush)
+    {
+        brush.Freeze();
+        return brush;
+    }
+
+    private static void SetAttribute(IntPtr window, int attribute, int value) =>
+        _ = DwmSetWindowAttribute(window, attribute, ref value, sizeof(int));
+
+    [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+    [DllImport("user32.dll", EntryPoint = "DefWindowProcW")] private static extern IntPtr DefWindowProc(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+}
+
+// Lets the list's layout file say "blink while this is true" for the dot of a row.
+public static class Blinking
+{
+    public static readonly DependencyProperty OnProperty = DependencyProperty.RegisterAttached("On", typeof(bool), typeof(Blinking),
+        new PropertyMetadata(false, (element, change) => Theme.Blink((FrameworkElement)element, (bool)change.NewValue)));
+
+    public static bool GetOn(UIElement element) => (bool)element.GetValue(OnProperty);
+    public static void SetOn(UIElement element, bool value) => element.SetValue(OnProperty, value);
+}

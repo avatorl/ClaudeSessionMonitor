@@ -1,0 +1,169 @@
+// The narrow strip shown when the window is collapsed. Click it to expand; drag it to move it along
+// the screen's top edge. While a session needs the user, a dot blinks and an orange button leads to
+// that session. A red dot and button do the same for a session stopped by an error.
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using ClaudeSessionMonitor.Core;
+
+namespace ClaudeSessionMonitor;
+
+public partial class StripWindow : Window
+{
+    private Snapshot _snapshot = Snapshot.Empty;
+    private bool _dragging;
+    private string _message = "";
+    private DateTime _messageUntil;
+    private object? _shown;
+    private long _appearedAt;
+
+    public StripWindow()
+    {
+        InitializeComponent();
+        SourceInitialized += (_, _) =>
+        {
+            HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)!.AddHook(Theme.KeepGlass);
+            Theme.ApplyGlass(this);
+        };
+    }
+
+    // Shows the newest look at the PC.
+    public void Show(Snapshot snapshot)
+    {
+        _snapshot = snapshot;
+        if (IsVisible) Refresh();
+    }
+
+    // Updates colours, counts and the line that says what is going on.
+    public void Refresh()
+    {
+        var t = _snapshot.Totals;
+
+        // Mention what matters most: a message, a session that needs attention, or the one that started working last.
+        var attention = ((App)Application.Current).Attention();
+        var active = _snapshot.Sessions.Where(s => s.State == SessionState.Working).MaxBy(s => s.StatusSinceUtc);
+        bool message = DateTime.UtcNow < _messageUntil;
+        bool alert = attention.Count > 0 && !message;
+        bool alertIsError = alert && attention[0].State == SessionState.Stopped;
+        string text = message ? _message
+            : alert ? App.AlertText(attention[0])
+            : active != null ? (active.Activity != "" ? $"{active.Name}  ·  {active.Activity}" : active.Name)
+            : _snapshot.Sessions.Count == 0 ? "No sessions" : "No session is working";
+
+        // Most of the time nothing has changed since a second ago; then there is nothing to draw.
+        var now = (t, text, alert, alertIsError, Theme.IsDark);
+        if (now.Equals(_shown)) return;
+        _shown = now;
+
+        Fill(Needs, NeedsDot, NeedsCount, Tone.NeedsYou, t.NeedsYou);
+        Fill(Stopped, StoppedDot, StoppedCount, Tone.Stopped, t.Stopped);
+        Fill(Working, WorkingDot, WorkingCount, Tone.Working, t.Working);
+        Fill(Idle, IdleDot, IdleCount, Tone.Idle, t.Idle);
+        Fill(Agents, AgentDot, AgentCount, Tone.Agent, t.Agents);
+        Divider.Visibility = ShowIf(_snapshot.Sessions.Count > 0);
+        Theme.Blink(NeedsDot, t.NeedsYou > 0);
+
+        Now.Text = text;
+        Now.ToolTip = text;
+        Now.Visibility = ShowIf(!alert);
+        Alert.Tag = text;
+        Alert.SetResourceReference(BackgroundProperty, alertIsError ? "AlertStopped" : "Alert");
+        Alert.Visibility = ShowIf(alert);
+        AutomationProperties.SetName(Alert, text);
+        AutomationProperties.SetName(this, $"{t.NeedsYou} waiting for you, {t.Stopped} stopped, {t.Working} working, {t.Idle} idle, {t.Agents} agents running. {text}");
+    }
+
+    // Shows one dot with its count, or neither if the count is zero.
+    private static void Fill(UIElement item, Shape dot, TextBlock number, Tone tone, int count)
+    {
+        item.Visibility = ShowIf(count > 0);
+        dot.Fill = Theme.Dot(tone);
+        number.Text = count.ToString();
+    }
+
+    private static Visibility ShowIf(bool condition) => condition ? Visibility.Visible : Visibility.Collapsed;
+
+    // Shows the processor use, or hides it if there is no text. Without a colour it looks like normal text.
+    public void ShowCpu(string? text, Brush? colour)
+    {
+        Cpu.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible;
+        CpuValue.Text = text ?? "";
+        if (colour != null) CpuValue.Foreground = colour;
+        else CpuValue.ClearValue(TextBlock.ForegroundProperty);
+    }
+
+    // Shows a message instead of the current activity for a few seconds.
+    public void Say(string message)
+    {
+        _message = message;
+        _messageUntil = DateTime.UtcNow.AddSeconds(8);
+        if (IsVisible) Refresh();
+    }
+
+    // The strip can appear right under the mouse. After a double click on the window's title bar, the second click would
+    // land on it and undo the first, so clicks are ignored for half a second.
+    private bool JustAppeared => Environment.TickCount64 - _appearedAt < 500;
+
+    private void AlertClicked(object sender, RoutedEventArgs e)
+    {
+        if (!JustAppeared) ((App)Application.Current).GoToWaiting();
+    }
+
+    // Appears where the user left it. The very first time, that is the top centre of the monitor the main window is on.
+    public void ShowOnMonitorOf(Window main)
+    {
+        _appearedAt = Environment.TickCount64;
+        Refresh();
+        var monitor = Desktop.MonitorOf(main);
+        bool first = Settings.Current is not { StripLeft: not null, StripTop: not null };
+        // Go to the right monitor before appearing, because its scaling decides how wide the strip becomes.
+        if (first) Desktop.Move(this, monitor, keepSize: true);
+        else StayInPlace();
+        Show();
+        // The first time, Windows reserves room for a title bar the strip does not have. Asking again gives the right size.
+        SizeToContent = SizeToContent.Manual;
+        SizeToContent = SizeToContent.WidthAndHeight;
+        UpdateLayout();
+        if (first) RememberPlace(monitor.Left + (monitor.Width - Desktop.PlaceOf(this).Width) / 2, monitor.Top);
+        StayInPlace();
+    }
+
+    // Tells a click from a drag: a click leaves the strip where it was and expands it.
+    private void Pressed(object sender, MouseButtonEventArgs e)
+    {
+        if (JustAppeared) return;
+        var before = Desktop.PlaceOf(this);
+        _dragging = true;
+        try { DragMove(); } // returns when the mouse button is released
+        // After a very quick click the button is already up again. That is simply a click.
+        catch (InvalidOperationException) { }
+        finally { _dragging = false; }
+        var after = Desktop.PlaceOf(this);
+        if (Math.Abs(after.Left - before.Left) < 4 && Math.Abs(after.Top - before.Top) < 4) ((App)Application.Current).ShowWindow();
+        else
+        {
+            var monitor = Desktop.MonitorOf(this);
+            RememberPlace(Math.Max(monitor.Left, Math.Min(after.Left, monitor.Right - after.Width)), monitor.Top);
+        }
+        StayInPlace();
+    }
+
+    private static void RememberPlace(int left, int top) => (Settings.Current.StripLeft, Settings.Current.StripTop) = (left, top);
+
+    // The strip grows and shrinks with its content. While it is being dragged, the user decides where it is.
+    private void Resized(object sender, SizeChangedEventArgs e) => StayInPlace();
+
+    // Puts the strip where the user left it, against the top edge of that monitor. It moves aside only as far and as long
+    // as needed: when it is too wide for that place, or while the monitor is disconnected.
+    public void StayInPlace()
+    {
+        if (_dragging || Settings.Current is not { StripLeft: { } left, StripTop: { } top }) return;
+        var now = Desktop.PlaceOf(this);
+        var (x, y) = Placement.Strip(left, top, now.Width, Desktop.Monitors());
+        if ((now.Left, now.Top) != (x, y)) Desktop.Move(this, new(x, y, x, y), keepSize: true);
+    }
+}

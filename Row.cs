@@ -1,0 +1,94 @@
+// One line in the window's list: either a session or one of its subagents.
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Media;
+using ClaudeSessionMonitor.Core;
+
+namespace ClaudeSessionMonitor;
+
+public sealed class Row(string key) : INotifyPropertyChanged
+{
+    // Identifies the row between updates, so it changes in place instead of flickering.
+    public string Key { get; } = key;
+    public SessionInfo Session { get; private set; } = null!;
+
+    public bool IsSession { get; private set; }
+    public string Title { get; private set; } = "";
+    public string Detail { get; private set; } = "";
+    public string Status { get; private set; } = "";
+    public string Time { get; private set; } = "";
+    public string Tip { get; private set; } = "";
+    public string Spoken => $"{Title}, {Status}, {Time}, {Detail}";
+    public Brush Dot { get; private set; } = Theme.Dot(Tone.Idle);
+    public Brush Ink { get; private set; } = Theme.Ink(Tone.Idle);
+
+    public bool NeedsYou => IsSession && Session.State == SessionState.NeedsYou;
+
+    // The key that switches to this session ("1" to "9", then "0"), or nothing for agents and later sessions.
+    public string Number { get; private set; } = "";
+    public Visibility NumberVisibility => Number == "" ? Visibility.Collapsed : Visibility.Visible;
+    public Thickness Indent { get; private set; }
+    public Visibility DetailVisibility => Detail == "" ? Visibility.Collapsed : Visibility.Visible;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    // Fills the row with a session's current state.
+    public void Show(SessionInfo s, int hiddenFinished, string number)
+    {
+        Session = s;
+        IsSession = true;
+        Number = number;
+        Title = s.Name;
+        Status = s.StatusText;
+        Time = Ago(DateTime.UtcNow - s.StatusSinceUtc);
+        Colour(s.State switch { SessionState.Working => Tone.Working, SessionState.NeedsYou => Tone.NeedsYou, SessionState.Stopped => Tone.Stopped, _ => Tone.Idle });
+        var parts = new List<string> { s.Folder };
+        if (s.Activity != "") parts.Add(s.Activity);
+        if (hiddenFinished > 0) parts.Add($"{hiddenFinished} finished earlier");
+        Detail = string.Join("  ·  ", parts);
+        Tip = $"{s.Name}\n{s.Folder}\nStarted {s.StartedUtc.ToLocalTime():g}  ·  process {s.Pid}\n" +
+              (s.TerminalWindow != IntPtr.Zero ? "Click to go to its terminal tab" + (number != "" ? $" (or press {number})" : "") : "Not running in a Windows Terminal window");
+        Indent = new Thickness(0, 6, 0, 0);
+        Changed();
+    }
+
+    // Fills the row with a subagent's current state.
+    public void Show(SessionInfo s, AgentInfo a)
+    {
+        Session = s;
+        Title = a.Description != "" ? a.Description : a.Type;
+        Detail = a.Activity != "" ? $"{a.Type}  ·  {a.Activity}" : a.Type;
+        // Running agents show how long they have worked; the others show how long ago they were last active.
+        (Status, var tone, Time) = a.State switch
+        {
+            AgentState.Running => ("Running", Tone.Agent, Ago(DateTime.UtcNow - a.StartedUtc)),
+            AgentState.Quiet => ("No activity", Tone.Idle, Ago(DateTime.UtcNow - a.LastActivityUtc)),
+            AgentState.Failed => ("Stopped by error", Tone.Stopped, Ago(DateTime.UtcNow - a.LastActivityUtc) + " ago"),
+            AgentState.Stopped => ("Stopped", Tone.Faded, Ago(DateTime.UtcNow - a.LastActivityUtc) + " ago"),
+            _ => ("Finished", Tone.Faded, Ago(DateTime.UtcNow - a.LastActivityUtc) + " ago"),
+        };
+        Colour(tone);
+        Tip = $"{Title}\n{a.Type}{(a.Model != "" ? $"  ·  {a.Model}" : "")}\nStarted {a.StartedUtc.ToLocalTime():g}\n" +
+              $"Last activity {a.LastActivityUtc.ToLocalTime():g}";
+        Indent = new Thickness(22 + 28 * Math.Min(a.Depth, 5), 0, 0, 0);
+        Changed();
+    }
+
+    // Redraws the row, but only if something visible differs from last time. This keeps processor use low.
+    // An empty name tells the window that every value may have changed.
+    private void Changed()
+    {
+        var now = (Title, Detail, Status, Time, Tip, Number, Dot, Ink, Indent);
+        if (now.Equals(_shown)) return;
+        _shown = now;
+        PropertyChanged?.Invoke(this, new(string.Empty));
+    }
+    private (string, string, string, string, string, string, Brush, Brush, Thickness) _shown;
+
+    // Writes a length of time in its largest useful units, such as "48s", "3m" or "2h 5m".
+    private static string Ago(TimeSpan t) =>
+        t.TotalSeconds < 1 ? "0s" : t.TotalMinutes < 1 ? $"{t.Seconds}s" : t.TotalHours < 1 ? $"{t.Minutes}m"
+        : t.TotalDays < 1 ? $"{t.Hours}h {t.Minutes}m" : $"{(int)t.TotalDays}d {t.Hours}h";
+
+    private void Colour(Tone tone) => (Dot, Ink) = (Theme.Dot(tone), Theme.Ink(tone));
+}

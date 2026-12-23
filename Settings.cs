@@ -1,0 +1,118 @@
+// The user's choices, and the one small file they are kept in. This is the only file the app ever writes.
+using System.ComponentModel;
+using System.IO;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace ClaudeSessionMonitor;
+
+public enum ThemeChoice { Automatic, Dark, Light }
+
+// The pairs of keyboard shortcuts offered: one key shows or collapses the window, the other goes to a waiting session.
+// Ctrl+Alt+letter is avoided on purpose: on many keyboards it types accented letters.
+public enum ShortcutChoice { CtrlAltHome, CtrlShiftF12, Off }
+
+// Where the full window was, in screen pixels. For a maximized window this is the place it goes back to.
+public sealed record SavedPlace(int Left, int Top, int Width, int Height, bool Maximized);
+
+public sealed class Settings : INotifyPropertyChanged
+{
+    public const double SmallestFont = 12, LargestFont = 24, NormalFont = 16;
+
+    private static readonly JsonSerializerOptions Format = new() { WriteIndented = true, Converters = { new JsonStringEnumConverter() } };
+    private static readonly string FilePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ClaudeSessionMonitor", "settings.json");
+
+    public static Settings Current { get; private set; } = new();
+
+    // A plain-language message if the settings could not be loaded or saved.
+    [JsonIgnore] public string? Problem { get; private set; }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private ThemeChoice _theme;
+    private ShortcutChoice _shortcut;
+    private double _fontSize = NormalFont, _transparency = 45;
+    private bool _showCpu = true;
+    private bool _alwaysOnTop, _showAllFinished, _collapseAfterSwitch;
+    private string _defaultFolder = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+    private int? _stripLeft, _stripTop;
+    private SavedPlace? _windowPlace;
+
+    public ThemeChoice Theme { get => _theme; set => Set(ref _theme, value); }
+    public ShortcutChoice Shortcut { get => _shortcut; set => Set(ref _shortcut, value); }
+    public double FontSize { get => _fontSize; set => Set(ref _fontSize, Math.Clamp(Math.Round(value), SmallestFont, LargestFont)); }
+
+    // From 0 (solid) to 100 (clearest glass).
+    public double Transparency { get => _transparency; set => Set(ref _transparency, Math.Clamp(value, 0, 100)); }
+    public bool AlwaysOnTop { get => _alwaysOnTop; set => Set(ref _alwaysOnTop, value); }
+    public bool ShowAllFinished { get => _showAllFinished; set => Set(ref _showAllFinished, value); }
+    public bool CollapseAfterSwitch { get => _collapseAfterSwitch; set => Set(ref _collapseAfterSwitch, value); }
+
+    // While this is off, the app does not read the processor use at all.
+    public bool ShowCpu { get => _showCpu; set => Set(ref _showCpu, value); }
+
+    // Always offered for new sessions, next to the folders used last.
+    public string DefaultFolder { get => _defaultFolder; set => Set(ref _defaultFolder, value ?? _defaultFolder); }
+
+    // Whether Windows starts the app at sign-in. Kept in Windows' own startup list, not in the settings file.
+    [JsonIgnore]
+    public bool StartWithWindows
+    {
+        get => Autostart.IsOn;
+        set
+        {
+            Autostart.Set(value);
+            CheckStartWithWindows();
+        }
+    }
+
+    // Makes the settings panel look again, because the user can also change this in Task Manager.
+    public void CheckStartWithWindows() => PropertyChanged?.Invoke(this, new(nameof(StartWithWindows)));
+
+    // Where the user left the strip, in screen pixels; empty until it has been shown.
+    public int? StripLeft { get => _stripLeft; set => Set(ref _stripLeft, value); }
+    public int? StripTop { get => _stripTop; set => Set(ref _stripTop, value); }
+
+    // Where the full window was when it was last moved, collapsed or hidden; empty until then.
+    public SavedPlace? WindowPlace { get => _windowPlace; set => Set(ref _windowPlace, value); }
+
+    // Loads the saved choices. Without a readable file the normal settings are used.
+    public static void Load()
+    {
+        try
+        {
+            if (File.Exists(FilePath)) Current = JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath), Format) ?? new();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            Current = new() { Problem = $"Your saved settings could not be read, so the normal ones are used. Changing any setting saves a new file. ({FilePath})" };
+        }
+    }
+
+    // WARNING: replaces the app's own settings file. The path is fixed and belongs to this app only, so no other
+    // file can be hit. The new text is written next to it first, so a crash halfway cannot damage the old one.
+    public void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+            File.WriteAllText(FilePath + ".new", JsonSerializer.Serialize(this, Format));
+            File.Move(FilePath + ".new", FilePath, overwrite: true);
+            Problem = null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Problem = $"Your settings could not be saved, so they will be lost when you exit. Check that you can write to {Path.GetDirectoryName(FilePath)}.";
+        }
+    }
+
+    // Stores a new value and tells the rest of the app, but only if it really changed.
+    private void Set<T>(ref T field, T value, [CallerMemberName] string name = "")
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value)) return;
+        field = value;
+        PropertyChanged?.Invoke(this, new(name));
+    }
+}

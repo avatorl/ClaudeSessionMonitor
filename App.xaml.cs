@@ -1,0 +1,388 @@
+// Starts the app, switches between the full window and the strip, keeps the tray icon next to the clock,
+// and looks for changes once a second.
+using System.ComponentModel;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using ClaudeSessionMonitor.Core;
+using Microsoft.Win32;
+using Drawing = System.Drawing;
+using Forms = System.Windows.Forms;
+
+namespace ClaudeSessionMonitor;
+
+public partial class App : Application
+{
+    private const string InstanceName = "ClaudeSessionMonitor.Show";
+    // Numbers by which Windows reports which of the two shortcuts was pressed.
+    private const int ToggleKey = 1, WaitingKey = 2;
+    private readonly CancellationTokenSource _stop = new();
+    private readonly HashSet<string> _seenErrors = [];
+    private readonly CpuMeter _cpu = new();
+    private readonly TerminalLocator _terminals = new();
+    private EventWaitHandle? _showSignal;
+    private Forms.NotifyIcon? _tray;
+    private MainWindow? _window;
+    private StripWindow? _strip;
+    private DispatcherTimer? _save;
+    private Snapshot _snapshot = Snapshot.Empty;
+    private string? _lastWaitingShown;
+    private (Drawing.Color, int)? _iconShown;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+
+        // Only one copy runs at a time. A second start just asks the first one to show its window.
+        _showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, InstanceName, out bool first);
+        if (!first)
+        {
+            // Windows only lets the program the user just started come to the front; pass that right on.
+            AllowSetForegroundWindow(-1 /* any program */);
+            _showSignal.Set();
+            Shutdown();
+            return;
+        }
+        // A mistake in one click or key press must not end the app. Explain it and carry on.
+        DispatcherUnhandledException += (_, problem) =>
+        {
+            problem.Handled = true;
+            Say($"Something went wrong, but the app keeps running. If it happens again, exit and restart it. (Details: {problem.Exception.Message})");
+        };
+        ThreadPool.RegisterWaitForSingleObject(_showSignal, (_, _) => Dispatcher.BeginInvoke(ShowWindow), null, -1, false);
+
+        Settings.Load();
+        Theme.Apply();
+        _window = new MainWindow();
+        _strip = new StripWindow();
+        _window.Topmost = Settings.Current.AlwaysOnTop;
+        Settings.Current.PropertyChanged += SettingChanged;
+        // Save shortly after the last change, so dragging a slider does not write the file dozens of times.
+        _save = new DispatcherTimer { Interval = TimeSpan.FromSeconds(0.7) };
+        _save.Tick += (_, _) => SaveSettings();
+        // Follow Windows when the user switches it between dark and light mode.
+        SystemEvents.UserPreferenceChanged += WindowsLookChanged;
+        SystemEvents.DisplaySettingsChanged += MonitorsChanged;
+        HwndSource.FromHwnd(new WindowInteropHelper(_window).EnsureHandle())!.AddHook(OnWindowMessage);
+        RegisterShortcut();
+        CreateTray();
+        UpdateIcon(Snapshot.Empty);
+        // At sign-in a full window would be in the way, so then the app opens as the strip.
+        if (e.Args.Contains(Autostart.Argument)) Collapse();
+        else ShowWindow();
+        if (Settings.Current.Problem is { } problem) Say(problem);
+        _ = WatchAsync();
+    }
+
+    // Looks at the PC every second, away from the window's own thread so the window never freezes.
+    // While neither view is open only the tray icon needs the information, so every third second is enough.
+    private async Task WatchAsync()
+    {
+        var reader = new ClaudeReader(ClaudeReader.DefaultFolder, _terminals.Find);
+        var learning = Task.CompletedTask;
+        while (!_stop.IsCancellationRequested)
+        {
+            // Whatever goes wrong in one round must not end the watching; the next round starts afresh.
+            try
+            {
+                var snapshot = await Task.Run(reader.Read, _stop.Token);
+                if (_stop.IsCancellationRequested) return;
+                _snapshot = snapshot;
+                // Forget seen errors that are over, so that the same trouble tomorrow is pointed out again.
+                _seenErrors.IntersectWith(snapshot.Sessions.Where(s => s.State == SessionState.Stopped).Select(ErrorKey));
+                _window!.Show(snapshot);
+                _strip!.Show(snapshot);
+                UpdateIcon(snapshot);
+                UpdateCpu();
+                // Separate from the rest, so that a terminal that does not answer cannot delay the list.
+                if (learning.IsCompleted) learning = Task.Run(() => _terminals.LearnTabs(snapshot.Sessions));
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                Say($"The sessions could not be updated just now. Trying again. (Details: {e.Message})");
+            }
+            bool visible = _window!.IsVisible || _strip!.IsVisible;
+            try { await Task.Delay(visible ? 1000 : 3000, _stop.Token); }
+            catch (OperationCanceledException) { return; }
+        }
+    }
+
+    // Measures and shows the PC's processor use. If the user switched it off, or nothing is open to show it in, Windows
+    // is not asked for it at all.
+    private void UpdateCpu()
+    {
+        bool visible = _window!.IsVisible || _strip!.IsVisible;
+        if (!visible || !Settings.Current.ShowCpu) _cpu.Reset();
+        int? percent = visible && Settings.Current.ShowCpu ? _cpu.Measure() : null;
+        string? text = !Settings.Current.ShowCpu ? null : percent == null ? "–" : $"{percent}%";
+        _window.ShowCpu(text, Theme.CpuInk(percent));
+        _strip!.ShowCpu(text, Theme.CpuInk(percent));
+    }
+
+    // Builds the tray icon and its right-click menu.
+    private void CreateTray()
+    {
+        var menu = new Forms.ContextMenuStrip();
+        menu.Items.Add("Show window", null, (_, _) => ShowWindow());
+        menu.Items.Add("Go to the session that needs me", null, (_, _) => GoToWaiting());
+        menu.Items.Add("Collapse to strip", null, (_, _) => Collapse());
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add("Exit", null, (_, _) => Shutdown());
+        _tray = new Forms.NotifyIcon { ContextMenuStrip = menu, Visible = true };
+        _tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) ShowWindow(); };
+    }
+
+    // Shows the full window instead of the strip and gives it the keyboard.
+    public void ShowWindow()
+    {
+        _strip!.Hide();
+        _window!.ShowInPlace();
+        // The list is not kept up to date while hidden.
+        _window.Refresh();
+        _window.Activate();
+        _window.FocusList();
+    }
+
+    // Shows the strip instead of the full window. Each returns to its own last place.
+    public void Collapse()
+    {
+        if (_strip!.IsVisible) return;
+        _strip.ShowOnMonitorOf(_window!);
+        _window!.Conceal();
+    }
+
+    // The shortcut: collapse if the window is in use, otherwise bring it up from the strip, tray or background.
+    private void Toggle()
+    {
+        if (_window!.IsVisible && _window.IsActive) Collapse();
+        else ShowWindow();
+    }
+
+    // The sessions to point out to the user: first those waiting for approval or an answer (longest wait first), then
+    // those stopped by an error that the user has not looked at yet.
+    public List<SessionInfo> Attention() =>
+        _snapshot.Sessions.Where(s => s.State == SessionState.NeedsYou).OrderBy(s => s.StatusSinceUtc)
+            .Concat(_snapshot.Sessions.Where(s => s.State == SessionState.Stopped && !_seenErrors.Contains(ErrorKey(s))).OrderByDescending(s => s.Error!.AtUtc))
+            .ToList();
+
+    // Identifies one error. The end of a usage limit counts as news, so it is pointed out once more.
+    private static string ErrorKey(SessionInfo s) => $"{s.SessionId} {s.Error?.AtUtc:O} {s.Error?.LimitIsOver}";
+
+    // The text of the alert button. A limit affects the whole account, so its time matters more than the session's name.
+    public static string AlertText(SessionInfo s) =>
+        s.Error is { ResetsUtc: not null, LimitIsOver: false } ? $"{s.StatusText}  ·  {s.Activity}" : $"{s.StatusText}: {s.Name}";
+
+    // Goes to the session that needs attention. If there are several, each call goes to the next one.
+    public void GoToWaiting()
+    {
+        var waiting = Attention();
+        if (waiting.Count == 0)
+        {
+            Say("No session needs you right now.");
+            return;
+        }
+        int last = waiting.FindIndex(s => s.SessionId == _lastWaitingShown);
+        var next = waiting[(last + 1) % waiting.Count];
+        _lastWaitingShown = next.SessionId;
+        GoTo(next);
+    }
+
+    // Brings a session's terminal tab to the front. A slow terminal must not freeze this app, so it runs separately.
+    public async void GoTo(SessionInfo s)
+    {
+        // The user has now been shown this error, so stop pointing it out. The red dot stays until work goes on.
+        // One limit usually stops several sessions; seeing it once is enough.
+        if (s.State == SessionState.Stopped)
+            foreach (var other in _snapshot.Sessions.Where(o => o.State == SessionState.Stopped
+                         && (o.SessionId == s.SessionId || (o.Error!.ResetsUtc != null && o.Error.ResetsUtc == s.Error!.ResetsUtc && !o.Error.LimitIsOver))))
+                _seenErrors.Add(ErrorKey(other));
+        if (s.TerminalWindow == IntPtr.Zero)
+        {
+            Say("This session is not running in a Windows Terminal window, so there is no tab to show.");
+            return;
+        }
+        bool found = await Task.Run(() => _terminals.Show(s));
+        if (!found) Say("The terminal window is in front, but the right tab could not be identified. Please pick the tab yourself this time.");
+        else if (Settings.Current.CollapseAfterSwitch && _window!.IsVisible) Collapse();
+    }
+
+    // Starts Claude in a new terminal window. The new session appears in the list by itself a few seconds later.
+    public void StartSession(string folder)
+    {
+        if (!Directory.Exists(folder))
+        {
+            Say($"The folder {folder} does not exist any more. Choose another one, or change the default folder in the settings.");
+            return;
+        }
+        if (!SessionStarter.HasPowerShell7())
+        {
+            Say("PowerShell 7 was not found. Install it from the Microsoft Store, then restart this app and try again.");
+            return;
+        }
+        try
+        {
+            SessionStarter.Start(folder);
+            Say($"Starting Claude in {folder}");
+            if (Settings.Current.CollapseAfterSwitch && _window!.IsVisible) Collapse();
+        }
+        // Windows could not find or start Windows Terminal.
+        catch (Win32Exception e)
+        {
+            Say($"Windows Terminal could not be started. Install or repair it from the Microsoft Store and try again. (Details: {e.Message})");
+        }
+    }
+
+    // Shows a message for a few seconds in whichever view is open.
+    public void Say(string message)
+    {
+        _window!.Say(message);
+        _strip!.Say(message);
+    }
+
+    private void SaveSettings()
+    {
+        _save!.Stop();
+        Settings.Current.Save();
+        if (Settings.Current.Problem is { } problem) Say(problem);
+    }
+
+    // Applies a changed setting right away. Settings not listed here are looked up when they are needed.
+    private void SettingChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        // This one is not kept in the settings file, so there is nothing to save.
+        if (e.PropertyName == nameof(Settings.StartWithWindows))
+        {
+            if (Autostart.Problem is { } problem) Say(problem);
+            return;
+        }
+        _save!.Stop();
+        _save.Start();
+        switch (e.PropertyName)
+        {
+            case nameof(Settings.Theme) or nameof(Settings.FontSize) or nameof(Settings.Transparency):
+                RefreshLook();
+                break;
+            case nameof(Settings.Shortcut):
+                RegisterShortcut();
+                break;
+            case nameof(Settings.AlwaysOnTop):
+                _window!.Topmost = Settings.Current.AlwaysOnTop;
+                break;
+            case nameof(Settings.ShowCpu):
+                UpdateCpu();
+                break;
+            case nameof(Settings.ShowAllFinished):
+                _window!.Refresh();
+                break;
+        }
+    }
+
+    private void RefreshLook()
+    {
+        Theme.Apply();
+        Theme.ApplyGlass(_window!);
+        Theme.ApplyGlass(_strip!);
+        _window!.Refresh();
+        _strip!.Refresh();
+    }
+
+    // A monitor was connected, removed or resized, so the strip may have to move.
+    private void MonitorsChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(_strip!.StayInPlace);
+
+    private void WindowsLookChanged(object sender, UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category == UserPreferenceCategory.General && Settings.Current.Theme == ThemeChoice.Automatic)
+            Dispatcher.BeginInvoke(RefreshLook);
+    }
+
+    // Asks Windows to report the chosen key combinations even while another program is in use.
+    // This lasts only while the app runs. Windows refuses if another program already uses the combination.
+    private void RegisterShortcut()
+    {
+        IntPtr handle = new WindowInteropHelper(_window!).Handle;
+        UnregisterHotKey(handle, ToggleKey);
+        UnregisterHotKey(handle, WaitingKey);
+        const uint alt = 1, ctrl = 2, shift = 4, noRepeat = 0x4000, end = 0x23, home = 0x24, f11 = 0x7A, f12 = 0x7B;
+        bool accepted = Settings.Current.Shortcut switch
+        {
+            ShortcutChoice.CtrlAltHome => RegisterHotKey(handle, ToggleKey, ctrl | alt | noRepeat, home)
+                & RegisterHotKey(handle, WaitingKey, ctrl | alt | noRepeat, end),
+            ShortcutChoice.CtrlShiftF12 => RegisterHotKey(handle, ToggleKey, ctrl | shift | noRepeat, f12)
+                & RegisterHotKey(handle, WaitingKey, ctrl | shift | noRepeat, f11),
+            _ => true,
+        };
+        if (!accepted) Say("Another program already uses one of these keyboard shortcuts. Please choose the other pair in the settings.");
+    }
+
+    private IntPtr OnWindowMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        const int shortcutPressed = 0x0312;
+        if (message == shortcutPressed)
+        {
+            handled = true;
+            if (wParam == WaitingKey) GoToWaiting();
+            else Toggle();
+        }
+        return IntPtr.Zero;
+    }
+
+    // Colours the icon by what matters most, and shows the number of running subagents in it.
+    private void UpdateIcon(Snapshot snapshot)
+    {
+        var t = snapshot.Totals;
+        int agents = t.Agents;
+        string tip = $"Claude: {snapshot.Sessions.Count} sessions, {t.Working} working, {t.NeedsYou} need you, {t.Stopped} stopped, {agents} agents";
+        if (_tray!.Text != tip) _tray.Text = tip;
+
+        var color = t.NeedsYou > 0 ? Drawing.Color.FromArgb(255, 123, 84)     // orange: a session needs the user
+            : Attention().Count > 0 ? Drawing.Color.FromArgb(255, 79, 109)    // red: stopped by an error, not looked at yet
+            : t.Working > 0 ? Drawing.Color.FromArgb(61, 220, 132)            // green: working
+            : agents > 0 ? Drawing.Color.FromArgb(255, 216, 74)               // yellow: only subagents are running
+            : Drawing.Color.FromArgb(163, 170, 181);                          // grey: idle
+        if (_iconShown == (color, agents)) return;
+        _iconShown = (color, agents);
+
+        // Draw the icon in memory; no image file is involved.
+        using var bitmap = new Drawing.Bitmap(32, 32);
+        using (var g = Drawing.Graphics.FromImage(bitmap))
+        {
+            g.SmoothingMode = Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.TextRenderingHint = Drawing.Text.TextRenderingHint.AntiAlias;
+            using var fill = new Drawing.SolidBrush(color);
+            g.FillEllipse(fill, 1, 1, 30, 30);
+            if (agents > 0)
+            {
+                using var font = new Drawing.Font("Segoe UI", agents > 9 ? 15 : 20, Drawing.FontStyle.Bold, Drawing.GraphicsUnit.Pixel);
+                using var center = new Drawing.StringFormat { Alignment = Drawing.StringAlignment.Center, LineAlignment = Drawing.StringAlignment.Center };
+                g.DrawString(agents > 99 ? "99" : agents.ToString(), font, Drawing.Brushes.Black, new Drawing.RectangleF(0, 0, 32, 33), center);
+            }
+        }
+        // Copy the icon, then release the original: Windows does not free it by itself.
+        IntPtr handle = bitmap.GetHicon();
+        var old = _tray.Icon;
+        using (var temporary = Drawing.Icon.FromHandle(handle)) _tray.Icon = (Drawing.Icon)temporary.Clone();
+        _window!.SetIcon(handle);
+        DestroyIcon(handle);
+        old?.Dispose();
+    }
+
+    // Cleans up however the app ends: through "Exit" or because Windows shuts down.
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _stop.Cancel();
+        if (_save?.IsEnabled == true) Settings.Current.Save();
+        SystemEvents.UserPreferenceChanged -= WindowsLookChanged;
+        SystemEvents.DisplaySettingsChanged -= MonitorsChanged;
+        // Without this the icon would stay next to the clock until the mouse passes over it.
+        _tray?.Dispose();
+        base.OnExit(e);
+    }
+
+    // Declarations of the Windows functions used above.
+    [DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);
+    [DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr window, int id);
+    [DllImport("user32.dll")] private static extern bool AllowSetForegroundWindow(int pid);
+    [DllImport("user32.dll")] private static extern bool DestroyIcon(IntPtr icon);
+}

@@ -1,0 +1,283 @@
+// Checks the reading part of the app. It builds a made-up Claude folder in the temporary folder, reads it with the
+// real code and compares the result. Run with "dotnet run --project Tests"; the exit code is the number of failures.
+// "dotnet run --project Tests -- live" instead reads the real sessions on this PC and shows how long that takes.
+using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
+using ClaudeSessionMonitor.Core;
+
+if (args is ["live"]) { ShowLive(); return 0; }
+
+int failures = 0;
+string root = Path.Combine(Path.GetTempPath(), "ClaudeSessionMonitorTests-" + Guid.NewGuid());
+string subagents = Path.Combine(root, "projects", "P", "s1", "subagents");
+string log = Path.Combine(root, "projects", "P", "s1.jsonl");
+Directory.CreateDirectory(Path.Combine(root, "sessions"));
+Directory.CreateDirectory(Path.Combine(subagents, "workflows", "w"));
+
+// The made-up sessions claim to be this very process, because only running processes are listed.
+using var self = Process.GetCurrentProcess();
+string selfStarted = self.StartTime.ToFileTimeUtc().ToString();
+
+try
+{
+    TestSessionsAndAgents();
+    TestGrowingLog();
+    TestErrors();
+    TestUnreadableFile();
+    TestManyAgents();
+    TestCpuMeter();
+    TestRecentFolders();
+    TestPlacement();
+    TestOddData();
+}
+finally
+{
+    // WARNING: deletes a whole folder. It is the uniquely named one created above, never a real Claude folder.
+    Directory.Delete(root, recursive: true);
+}
+Console.WriteLine(failures == 0 ? "All checks passed." : $"{failures} check(s) failed.");
+return failures;
+
+// Ended sessions are left out, and every state of a subagent is recognised.
+void TestSessionsAndAgents()
+{
+    WriteSession("1", self.Id, selfStarted, "s1", "busy");
+    WriteSession("2", self.Id, "5", "reused", "busy");
+    WriteSession("3", 999999, selfStarted, "ended", "busy");
+    File.WriteAllText(log, new string('x', 3_000_000) + "\n" + ToolUse("t1", "Bash", "description", "Run tests"));
+
+    WriteAgent("run", new { agentType = "Explore", description = "d" }, ToolUse("a", "Bash", "command", "ls") + ToolUse("b", "Grep", "pattern", "foo"));
+    WriteAgent(@"workflows\w\agent-kid", new { parentAgentId = "run", spawnDepth = 2 }, ToolResult("q"));
+    WriteAgent("done", new { finished = true }, "", minutesOld: 5);
+    WriteAgent("quiet", new { }, ToolUse("a", "Bash", "command", "x"), minutesOld: 30);
+    WriteAgent("old", new { }, "", minutesOld: 120);
+    WriteAgent("interrupted", new { }, UserText("[Request interrupted by user]"), minutesOld: 1);
+    WriteAgent("woken", new { finished = true }, ToolUse("a", "Read", "file_path", @"C:\d\f.txt"), metaMinutesOld: 20);
+    WriteAgent("limited", new { finished = true }, new string('y', 500_000) + "\n" + Error("rate_limit", 429, "five_hour", 2), minutesOld: 1);
+
+    var before = FileStates();
+    var sessions = NewReader().Read().Sessions;
+    Check(sessions.Count == 1, "only the running session is listed");
+    var session = sessions[0];
+    Check(session.Activity == "Bash: Run tests", "current step of a session, after a very long line");
+    AgentInfo Agent(string id) => session.Agents.Single(a => a.Id == id);
+    Check(Agent("run") is { State: AgentState.Running, Activity: "Grep: foo (+1 more)" }, "running agent with two tools");
+    Check(session.Agents.ToList().FindIndex(a => a.Id == "kid") == session.Agents.ToList().FindIndex(a => a.Id == "run") + 1, "nested agent is below its parent");
+    Check(Agent("done").State == AgentState.Finished, "finished agent");
+    Check(Agent("quiet").State == AgentState.Quiet, "agent without activity");
+    Check(Agent("old").State == AgentState.Stopped, "agent from before the session was restarted");
+    Check(Agent("interrupted").State == AgentState.Stopped, "interrupted agent");
+    Check(Agent("woken") is { State: AgentState.Running, Activity: "Read: f.txt" }, "finished agent that was woken up");
+    Check(Agent("limited").State == AgentState.Failed, "agent ended by a limit, although marked finished");
+    Check(before.SequenceEqual(FileStates()), "reading changes no files");
+}
+
+// A log is followed while it grows, even if a line is only half written or the writer keeps the file open.
+void TestGrowingLog()
+{
+    var reader = NewReader();
+    reader.Read();
+    string question = ToolUse("t2", "AskUserQuestion", "x", "y");
+    using (var writer = new StreamWriter(new FileStream(log, FileMode.Append, FileAccess.Write, FileShare.Read)) { AutoFlush = true })
+    {
+        writer.Write(ToolResult("t1") + question[..40]);
+        Check(reader.Read().Sessions[0].Activity == "Thinking", "half-written line is left for later");
+        writer.Write(question[40..]);
+        Check(reader.Read().Sessions[0] is { State: SessionState.NeedsYou, StatusText: "Has a question" }, "question means the user is needed");
+    }
+    File.WriteAllText(log, ToolUse("n", "Grep", "pattern", "new"));
+    Check(reader.Read().Sessions[0].Activity == "Grep: new", "log replaced by a shorter one");
+    WriteSession("1", self.Id, selfStarted, "s1", "waiting", "permission prompt");
+    Check(reader.Read().Sessions[0] is { State: SessionState.NeedsYou, StatusText: "Needs approval" }, "permission prompt");
+}
+
+// Error stops are recognised, explained, and cleared once work goes on.
+void TestErrors()
+{
+    SessionInfo After(string text, string status = "idle")
+    {
+        File.WriteAllText(log, text);
+        WriteSession("1", self.Id, selfStarted, "s1", status);
+        return NewReader().Read().Sessions[0];
+    }
+    var limit = After(Error("rate_limit", 429, "five_hour", 2));
+    Check(limit.State == SessionState.Stopped && limit.StatusText == "5-hour limit" && limit.Activity.StartsWith("Resets "), "5-hour limit: " + limit.Activity);
+    var weekly = After(Error("rate_limit", 429, "seven_day", 50));
+    Check(weekly.StatusText == "Weekly limit", "weekly limit: " + weekly.Activity);
+    Check(After(Error("rate_limit", 429, "five_hour", -1)).StatusText == "Limit is over", "limit that has ended");
+    Check(After(Error("authentication_failed", 0)).StatusText == "Login expired", "expired login");
+    Check(After(Error("server_error", 529)).StatusText == "Claude's server had a problem", "server problem");
+    Check(After(Error("model_not_found", 404)) is { StatusText: "Stopped by an error", Activity: "The message" }, "any other error");
+    Check(After(Error("rate_limit", 429, "five_hour", 2) + UserText("continue")).State == SessionState.Idle, "error is cleared by a new message");
+    Check(After(Error("rate_limit", 429, "five_hour", 2), "busy").State == SessionState.Working, "a working session is not stopped");
+}
+
+// A session file caught half-written does not make the session disappear, but lasting damage is reported.
+void TestUnreadableFile()
+{
+    string file = Path.Combine(root, "sessions", "1.json");
+    string good = File.ReadAllText(file);
+    var reader = NewReader();
+    reader.Read();
+    File.WriteAllText(file, good[..20]);
+    var look = reader.Read();
+    Check(look is { Sessions.Count: 1, Problem: null }, "half-written session file keeps the session");
+    for (int i = 0; i < 5; i++) look = reader.Read();
+    Check(look.Problem != null, "a file that stays unreadable is reported");
+    File.WriteAllText(file, good);
+    Check(reader.Read().Problem == null, "and is fine again after repair");
+    Check(new ClaudeReader(Path.Combine(root, "missing"), _ => new Dictionary<int, IntPtr>()).Read().Problem != null, "missing Claude folder is explained");
+}
+
+// Hundreds of finished agents must not make every look slow.
+void TestManyAgents()
+{
+    for (int i = 0; i < 300; i++) WriteAgent("many" + i, new { finished = true }, ToolResult("x"), minutesOld: 5);
+    var reader = NewReader();
+    reader.Read();
+    var clock = Stopwatch.StartNew();
+    for (int i = 0; i < 10; i++) reader.Read();
+    double each = clock.Elapsed.TotalMilliseconds / 10;
+    Check(each < 50, $"300 finished agents: {each:0.0} ms per look");
+}
+
+// Recent folders come newest first, without repeats, deleted folders or damaged lines.
+void TestRecentFolders()
+{
+    string a = Directory.CreateDirectory(Path.Combine(root, "a_b")).FullName, b = Directory.CreateDirectory(Path.Combine(root, "b")).FullName;
+    string Prompt(string folder) => Line(new { display = "text", project = folder });
+    File.WriteAllText(Path.Combine(root, "history.jsonl"),
+        "cut off\n" + Prompt(b) + Prompt(a) + Prompt(Path.Combine(root, "deleted")) + Prompt(b.ToUpperInvariant()) + Prompt(a) + "{\"project\":");
+    var found = SessionStarter.RecentFolders(root, 9);
+    Check(found.Count == 2 && found[0] == a && found[1].Equals(b, StringComparison.OrdinalIgnoreCase), "recent folders");
+    Check(SessionStarter.RecentFolders(root, 1).Count == 1, "no more recent folders than asked for");
+    Check(SessionStarter.RecentFolders(Path.Combine(root, "missing"), 9).Count == 0, "no history yet");
+}
+
+// Damaged or surprising values must not hide a session, stop its log from being followed or make an agent flicker.
+void TestOddData()
+{
+    string folder = Directory.CreateDirectory(Path.Combine(root, "odd")).FullName;
+    string sessions = Directory.CreateDirectory(Path.Combine(folder, "sessions")).FullName;
+    string project = Directory.CreateDirectory(Path.Combine(folder, "projects", "p")).FullName;
+    string agents = Directory.CreateDirectory(Path.Combine(project, "odd1", "subagents")).FullName;
+    string session = $$"""{"pid":{{Environment.ProcessId}},"sessionId":"odd1","cwd":"C:\\x","name":"Odd","startedAt":1,"status":"STATUS"}""";
+    File.WriteAllText(Path.Combine(sessions, "1.json"), session.Replace("STATUS", "busy"));
+    string log = Path.Combine(project, "odd1.jsonl");
+
+    // Half an emoji: Claude Code writes this when it shortens a text in the middle of one.
+    File.WriteAllText(log, """{"type":"user","message":{"content":[{"type":"text","text":"cut \ud83d"}]}}""" + "\n"
+        + """{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"description":"Next step"}}]}}""" + "\n");
+    var reader = new ClaudeReader(folder, _ => new Dictionary<int, IntPtr>());
+    var look = reader.Read();
+    Check(look.Sessions.Count == 1 && look.Sessions[0].Activity == "Bash: Next step", "half an emoji in a log is tolerated");
+
+    // A date far outside the calendar.
+    File.AppendAllText(log, """{"type":"assistant","isApiErrorMessage":true,"error":"rate_limit","quotaLimits":{"rateLimitType":"five_hour","resetsAt":99999999999999999},"message":{"content":[]}}""" + "\n");
+    File.WriteAllText(Path.Combine(sessions, "1.json"), session.Replace("STATUS", "idle"));
+    look = reader.Read();
+    Check(look.Sessions.Count == 1 && look.Sessions[0].State == SessionState.Stopped, "an impossible date still shows the error");
+
+    // An agent's description that is just being rewritten.
+    string meta = Path.Combine(agents, "agent-a.meta.json");
+    File.WriteAllText(meta, """{"agentType":"t","description":"Steady"}""");
+    File.WriteAllText(Path.Combine(agents, "agent-a.jsonl"), "");
+    bool before = reader.Read().Sessions[0].Agents.Count == 1;
+    File.WriteAllText(meta, "{\"agentTy");
+    File.SetLastWriteTimeUtc(meta, DateTime.UtcNow.AddSeconds(1));
+    var during = reader.Read().Sessions[0].Agents;
+    Check(before && during.Count == 1 && during[0].Description == "Steady", "a half-written agent file does not make the agent flicker");
+}
+
+// The processor use is worked out from two readings of Windows' counters.
+void TestCpuMeter()
+{
+    (long, long)? counters = null;
+    int readings = 0;
+    var meter = new CpuMeter(() => { readings++; return counters; });
+    int? After(long idle, long total) { counters = (idle, total); return meter.Measure(); }
+    Check(After(1000, 5000) == null, "processor: nothing to compare the first time");
+    Check(After(2000, 6000) == 0, "processor: idle");
+    Check(After(2500, 7000) == 50, "processor: half busy");
+    Check(After(2500, 8000) == 100, "processor: fully busy");
+    Check(After(2500, 8000) == null, "processor: no time passed");
+    meter.Reset();
+    Check(readings == 5 && After(9000, 20000) == null && After(9250, 21000) == 75, "processor: starts afresh after a pause");
+}
+
+// Windows return to their exact place, and to the nearest visible one if their monitor is gone.
+void TestPlacement()
+{
+    Area main = new(0, 0, 1920, 1032), right = new(1920, 0, 3840, 1032), below = new(-6, 1080, 1914, 2088);
+    Area[] all = [main, right, below], one = [main];
+    Area onRight = new(2500, 300, 3260, 860), onBelow = new(-6, 1100, 700, 1700);
+    Check(Placement.Fit(onRight, all) == onRight && Placement.Fit(onBelow, all) == onBelow, "window keeps its exact place on every monitor");
+    Area partly = new(1700, 900, 2460, 1460);
+    Check(Placement.Fit(partly, one) == partly, "window that is partly outside stays where the user put it");
+    Check(Placement.Fit(onRight, one) == new Area(1160, 300, 1920, 860), "window moves to the nearest monitor if its own is gone");
+    Check(Placement.Fit(new(5000, 0, 9000, 3000), one) == main, "window that is too large is made to fit");
+    Check(Placement.Fit(new(100, -300, 800, 400), one) == new Area(100, 0, 800, 700), "title bar can always be reached");
+    Check(Placement.Strip(2904, 0, 400, all) == (2904, 0), "strip keeps its place");
+    Check(Placement.Strip(3700, 0, 400, all) == (3440, 0), "strip that grows stays on its monitor");
+    Check(Placement.Strip(2904, 0, 400, one) == (1520, 0), "strip moves to the nearest monitor if its own is gone");
+    Check(Placement.Strip(-6, 1080, 400, all) == (-6, 1080), "strip on a monitor below");
+}
+
+ClaudeReader NewReader() => new(root, _ => new Dictionary<int, IntPtr>());
+
+void Check(bool ok, string what)
+{
+    Console.WriteLine((ok ? "PASS  " : "FAIL  ") + what);
+    if (!ok) failures++;
+}
+
+List<(string, DateTime, long)> FileStates() =>
+    new DirectoryInfo(root).GetFiles("*", SearchOption.AllDirectories).Select(f => (f.FullName, f.LastWriteTimeUtc, f.Length)).Order().ToList();
+
+void WriteSession(string file, int pid, string procStart, string sessionId, string status, string waitingFor = "") =>
+    File.WriteAllText(Path.Combine(root, "sessions", file + ".json"), JsonSerializer.Serialize(new
+    {
+        pid, sessionId, procStart, status, waitingFor, name = "N", cwd = @"X:\proj",
+        startedAt = DateTimeOffset.UtcNow.AddMinutes(-60).ToUnixTimeMilliseconds(),
+    }));
+
+// Writes a subagent's description and log with the given ages. A name with a folder in it is used as it is.
+void WriteAgent(string name, object meta, string text, int minutesOld = 0, int? metaMinutesOld = null)
+{
+    string path = Path.Combine(subagents, name.Contains('\\') ? name : "agent-" + name);
+    File.WriteAllText(path + ".meta.json", JsonSerializer.Serialize(meta));
+    File.WriteAllText(path + ".jsonl", text);
+    File.SetLastWriteTimeUtc(path + ".jsonl", DateTime.UtcNow.AddMinutes(-minutesOld));
+    File.SetLastWriteTimeUtc(path + ".meta.json", DateTime.UtcNow.AddMinutes(-(metaMinutesOld ?? minutesOld)));
+}
+
+// The kinds of log lines Claude Code writes, reduced to the fields that matter.
+static string Line(object o) => JsonSerializer.Serialize(o) + "\n";
+static string ToolUse(string id, string name, string key, string value) => Line(new
+{
+    type = "assistant",
+    message = new { stop_reason = "tool_use", content = new object[] { new { type = "tool_use", id, name, input = new Dictionary<string, string> { [key] = value } } } },
+});
+static string ToolResult(string id) => Line(new { type = "user", message = new { content = new object[] { new { type = "tool_result", tool_use_id = id } } } });
+static string UserText(string text) => Line(new { type = "user", message = new { content = new object[] { new { type = "text", text } } } });
+static string Error(string error, int status, string? limit = null, int resetsInHours = 0) => Line(new
+{
+    type = "assistant", timestamp = DateTime.UtcNow, isApiErrorMessage = true, error, apiErrorStatus = status,
+    quotaLimits = limit == null ? null : new { rateLimitType = limit, resetsAt = DateTimeOffset.UtcNow.AddHours(resetsInHours).ToUnixTimeSeconds() },
+    message = new { stop_reason = "stop_sequence", content = new object[] { new { type = "text", text = "The message" } } },
+});
+
+// Lists the real sessions, without their content, and how long looking takes.
+static void ShowLive()
+{
+    var reader = new ClaudeReader(ClaudeReader.DefaultFolder, new TerminalLocator().Find);
+    var clock = Stopwatch.StartNew();
+    var look = reader.Read();
+    double first = clock.Elapsed.TotalMilliseconds;
+    clock.Restart();
+    for (int i = 0; i < 20; i++) look = reader.Read();
+    Console.WriteLine($"First look {first:0} ms, then {clock.Elapsed.TotalMilliseconds / 20:0.0} ms each. {look.Problem}");
+    foreach (var s in look.Sessions)
+        Console.WriteLine($"{s.Name} | {s.StatusText} | in terminal: {s.TerminalWindow != 0} | {s.Agents.Count} agents");
+}

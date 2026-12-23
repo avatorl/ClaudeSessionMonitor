@@ -1,0 +1,49 @@
+// The plain facts the monitor collects: what a session is, what a subagent is, and what state each is in.
+namespace ClaudeSessionMonitor.Core;
+
+// What a session is doing. "Stopped" means an error or a usage limit ended its work. "Other" covers any status a future Claude Code version may add.
+public enum SessionState { Working, NeedsYou, Stopped, Idle, Other }
+
+// What a subagent is doing. "Quiet" means it never reported finishing, but its log has not moved for a long time.
+// "Failed" means an error or a usage limit ended it; "Stopped" means the user or a restart did.
+public enum AgentState { Running, Quiet, Failed, Stopped, Finished }
+
+// An error that ended a session's or subagent's work. Title is a few words, Advice says what the user can do.
+// ResetsUtc is only filled for usage limits: the moment Claude can be used again.
+public sealed record StopError(string Title, string Advice, DateTime AtUtc, DateTime? ResetsUtc)
+{
+    public bool LimitIsOver => ResetsUtc <= DateTime.UtcNow;
+}
+
+// One subagent (a helper that a session started for part of its work).
+public sealed record AgentInfo(
+    string Id, string? ParentId, string Type, string Description, string Model,
+    AgentState State, string Activity, DateTime StartedUtc, DateTime LastActivityUtc, int Depth);
+
+// One running Claude Code session. TerminalWindow is zero when it does not run in Windows Terminal.
+public sealed record SessionInfo(
+    int Pid, string SessionId, string Name, string Folder, SessionState State, string StatusText,
+    string Activity, DateTime StartedUtc, DateTime StatusSinceUtc, IntPtr TerminalWindow,
+    IReadOnlyList<AgentInfo> Agents, StopError? Error = null);
+
+// Everything seen in one look at the PC. Problem is a plain-language message when something could not be read.
+public sealed record Snapshot(IReadOnlyList<SessionInfo> Sessions, string? Problem)
+{
+    public static readonly Snapshot Empty = new([], null);
+
+    public Totals Totals { get; } = Totals.Of(Sessions);
+}
+
+// How many sessions are in each state, and how many subagents are running.
+public readonly record struct Totals(int NeedsYou, int Stopped, int Working, int Idle, int Agents)
+{
+    public static Totals Of(IReadOnlyList<SessionInfo> sessions)
+    {
+        int needsYou = sessions.Count(s => s.State == SessionState.NeedsYou);
+        int stopped = sessions.Count(s => s.State == SessionState.Stopped);
+        int working = sessions.Count(s => s.State == SessionState.Working);
+        int agents = sessions.Sum(s => s.Agents.Count(a => a.State == AgentState.Running));
+        // Sessions with an unknown status count as idle, so the numbers always add up to all sessions.
+        return new(needsYou, stopped, working, sessions.Count - needsYou - stopped - working, agents);
+    }
+}

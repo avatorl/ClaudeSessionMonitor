@@ -1,0 +1,271 @@
+// Follows one conversation log and works out what Claude is doing right now.
+// Logs can be tens of megabytes, so only the end is read at first, and after that only newly added lines.
+using System.Buffers;
+using System.IO;
+using System.Text.Json;
+
+namespace ClaudeSessionMonitor.Core;
+
+public sealed class LogTail(string path, bool isSubagentLog, int firstRead = LogTail.NormalFirstRead)
+{
+    public const int NormalFirstRead = 1024 * 1024;
+    private const int MaxRead = 4 * 1024 * 1024;
+
+    // Tools that were started and have not returned a result yet: tool call id -> (tool name, description).
+    private readonly Dictionary<string, (string Tool, string Label)> _pending = [];
+    private readonly List<string> _pendingOrder = [];
+    private long _offset = -1;      // everything before this position has been handled
+    private long _seenLength = -1;  // size of the file at the last look
+    private bool _skipPartialLine;
+
+    // A short description of the current step, such as "Bash: Run tests".
+    public string Activity { get; private set; } = "";
+
+    // True when the last thing in the log is the user interrupting the work.
+    public bool Interrupted { get; private set; }
+
+    // The error or usage limit that ended the work, if that is the last thing that happened.
+    public StopError? Error { get; private set; }
+
+    // True while Claude has an open question or a plan waiting for the user's answer.
+    public bool AsksUser => _pending.Values.Any(p => p.Tool is "AskUserQuestion" or "ExitPlanMode");
+
+    // Reads whatever was added since the last call and updates the properties above. Returns false if there is no log.
+    public bool Update()
+    {
+        // Asking for the size is much cheaper than opening the file, and most logs have not changed since the last look.
+        var info = new FileInfo(path);
+        if (!info.Exists) return false;
+        if (info.Length == _seenLength) return true;
+
+        using var file = ReadOnlyFile.Open(path);
+        long length = file.Length;
+
+        // Start near the end the first time, after the file was replaced by a shorter one, or if we fell far behind.
+        if (_offset < 0 || length < _offset || length - _offset > MaxRead)
+        {
+            Reset();
+            _offset = Math.Max(0, length - firstRead);
+            _skipPartialLine = _offset > 0;
+        }
+
+        // Borrow the memory instead of allocating it: this happens every second while Claude works.
+        int size = (int)(length - _offset);
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(size);
+        try
+        {
+            file.Position = _offset;
+            int count = file.ReadAtLeast(buffer.AsSpan(0, size), size, throwOnEndOfStream: false);
+
+            // Handle complete lines only. A half-written last line is read again once the file has grown.
+            int start = 0;
+            while (start < count)
+            {
+                int end = Array.IndexOf(buffer, (byte)'\n', start, count - start);
+                if (end < 0) break;
+                if (_skipPartialLine) _skipPartialLine = false;
+                else ReadLine(buffer.AsMemory(start, end - start));
+                start = end + 1;
+            }
+            _offset += start;
+            _seenLength = length;
+        }
+        finally { ArrayPool<byte>.Shared.Return(buffer); }
+        return true;
+    }
+
+    // Forgets everything learned so far.
+    private void Reset()
+    {
+        ClearPending();
+        Activity = "";
+        Interrupted = false;
+        Error = null;
+    }
+
+    private void ClearPending()
+    {
+        _pending.Clear();
+        _pendingOrder.Clear();
+    }
+
+    // Interprets one log line. Lines that are not conversation messages, or cannot be understood, are ignored.
+    private void ReadLine(ReadOnlyMemory<byte> line)
+    {
+        // Request records are large and say nothing about the current step, so they are skipped without parsing.
+        if (line.Span.StartsWith("{\"type\":\"api-request\""u8)) return;
+        try
+        {
+            using var doc = JsonDocument.Parse(line);
+            var root = doc.RootElement;
+            string type = root.Text("type");
+            if (type is not ("assistant" or "user")) return;
+            if (!isSubagentLog && root.Flag("isSidechain")) return;
+            if (!root.TryGetProperty("message", out var message) || message.ValueKind != JsonValueKind.Object) return;
+            if (!message.TryGetProperty("content", out var content)) return;
+
+            if (type == "assistant") ReadAssistant(root, message, content);
+            else ReadUser(content);
+        }
+        // Not a line this app understands, or one with an impossible value; the next one may be fine.
+        catch (Exception e) when (e is JsonException or InvalidOperationException or ArgumentException) { }
+    }
+
+    // Claude's own message: remember any tools it starts, or note that it is writing or done.
+    private void ReadAssistant(JsonElement root, JsonElement message, JsonElement content)
+    {
+        Interrupted = false;
+        // Claude Code writes errors as if they were Claude's message, but marks them. Any later message clears the error.
+        Error = root.Flag("isApiErrorMessage") ? ReadError(root, content) : null;
+        if (Error != null)
+        {
+            ClearPending();
+            Activity = "";
+            return;
+        }
+        if (content.ValueKind != JsonValueKind.Array) return;
+        foreach (var block in content.EnumerateArray())
+        {
+            if (block.ValueKind != JsonValueKind.Object) continue;
+            switch (block.Text("type"))
+            {
+                case "tool_use":
+                    string id = block.Text("id"), tool = block.Text("name");
+                    if (_pending.TryAdd(id, (tool, Describe(tool, block)))) _pendingOrder.Add(id);
+                    break;
+                case "text":
+                    Activity = "Writing a reply";
+                    break;
+                case "thinking":
+                    Activity = "Thinking";
+                    break;
+            }
+        }
+        // "end_turn" is Claude's marker for "I have finished answering".
+        if (message.Text("stop_reason") == "end_turn")
+        {
+            ClearPending();
+            Activity = "";
+        }
+        ShowPending();
+    }
+
+    // Input to Claude: either results of tools it started, or a new message or interruption from the user.
+    private void ReadUser(JsonElement content)
+    {
+        Interrupted = false;
+        Error = null;
+        if (content.ValueKind == JsonValueKind.String) NoteText(content.GetString() ?? "");
+        else if (content.ValueKind == JsonValueKind.Array)
+            foreach (var block in content.EnumerateArray())
+            {
+                if (block.ValueKind != JsonValueKind.Object) continue;
+                if (block.Text("type") == "tool_result")
+                {
+                    string id = block.Text("tool_use_id");
+                    _pending.Remove(id);
+                    _pendingOrder.Remove(id);
+                }
+                else if (block.Text("type") == "text") NoteText(block.Text("text"));
+            }
+        if (!Interrupted) Activity = "Thinking";
+        ShowPending();
+    }
+
+    // Turns a recorded error into a short title and plain advice.
+    private static StopError ReadError(JsonElement root, JsonElement content)
+    {
+        var at = DateTimeOffset.TryParse(root.Text("timestamp"), out var time) ? time.UtcDateTime : DateTime.UtcNow;
+        string kind = root.Text("error");
+
+        // A usage limit of the Claude plan. The record says which one, and when it ends (in seconds since 1970).
+        if (kind == "rate_limit" && root.TryGetProperty("quotaLimits", out var quota) && quota.ValueKind == JsonValueKind.Object)
+        {
+            string limit = quota.Text("rateLimitType") switch
+            {
+                "five_hour" => "5-hour limit",
+                "seven_day" => "Weekly limit",
+                var other when other.StartsWith("seven_day", StringComparison.Ordinal) => "Weekly model limit",
+                _ => "Usage limit",
+            };
+            long resets = quota.Number("resetsAt");
+            // A time beyond the year 9999 can't be real, and the calendar functions refuse it.
+            return new(limit, "", at, resets is > 0 and < 253_402_300_800 ? DateTimeOffset.FromUnixTimeSeconds(resets).UtcDateTime : null);
+        }
+
+        if (kind == "authentication_failed") return new("Login expired", "Run /login in this session", at, null);
+        if (kind == "rate_limit") return new("Too many requests", "Wait a moment, then tell Claude to continue", at, null);
+        // Numbers from 500 up mean the problem is on the server's side.
+        if (root.Number("apiErrorStatus") >= 500) return new("Claude's server had a problem", "Tell Claude to continue, or try again later", at, null);
+
+        // Anything else: Claude Code's own explanation is the best one available.
+        string text = content.ValueKind == JsonValueKind.String ? content.GetString() ?? ""
+            : content.ValueKind == JsonValueKind.Array
+                ? string.Join(" ", content.EnumerateArray().Where(b => b.ValueKind == JsonValueKind.Object).Select(b => b.Text("text"))) : "";
+        return new("Stopped by an error", text != "" ? Shorten(text) : "Look in the session for details", at, null);
+    }
+
+    // Claude Code writes this fixed phrase into the log when the user presses Esc.
+    private void NoteText(string text)
+    {
+        if (!text.StartsWith("[Request interrupted", StringComparison.Ordinal)) return;
+        Interrupted = true;
+        ClearPending();
+        Activity = "";
+    }
+
+    // A tool that is still running is the best description of the current step; the newest one wins.
+    private void ShowPending()
+    {
+        if (_pendingOrder.Count == 0) return;
+        string label = _pending[_pendingOrder[^1]].Label;
+        Activity = _pendingOrder.Count == 1 ? label : $"{label} (+{_pendingOrder.Count - 1} more)";
+    }
+
+    // Turns a tool call into a short label, using the most readable detail the call contains.
+    private static string Describe(string tool, JsonElement block)
+    {
+        if (tool == "AskUserQuestion") return "Asking you a question";
+        if (tool == "ExitPlanMode") return "Waiting for you to approve a plan";
+        string detail = "";
+        if (block.TryGetProperty("input", out var input) && input.ValueKind == JsonValueKind.Object)
+            foreach (string key in (string[])["description", "file_path", "command", "pattern", "query", "url", "skill"])
+            {
+                detail = input.Text(key);
+                if (detail == "") continue;
+                if (key == "file_path") detail = Path.GetFileName(detail);
+                break;
+            }
+        return detail == "" ? tool : $"{tool}: {Shorten(detail)}";
+    }
+
+    // Puts text on one line and limits its length.
+    private static string Shorten(string text)
+    {
+        const int longest = 120;
+        string line = (text.Length > 200 ? text[..200] : text).ReplaceLineEndings(" ").Trim();
+        if (line.Length <= longest) return line;
+        // Some symbols, such as emoji, take two places; don't cut one in half.
+        int cut = char.IsHighSurrogate(line[longest - 2]) ? longest - 2 : longest - 1;
+        return line[..cut] + "…";
+    }
+}
+
+// Small helpers that read a JSON field and return a harmless default if it is missing or of another type.
+// Claude Code's files are not a documented format, so no field can be taken for granted.
+public static class JsonHelpers
+{
+    public static string Text(this JsonElement e, string name)
+    {
+        if (!e.TryGetProperty(name, out var v) || v.ValueKind != JsonValueKind.String) return "";
+        try { return v.GetString() ?? ""; }
+        // Claude Code sometimes shortens a text in the middle of an emoji, and half an emoji is not valid text.
+        catch (InvalidOperationException) { return ""; }
+    }
+
+    public static bool Flag(this JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+
+    public static long Number(this JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out long n) ? n : 0;
+}
