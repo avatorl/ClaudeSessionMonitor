@@ -28,7 +28,7 @@ try
     TestUnreadableFile();
     TestManyAgents();
     TestCpuMeter();
-    TestHighUse();
+    TestMemoryMeter();
     TestRecentFolders();
     TestClosedSessions();
     TestPlacement();
@@ -340,18 +340,8 @@ static string Error(string error, int status, string? limit = null, int resetsIn
     message = new { stop_reason = "stop_sequence", content = new object[] { new { type = "text", text = "The message" } } },
 });
 
-// When the strip shows the processor or memory use, with made-up percentages and times.
-void TestHighUse()
-{
-    var start = DateTime.UtcNow;
-    var use = new HighUse();
-    bool At(int second, int? percent) => use.IsWorthShowing(percent, start.AddSeconds(second));
-    Check(!At(0, 20) && !At(1, 74), "normal use is not shown in the strip");
-    Check(At(2, 75) && At(3, 99), "high use is shown");
-    Check(At(7, 30) && !At(8, 30), "it stays for five seconds after it was last high");
-    Check(At(9, 80) && !At(10, null), "nothing is shown without a value");
-    Check(MemoryMeter.Measure() is > 0 and <= 100, "Windows' own memory value makes sense");
-}
+// The memory use Windows reports.
+void TestMemoryMeter() => Check(MemoryMeter.Measure() is > 0 and <= 100, "Windows' own memory value makes sense");
 
 // Lists the real sessions, without their content, and how long looking takes.
 static void ShowLive()

@@ -51,7 +51,7 @@ Click the gear and tick **Start with Windows** to open the app automatically whe
 
 ### CPU and memory usage
 
-The window also shows how busy the processor of the whole PC is and how full its memory is, for example `CPU 23%` and `RAM 50%`. The numbers turn orange from 75% and red from 90%. The strip shows each of them only from 75%, and until five seconds after it has dropped below that again.
+The window and the strip also show how busy the processor of the whole PC is and how full its memory is, for example `CPU 23%` and `RAM 50%`. The numbers turn orange from 75% and red from 90%.
 
 If the memory is nearly full, closing sessions or programs you don't need frees some. Task Manager may show a somewhat different CPU number, because it also takes the processor's current speed into account. You can switch each of the two off in the settings; the app then doesn't measure it at all.
 

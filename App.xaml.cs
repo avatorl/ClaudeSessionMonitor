@@ -21,7 +21,6 @@ public partial class App : Application
     private readonly CancellationTokenSource _stop = new();
     private readonly HashSet<string> _seenErrors = [];
     private readonly CpuMeter _cpu = new();
-    private readonly HighUse _highCpu = new(), _highMemory = new();
     private readonly TerminalLocator _terminals = new();
     private EventWaitHandle? _showSignal;
     private Forms.NotifyIcon? _tray;
@@ -121,7 +120,7 @@ public partial class App : Application
         }
     }
 
-    // Measures and shows the PC's processor and memory use: always in the full window, in the strip only while it is high.
+    // Measures and shows the PC's processor and memory use in the full window and the strip.
     // What the user switched off is not asked for at all, and neither is anything while no view is open to show it in.
     private void UpdateUsage()
     {
@@ -132,10 +131,11 @@ public partial class App : Application
 
         // A dash means that there is no value yet.
         static string Text(int? percent) => percent == null ? "–" : $"{percent}%";
-        _window.ShowCpu(Settings.Current.ShowCpu ? Text(cpu) : null, Theme.UsageInk(cpu));
-        _window.ShowMemory(Settings.Current.ShowMemory ? Text(memory) : null, Theme.UsageInk(memory));
-        _strip!.ShowCpu(_highCpu.IsWorthShowing(cpu, DateTime.UtcNow) ? Text(cpu) : null, Theme.UsageInk(cpu));
-        _strip.ShowMemory(_highMemory.IsWorthShowing(memory, DateTime.UtcNow) ? Text(memory) : null, Theme.UsageInk(memory));
+        string? cpuText = Settings.Current.ShowCpu ? Text(cpu) : null, memoryText = Settings.Current.ShowMemory ? Text(memory) : null;
+        _window.ShowCpu(cpuText, Theme.UsageInk(cpu));
+        _window.ShowMemory(memoryText, Theme.UsageInk(memory));
+        _strip!.ShowCpu(cpuText, Theme.UsageInk(cpu));
+        _strip.ShowMemory(memoryText, Theme.UsageInk(memory));
     }
 
     // Builds the tray icon and its right-click menu.

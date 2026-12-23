@@ -205,8 +205,8 @@
                         <WrapPanel Grid.Row="6" Grid.ColumnSpan="2" Margin="0,6,0,0">
                             <CheckBox Content="Start with Windows" IsChecked="{Binding StartWithWindows}" ToolTip="Opens as the small strip when you sign in" />
                             <CheckBox Content="Always on top" IsChecked="{Binding AlwaysOnTop}" />
-                            <CheckBox Content="Show CPU usage" IsChecked="{Binding ShowCpu}" ToolTip="Processor use of the whole PC, not just of Claude. The strip shows it only from 75%." />
-                            <CheckBox Content="Show memory usage" IsChecked="{Binding ShowMemory}" ToolTip="Memory use of the whole PC, not just of Claude. The strip shows it only from 75%." />
+                            <CheckBox Content="Show CPU usage" IsChecked="{Binding ShowCpu}" ToolTip="Processor use of the whole PC, not just of Claude" />
+                            <CheckBox Content="Show memory usage" IsChecked="{Binding ShowMemory}" ToolTip="Memory use of the whole PC, not just of Claude" />
                             <CheckBox Content="Collapse after switching to a session" IsChecked="{Binding CollapseAfterSwitch}" />
                             <CheckBox Content="Show all ended agents" IsChecked="{Binding ShowAllFinished}" ToolTip="Keeps ended agents in the list for as long as their session is open" />
                         </WrapPanel>
