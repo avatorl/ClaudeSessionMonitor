@@ -95,7 +95,10 @@ public sealed class TerminalLocator
             var tabs = TabsOf(window);
             if (Identify(tabs, session, HasOwnName(session, sessions)) is not { } tab) return false;
             _tabOf[session.Pid] = tab.Id;
-            ((SelectionItemPattern)tab.Element.GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
+            // Selecting a tab that is already selected would move the keyboard from the terminal to the tab's title. The user
+            // could then not answer Claude without clicking into the terminal first.
+            var choice = (SelectionItemPattern)tab.Element.GetCurrentPattern(SelectionItemPattern.Pattern);
+            if (!choice.Current.IsSelected) choice.Select();
             return true;
         }
         // As above, no failure of the accessibility service should be able to stop this app.
