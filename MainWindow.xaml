@@ -217,7 +217,7 @@
                 </Border>
             </ScrollViewer>
 
-            <!-- Appears while a session needs the user or was stopped by an error; one click goes straight to its terminal tab. -->
+            <!-- Appears while a session needs the user or was stopped by an error; one click goes straight to it. -->
             <Button x:Name="Alert" DockPanel.Dock="Top" Visibility="Collapsed" Margin="12,10,12,2" Click="AlertClicked" Cursor="Hand">
                 <Button.Template>
                     <ControlTemplate TargetType="Button">
@@ -292,7 +292,7 @@
                         <DataTemplate>
                             <Grid>
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" /><ColumnDefinition Width="22" /><ColumnDefinition />
+                                    <ColumnDefinition Width="Auto" /><ColumnDefinition Width="22" /><ColumnDefinition Width="Auto" /><ColumnDefinition />
                                     <ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" SharedSizeGroup="Time" />
                                 </Grid.ColumnDefinitions>
                                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
@@ -300,9 +300,13 @@
                                         MinWidth="28" Padding="6,3" Margin="0,0,12,0" VerticalAlignment="Center">
                                     <TextBlock Text="{Binding Number}" FontWeight="SemiBold" TextAlignment="Center" />
                                 </Border>
-                                <Ellipse Grid.Column="1" Width="11" Height="11" Fill="{Binding Dot}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                <Ellipse Grid.RowSpan="2" Grid.Column="1" Width="11" Height="11" Fill="{Binding Dot}" HorizontalAlignment="Left" VerticalAlignment="Center"
                                          local:Blinking.On="{Binding NeedsYou}" />
-                                <TextBlock Grid.Column="2" Text="{Binding Title}" TextTrimming="CharacterEllipsis">
+                                <!-- Where the session runs: a terminal, the desktop app or another program. Like the number and the dot, it stands in the
+                                     middle of the two lines of text. -->
+                                <TextBlock Grid.RowSpan="2" Grid.Column="2" Text="{Binding HostIcon}" Visibility="{Binding HostVisibility}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                           FontSize="{DynamicResource SizeTitle}" Foreground="{DynamicResource Muted}" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="3" Text="{Binding Title}" TextTrimming="CharacterEllipsis">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
                                             <Setter Property="FontSize" Value="{DynamicResource SizeBody}" />
@@ -314,9 +318,9 @@
                                         </Style>
                                     </TextBlock.Style>
                                 </TextBlock>
-                                <TextBlock Grid.Column="3" Text="{Binding Status}" Foreground="{Binding Ink}" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" Margin="14,0,0,0" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="4" Text="{Binding Time}" Foreground="{DynamicResource Muted}" FontSize="{DynamicResource SizeSmall}" Margin="16,0,0,0" TextAlignment="Right" VerticalAlignment="Center" />
-                                <TextBlock Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" Text="{Binding Detail}" Visibility="{Binding DetailVisibility}"
+                                <TextBlock Grid.Column="4" Text="{Binding Status}" Foreground="{Binding Ink}" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" Margin="14,0,0,0" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="5" Text="{Binding Time}" Foreground="{DynamicResource Muted}" FontSize="{DynamicResource SizeSmall}" Margin="16,0,0,0" TextAlignment="Right" VerticalAlignment="Center" />
+                                <TextBlock Grid.Row="1" Grid.Column="3" Grid.ColumnSpan="3" Text="{Binding Detail}" Visibility="{Binding DetailVisibility}"
                                            Foreground="{DynamicResource Muted}" FontSize="{DynamicResource SizeSmall}" TextTrimming="CharacterEllipsis" />
                             </Grid>
                         </DataTemplate>

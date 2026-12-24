@@ -36,6 +36,7 @@ try
     TestOddData();
     TestLeftovers();
     TestMovedLog();
+    TestDesktopSessions();
 }
 finally
 {
@@ -300,6 +301,29 @@ void TestMovedLog()
     Check(reader.Read().Sessions is [{ Activity: "Bash: After", Agents.Count: 1 }], "a log that was moved to another project folder is found again");
 }
 
+// Sessions of the desktop app are told apart from others, and only a proper session number becomes part of a link.
+void TestDesktopSessions()
+{
+    string home = Path.Combine(root, "desktop"), sessions = Directory.CreateDirectory(Path.Combine(home, "sessions")).FullName;
+    const string made = @"C:\u\Claude-Data\x\scratch-workspaces\a\scratch-1";
+    // Reads a session with these values, in a terminal window or not.
+    SessionInfo With(object extra, bool inTerminal = false)
+    {
+        var fields = JsonSerializer.SerializeToNode(new { pid = self.Id, sessionId = "s", procStart = selfStarted, status = "idle" })!.AsObject();
+        foreach (var (key, value) in JsonSerializer.SerializeToNode(extra)!.AsObject()) fields[key] = value?.DeepClone();
+        File.WriteAllText(Path.Combine(sessions, "1.json"), fields.ToJsonString());
+        return new ClaudeReader(home, ids => inTerminal ? ids.ToDictionary(i => i, _ => (IntPtr)1) : []).Read().Sessions[0];
+    }
+    var desktop = With(new { entrypoint = "claude-desktop", hostSessionId = "local_ab-1", cwd = made });
+    Check(desktop is { Host: SessionHost.Desktop, DesktopId: "local_ab-1", FolderLabel: "No folder", Name: "Unnamed session" }, "session of the desktop app, without a folder of the user");
+    Check(With(new { entrypoint = "claude-desktop", cwd = @"C:\web" }) is { FolderLabel: @"C:\web", Name: "web", DesktopId: "" }, "session of the desktop app in a folder");
+    Check(With(new { entrypoint = "cli", cwd = made }) is { Host: SessionHost.Terminal, FolderLabel: made }, "terminal session");
+    Check(With(new { }, inTerminal: true).Host == SessionHost.Terminal && With(new { }).Host == SessionHost.Other, "old session file that doesn't say what started it");
+    Check(With(new { entrypoint = "sdk-cli" }).Host == SessionHost.Other && With(new { entrypoint = 5 }).Host == SessionHost.Other, "session of another program");
+    Check(DesktopApp.LinkTo("local_ab-1") == "claude://code/continue?session=local_ab-1", "link to a session of the desktop app");
+    Check(new[] { "", "ab", "local_", "local_a&b=c", "local_a\n", "local_a/../b" }.All(id => DesktopApp.LinkTo(id) == "claude://code/main-window"), "a suspicious number never becomes part of a link");
+}
+
 // The processor use is worked out from two readings of Windows' counters.
 void TestCpuMeter()
 {
@@ -415,7 +439,7 @@ static void ShowLive()
     for (int i = 0; i < 20; i++) look = reader.Read();
     Console.WriteLine($"First look {first:0} ms, then {clock.Elapsed.TotalMilliseconds / 20:0.0} ms each. {look.Problem}");
     foreach (var s in look.Sessions)
-        Console.WriteLine($"{s.Name} | {s.StatusText} | in terminal: {s.TerminalWindow != 0} | {s.Agents.Count} agents");
+        Console.WriteLine($"{s.Name} | {s.StatusText} | {s.Host} | {s.FolderLabel} | in terminal: {s.TerminalWindow != 0} | {s.Agents.Count} agents");
 
     // What the menus for a new and a closed session would offer.
     clock.Restart();

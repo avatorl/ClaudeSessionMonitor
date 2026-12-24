@@ -27,11 +27,26 @@ public sealed record AgentInfo(
         State is AgentState.Running or AgentState.Quiet || nowUtc - LastActivityUtc < keepEnded;
 }
 
+// Where a session runs. "Other" covers editors, scripts, and anything a future Claude Code version may add.
+public enum SessionHost { Terminal, Desktop, Other }
+
 // One running Claude Code session. TerminalWindow is zero when it does not run in Windows Terminal.
+// StartedBy is Claude Code's own word for the program that started the session, and DesktopId is the number by which the
+// desktop app knows it. Both can be empty.
 public sealed record SessionInfo(
     int Pid, string SessionId, string Name, string Folder, SessionState State, string StatusText,
     string Activity, DateTime StartedUtc, DateTime StatusSinceUtc, IntPtr TerminalWindow,
-    IReadOnlyList<AgentInfo> Agents, StopError? Error = null);
+    IReadOnlyList<AgentInfo> Agents, StopError? Error = null, string StartedBy = "", string DesktopId = "")
+{
+    // Older versions of Claude Code don't say what started a session. Then a terminal window is proof enough.
+    public SessionHost Host =>
+        StartedBy == DesktopApp.StartedBy ? SessionHost.Desktop
+        : StartedBy == "cli" || TerminalWindow != IntPtr.Zero ? SessionHost.Terminal
+        : SessionHost.Other;
+
+    // The folder as the list shows it. A folder that the desktop app made up is not one the user would recognise.
+    public string FolderLabel => Host == SessionHost.Desktop && DesktopApp.IsOwnFolder(Folder) ? "No folder" : Folder;
+}
 
 // Everything seen in one look at the PC. Problem is a plain-language message when something could not be read.
 public sealed record Snapshot(IReadOnlyList<SessionInfo> Sessions, string? Problem)

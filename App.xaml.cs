@@ -238,7 +238,8 @@ public partial class App : Application
         GoTo(next);
     }
 
-    // Brings a session's terminal tab to the front. A slow terminal must not freeze this app, so it runs separately.
+    // Brings a session to the front: its terminal tab, or the desktop app. A slow program must not freeze this app, so it runs
+    // separately.
     public async void GoTo(SessionInfo s)
     {
         // The user has now been shown this error, so stop pointing it out. The red dot stays until work goes on.
@@ -247,14 +248,35 @@ public partial class App : Application
             foreach (var other in _snapshot.Sessions.Where(o => o.State == SessionState.Stopped
                          && (o.SessionId == s.SessionId || (o.Error!.ResetsUtc != null && o.Error.ResetsUtc == s.Error!.ResetsUtc && !o.Error.LimitIsOver))))
                 _seenErrors.Add(ErrorKey(other));
+        if (s.Host == SessionHost.Desktop)
+        {
+            await GoToDesktop(s);
+            return;
+        }
         if (s.TerminalWindow == IntPtr.Zero)
         {
-            Say("This session is not running in a Windows Terminal window, so there is no tab to show.");
+            Say("This session runs neither in a Windows Terminal window nor in the Claude desktop app, so it can't be shown from here. Please open the program it runs in.");
             return;
         }
         var sessions = _snapshot.Sessions;
         bool found = await Task.Run(() => _terminals.Show(s, sessions));
         if (!found) Say("The terminal window is in front, but the right tab could not be identified. Please pick the tab yourself this time.");
+        else if (Settings.Current.CollapseAfterSwitch && _window!.IsVisible) Collapse();
+    }
+
+    // Opens a session in the Claude desktop app.
+    private async Task GoToDesktop(SessionInfo s)
+    {
+        // Windows only lets the program the user just clicked come to the front; pass that right on to the desktop app.
+        AllowSetForegroundWindow(-1 /* any program */);
+        try { await Task.Run(() => DesktopApp.Show(s.DesktopId)); }
+        // Windows knows no program for the desktop app's links, or could not start it.
+        catch (Exception e) when (e is Win32Exception or FileNotFoundException)
+        {
+            Say($"The Claude desktop app could not be opened. Please open it yourself, or update or reinstall it. (Details: {e.Message})");
+            return;
+        }
+        if (!DesktopApp.CanFind(s.DesktopId)) Say("The Claude desktop app is open, but the right session could not be identified. Please pick it yourself this time.");
         else if (Settings.Current.CollapseAfterSwitch && _window!.IsVisible) Collapse();
     }
 

@@ -43,7 +43,7 @@
             <TextBlock x:Name="Now" Width="{DynamicResource StripTextWidth}" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}"
                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,14,0" />
             <!-- Takes the place of the text above while a session needs the user or was stopped by an error. One click goes straight
-                 to its terminal tab. -->
+                 to that session. -->
             <Button x:Name="Alert" Visibility="Collapsed" Click="AlertClicked" Margin="0,3,8,3" ToolTip="Go to this session">
                 <Button.Template>
                     <ControlTemplate TargetType="Button">

@@ -18,7 +18,13 @@ public sealed class Row(string key) : INotifyPropertyChanged
     public string Status { get; private set; } = "";
     public string Time { get; private set; } = "";
     public string Tip { get; private set; } = "";
-    public string Spoken => $"{Title}, {Status}, {Time}, {Detail}";
+    public string Spoken => $"{Title}, {(IsSession ? HostName + ", " : "")}{Status}, {Time}, {Detail}";
+
+    // The sign that tells where a session runs, from Windows' own icon font. Agents have none.
+    public string HostIcon { get; private set; } = "";
+    public string HostName { get; private set; } = "";
+    public Visibility HostVisibility => IsSession ? Visibility.Visible : Visibility.Collapsed;
+
     public Brush Dot { get; private set; } = Theme.Dot(Tone.Idle);
     public Brush Ink { get; private set; } = Theme.Ink(Tone.Idle);
 
@@ -42,12 +48,22 @@ public sealed class Row(string key) : INotifyPropertyChanged
         Status = s.StatusText;
         Time = Ago(DateTime.UtcNow - s.StatusSinceUtc);
         Colour(s.State switch { SessionState.Working => Tone.Working, SessionState.NeedsYou => Tone.NeedsYou, SessionState.Stopped => Tone.Stopped, _ => Tone.Idle });
-        var parts = new List<string> { s.Folder };
+        // A prompt sign, a window or a pair of brackets.
+        (HostIcon, HostName) = s.Host switch
+        {
+            SessionHost.Terminal => ("\uE756", "Terminal session"),
+            SessionHost.Desktop => ("\uE7F4", "Claude desktop app session"),
+            _ => ("\uE943", "Session of another program"),
+        };
+        var parts = new List<string> { s.FolderLabel };
         if (s.Activity != "") parts.Add(s.Activity);
         if (hiddenEnded > 0) parts.Add($"{hiddenEnded} ended earlier");
         Detail = string.Join("  ·  ", parts);
-        Tip = $"{s.Name}\n{s.Folder}\nStarted {s.StartedUtc.ToLocalTime():g}  ·  process {s.Pid}\n" +
-              (s.TerminalWindow != IntPtr.Zero ? "Click to go to its terminal tab" + (number != "" ? $" (or press {number})" : "") : "Not running in a Windows Terminal window");
+        string orPress = number != "" ? $" (or press {number})" : "";
+        Tip = $"{s.Name}\n{s.Folder}\nStarted {s.StartedUtc.ToLocalTime():g}  ·  process {s.Pid}\n{HostName}. " +
+              (s.Host == SessionHost.Desktop ? "Click to open it in the Claude desktop app" + orPress
+               : s.TerminalWindow != IntPtr.Zero ? "Click to go to its terminal tab" + orPress
+               : "Not running in a Windows Terminal window");
         Indent = new Thickness(0, 6, 0, 0);
         Changed();
     }
@@ -71,7 +87,7 @@ public sealed class Row(string key) : INotifyPropertyChanged
         Tip = $"{Title}\n{a.Type}{(a.Model != "" ? $"  ·  {a.Model}" : "")}\nStarted {a.StartedUtc.ToLocalTime():g}\n" +
               $"Last activity {a.LastActivityUtc.ToLocalTime():g}";
         // Each agent stands further to the right than the one that started it, up to five levels.
-        Indent = new Thickness(22 + 28 * Math.Min(a.Depth, 5), 0, 0, 0);
+        Indent = new Thickness(48 + 28 * Math.Min(a.Depth, 5), 0, 0, 0);
         Changed();
     }
 
@@ -79,13 +95,13 @@ public sealed class Row(string key) : INotifyPropertyChanged
     // An empty name tells the window that every value may have changed.
     private void Changed()
     {
-        var now = (Title, Detail, Status, Time, Tip, Number, Dot, Ink, Indent);
+        var now = (Title, Detail, Status, Time, Tip, Number, HostIcon, Dot, Ink, Indent);
         if (now.Equals(_shown)) return;
         _shown = now;
         PropertyChanged?.Invoke(this, new(string.Empty));
     }
     // The values that are on the screen now.
-    private (string, string, string, string, string, string, Brush, Brush, Thickness) _shown;
+    private (string, string, string, string, string, string, string, Brush, Brush, Thickness) _shown;
 
     // Writes a length of time in its largest useful units, such as "48s", "3m" or "2h 5m".
     public static string Ago(TimeSpan t) =>

@@ -124,10 +124,13 @@ public sealed class ClaudeReader(string claudeFolder, Func<IReadOnlyList<int>, I
         long since = root.Number("statusUpdatedAt");
         // For a session that needs approval, this is the step it wants to take.
         string activity = state is SessionState.Working or SessionState.NeedsYou ? tail?.Activity ?? "" : error != null ? Advice(error) : "";
-        string name = root.Text("name");
-        return new(pid, id, name != "" ? name : Path.GetFileName(cwd.TrimEnd('\\', '/')) is { Length: > 0 } f ? f : "Unnamed session",
+        // A session without a name yet is called after its folder, unless the desktop app made that folder up.
+        string name = root.Text("name"), startedBy = root.Text("entrypoint");
+        if (name == "" && !(startedBy == DesktopApp.StartedBy && DesktopApp.IsOwnFolder(cwd))) name = Path.GetFileName(cwd.TrimEnd('\\', '/'));
+        return new(pid, id, name != "" ? name : "Unnamed session",
             cwd, state, text, activity, started, since > 0 ? FromUnix(since) : started, IntPtr.Zero,
-            project == null ? [] : ReadAgents(Path.Combine(project, id, "subagents"), started), error);
+            project == null ? [] : ReadAgents(Path.Combine(project, id, "subagents"), started), error,
+            startedBy, root.Text("hostSessionId"));
     }
 
     // What to tell the user about an error. For a limit that is the time it ends, or that work can go on.

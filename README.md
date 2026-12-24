@@ -1,10 +1,10 @@
 # Claude Session Monitor
 
-A small Windows 11 app that shows every Claude Code session running on your PC, and the helpers ("subagents") each one has started, updated every second.
+A small Windows 11 app that shows every Claude Code session running on your PC, in a terminal or in the Claude desktop app, and the helpers ("subagents") each one has started, updated every second.
 
 At a glance you can see which sessions are working, which are waiting for you, and what each one is doing right now.
 
-![The window with three sessions: one working with three agents, one waiting for approval, one idle](images/window.png)
+![The window with three sessions: one in a terminal, working with three agents; one in the desktop app, waiting for approval; one idle in another program](images/window.png)
 
 Collapsed, it is a narrow strip at the top of the screen:
 
@@ -18,19 +18,19 @@ Collapsed, it is a narrow strip at the top of the screen:
 
 Windows may show "Windows protected your PC", because the file is not signed with a paid certificate. If you downloaded it from this page, click **More info**, then **Run anyway**.
 
-You need Windows 11 (version 22H2 or newer) and Claude Code running in Windows Terminal. Starting or reopening sessions from the app also needs [PowerShell 7](https://aka.ms/powershell).
+You need Windows 11 (version 22H2 or newer) and Claude Code, running in Windows Terminal or in the **Code** tab of the Claude desktop app. Starting or reopening sessions from the app also needs [PowerShell 7](https://aka.ms/powershell).
 
 **To update**, choose **Exit** from the round icon next to the clock and replace the file with the new one. **To remove it**, untick **Start with Windows** in the settings, exit the app and delete the file.
 
 ## How to use it
 
 1. Start `ClaudeSessionMonitor.exe`. A window opens and a round icon appears next to the clock (it may be behind the `^` arrow).
-2. **Click a session**, or press its number (`1` to `9`, and `0` for the tenth), to bring its Windows Terminal tab to the front.
+2. **Click a session**, or press its number (`1` to `9`, and `0` for the tenth), to go straight to it. A terminal session's Windows Terminal tab comes to the front; a desktop app session opens in the Claude desktop app. The [icon before the name](#icons) shows which is which.
 3. **Collapse the window to a narrow strip** at the top of the screen: press `Esc`, click the title bar or click `^`. Click the strip to expand it again, or drag it to another place or monitor. The window and the strip each reopen where you last left them.
 4. When a session **needs your approval or an answer**, its dot blinks and an orange button appears in the window and in the strip. Click the button to go straight to that session.
 5. When a session was **stopped by an error or a usage limit**, a red dot and a red button show why, for example "5-hour limit · Resets at 07:00". The button disappears once you have gone to the session, and comes back when the limit is over.
 6. To **start a new session**, click **+ New session** at the bottom of the window and choose one of the seven folders you used last, or your default folder. Claude starts there in a new Windows Terminal window with PowerShell 7.
-7. To **reopen a closed session**, click **↺ Reopen session** and choose one of the seven sessions closed last. It continues in a new Windows Terminal window.
+7. To **reopen a closed session**, click **↺ Reopen session** and choose one of the seven sessions closed last. It continues in a new Windows Terminal window. Closed sessions of the desktop app are not in this menu; reopen them in the desktop app.
 8. The `X` only hides the window. Click the round icon to bring it back, or right-click it and choose **Exit** to stop the app.
 
 ### Colours
@@ -44,6 +44,16 @@ You need Windows 11 (version 22H2 or newer) and Claude Code running in Windows T
 | Grey | A session is idle, or an agent has finished, stopped or been inactive for 15 minutes |
 
 The strip shows how many there are of each, and leaves out colours with none. If one session is working, it also shows its name and current step. If several are working, it says how many, for example "3 sessions are working"; point at that text to see their names. The number in the round icon is how many agents are running.
+
+### Icons
+
+| Icon before the name | Where the session runs |
+|---|---|
+| Small window with a prompt | In a terminal |
+| Screen | In the Claude desktop app (**Code** tab) |
+| Brackets | In another program, for example an editor or a script. Clicking it can't take you there |
+
+If you started a desktop session without choosing a folder, the list says "No folder". Point at the session to see the folder that the desktop app made for it.
 
 ### Start with Windows
 
@@ -99,9 +109,9 @@ It is the same setting as the plugin's `/sound` command.
 
 ## How it works
 
-While Claude Code runs, it keeps notes on your PC: which sessions are open, and what each one does. Once a second this app looks at those notes and shows what it finds. It doesn't talk to Claude, doesn't use any of your Claude usage, and doesn't change your running sessions.
+While Claude Code runs, it keeps notes on your PC: which sessions are open, and what each one does. Once a second this app looks at those notes and shows what it finds. It doesn't talk to Claude, doesn't use any of your Claude usage, and doesn't change your running sessions. When you click a session of the desktop app, it asks Windows to open that app's own link to the session (`claude://…`).
 
-- **Sessions** appear within a second or two of starting Claude, and disappear when you close them. If a session you thought was closed is still listed, its terminal tab is still open somewhere, perhaps behind another window. Click it to find it.
+- **Sessions** appear within a second or two of starting Claude, and disappear when you close them. If a session you thought was closed is still listed, it is still open somewhere, perhaps in a terminal tab behind another window. Click it to find it.
 - **Agents** are listed below the session that started them. They stay for 10 minutes after they end; you can choose 0 to 60 minutes in the settings, or show all of them.
 - **The time on the right** shows how long a session has been in its current state, how long a running agent has been working, or how long ago an agent was last active.
 
@@ -116,13 +126,14 @@ The app only reads Claude Code's files and sends nothing over the network. The o
 | The window is gone | Click the round icon next to the clock, or start the app again |
 | A keyboard shortcut does nothing | Another program may be using it. Choose the other pair in the settings |
 | Clicking a session shows the terminal but not the right tab | The app recognises a tab the first time it sees the session's name as the tab's title. This fails if two tabs have the same title, or if you renamed the tab before that |
-| Clicking a session only shows a message | The session does not run in Windows Terminal, but for example in an editor |
+| Clicking a session only shows a message | The session runs neither in Windows Terminal nor in the Claude desktop app, but for example in an editor |
+| Clicking a desktop session opens the app but not that session | Pick the session in the app yourself, and check for updates of both apps. The link that opens a session belongs to the desktop app and may change |
 | The strip covers something | Drag it aside, or right-click the round icon and choose **Show window**, then close the window with `X` |
 
 ## Limitations
 
 - A usage limit is only known once a session has run into it. There is no warning beforehand.
-- Claude Code sessions in WSL, on other computers or in the cloud are not shown.
+- Claude Code sessions in WSL, on other computers or in the cloud are not shown. Neither are ordinary chats in the Claude desktop app, because they don't use Claude Code.
 - Claude Code's files are not an official, documented format. A future version may change them, and the app may then need an update.
 
 ## Building it yourself
