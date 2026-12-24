@@ -44,8 +44,13 @@ public sealed record SessionInfo(
         : StartedBy == "cli" || TerminalWindow != IntPtr.Zero ? SessionHost.Terminal
         : SessionHost.Other;
 
-    // The folder as the list shows it. A folder that the desktop app made up is not one the user would recognise.
-    public string FolderLabel => Host == SessionHost.Desktop && DesktopApp.IsOwnFolder(Folder) ? "No folder" : Folder;
+    // The folder as the list shows it. If the user chose none, the desktop app and VS Code's own chat make one up, with a long
+    // technical path that the user would not recognise.
+    public string FolderLabel =>
+        Host == SessionHost.Desktop && DesktopApp.IsOwnFolder(Folder) || Host == SessionHost.Other && IsCopilotChat(Folder) ? "No folder" : Folder;
+
+    // Whether this is one of the folders that VS Code's own chat makes: <user folder>\.copilot\chats\<number>.
+    private static bool IsCopilotChat(string folder) => folder.Contains(@"\.copilot\chats\", StringComparison.OrdinalIgnoreCase);
 }
 
 // Everything seen in one look at the PC. Problem is a plain-language message when something could not be read.

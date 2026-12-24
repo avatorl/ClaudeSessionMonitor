@@ -320,6 +320,9 @@ void TestDesktopSessions()
     Check(With(new { entrypoint = "cli", cwd = made }) is { Host: SessionHost.Terminal, FolderLabel: made }, "terminal session");
     Check(With(new { }, inTerminal: true).Host == SessionHost.Terminal && With(new { }).Host == SessionHost.Other, "old session file that doesn't say what started it");
     Check(With(new { entrypoint = "sdk-cli" }).Host == SessionHost.Other && With(new { entrypoint = 5 }).Host == SessionHost.Other, "session of another program");
+    const string chat = @"c:\Users\u\.copilot\chats\1160";
+    Check(With(new { entrypoint = "sdk-ts", cwd = chat }) is { Host: SessionHost.Other, FolderLabel: "No folder", Folder: chat }, "session of VS Code's own chat, without a folder of the user");
+    Check(With(new { entrypoint = "sdk-ts", cwd = @"C:\web" }).FolderLabel == @"C:\web" && With(new { entrypoint = "cli", cwd = chat }).FolderLabel == chat, "a folder that the user chose is always shown");
     Check(DesktopApp.LinkTo("local_ab-1") == "claude://code/continue?session=local_ab-1", "link to a session of the desktop app");
     Check(new[] { "", "ab", "local_", "local_a&b=c", "local_a\n", "local_a/../b" }.All(id => DesktopApp.LinkTo(id) == "claude://code/main-window"), "a suspicious number never becomes part of a link");
 }

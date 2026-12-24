@@ -53,7 +53,7 @@ The strip shows how many there are of each, and leaves out colours with none. If
 | Screen | In the Claude desktop app (**Code** tab) |
 | Brackets | In another program, for example an editor or a script. Clicking it can't take you there |
 
-If you started a desktop session without choosing a folder, the list says "No folder". Point at the session to see the folder that the desktop app made for it.
+If you started a session in the desktop app or in VS Code's own chat without choosing a folder, the list says "No folder". Point at the session to see the folder that was made for it.
 
 ### Start with Windows
 
