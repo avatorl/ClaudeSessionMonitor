@@ -164,6 +164,18 @@ void TestRecentFolders()
     Check(found.Count == 2 && found[0] == a && found[1].Equals(b, StringComparison.OrdinalIgnoreCase), "recent folders");
     Check(SessionStarter.RecentFolders(root, 1).Count == 1, "no more recent folders than asked for");
     Check(SessionStarter.RecentFolders(Path.Combine(root, "missing"), 9).Count == 0, "no history yet");
+
+    // Sessions started in one folder and then moved with /cd: the history goes on naming the first folder.
+    string home = Path.Combine(root, "cd");
+    string start = Directory.CreateDirectory(Path.Combine(root, "start")).FullName, moved = Directory.CreateDirectory(Path.Combine(root, "moved_to")).FullName;
+    string inside = Directory.CreateDirectory(Path.Combine(moved, "inside")).FullName;
+    string logs = Directory.CreateDirectory(Path.Combine(home, "projects", string.Concat(moved.Select(c => char.IsAsciiLetterOrDigit(c) ? c : '-')))).FullName;
+    string id = Guid.NewGuid().ToString();
+    File.WriteAllText(Path.Combine(logs, id + ".jsonl"), Line(new { type = "user", cwd = start }) + Line(new { type = "user", cwd = inside }) + "{\"cwd\":");
+    long minuteAgo = DateTimeOffset.UtcNow.AddMinutes(-1).ToUnixTimeMilliseconds();
+    File.WriteAllText(Path.Combine(home, "history.jsonl"), Line(new { project = start, sessionId = id, timestamp = minuteAgo }));
+    Check(SessionStarter.RecentFolders(home, 9).SequenceEqual([moved, start]), "a folder reached with /cd is a recent folder");
+    Check(SessionStarter.ClosedSessions(home, new HashSet<string>(), 9) is [var closed] && closed.Folder == moved, "a session moved with /cd is reopened in its new folder");
 }
 
 // Damaged or surprising values must not hide a session, stop its log from being followed or make an agent flicker.
@@ -404,4 +416,14 @@ static void ShowLive()
     Console.WriteLine($"First look {first:0} ms, then {clock.Elapsed.TotalMilliseconds / 20:0.0} ms each. {look.Problem}");
     foreach (var s in look.Sessions)
         Console.WriteLine($"{s.Name} | {s.StatusText} | in terminal: {s.TerminalWindow != 0} | {s.Agents.Count} agents");
+
+    // What the menus for a new and a closed session would offer.
+    clock.Restart();
+    var folders = SessionStarter.RecentFolders(ClaudeReader.DefaultFolder, 8);
+    Console.WriteLine($"Recent folders, found in {clock.Elapsed.TotalMilliseconds:0} ms:");
+    foreach (string folder in folders) Console.WriteLine("  " + folder);
+    clock.Restart();
+    var closed = SessionStarter.ClosedSessions(ClaudeReader.DefaultFolder, look.Sessions.Select(s => s.SessionId).ToHashSet(), 7);
+    Console.WriteLine($"Closed sessions, found in {clock.Elapsed.TotalMilliseconds:0} ms:");
+    foreach (var s in closed) Console.WriteLine($"  {s.Name} | {s.Folder}");
 }

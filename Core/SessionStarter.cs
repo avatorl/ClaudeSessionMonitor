@@ -13,13 +13,35 @@ public sealed record ClosedSession(string Id, string Name, string Folder, DateTi
 
 public static class SessionStarter
 {
-    // Returns the folders of the user's latest prompts, newest first, leaving out folders that no longer exist.
+    // Returns the folders used last, newest first, leaving out folders that no longer exist.
+    // The list of prompts only names the folder in which a session was started, also after the user moved the session to
+    // another folder with /cd. The folder a session is in now is therefore taken from its log.
     public static List<string> RecentFolders(string claudeFolder, int most)
     {
+        string[] projectFolders = ProjectFolders(claudeFolder);
+        var prompts = RecentPrompts(claudeFolder).Where(p => p.Folder != "").ToList();
+        // Each use of a folder: either a prompt with its folder, or a session's log, of which the folder is looked up later.
+        var uses = prompts.Select(p => (p.When, p.Folder, Log: (string?)null, Known: new List<string>())).ToList();
+        foreach (var session in prompts.GroupBy(p => p.SessionId, p => p.Folder))
+            if (FindLog(projectFolders, session.Key) is string log)
+                uses.Add((new DateTimeOffset(File.GetLastWriteTimeUtc(log)).ToUnixTimeMilliseconds(), "", log, session.Distinct().ToList()));
+
         var folders = new List<string>();
-        foreach (var (_, folder) in RecentPrompts(claudeFolder))
+        var seenHomes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // Newest first, so that only the few logs that are really needed are opened.
+        foreach (var use in uses.OrderByDescending(u => u.When))
         {
-            if (folder == "" || folders.Contains(folder, StringComparer.OrdinalIgnoreCase) || !Directory.Exists(folder)) continue;
+            string? folder = use.Folder;
+            if (use.Log != null)
+            {
+                // Logs in the same place belong to the same folder, so one that gave an answer is enough.
+                string home = Path.GetDirectoryName(use.Log)!;
+                if (seenHomes.Contains(home)) continue;
+                folder = FolderOf(use.Log, use.Known);
+                if (folder == null) continue;
+                seenHomes.Add(home);
+            }
+            if (folders.Contains(folder, StringComparer.OrdinalIgnoreCase) || !Directory.Exists(folder)) continue;
             folders.Add(folder);
             if (folders.Count == most) break;
         }
@@ -31,20 +53,14 @@ public static class SessionStarter
     public static List<ClosedSession> ClosedSessions(string claudeFolder, IReadOnlySet<string> running, int most)
     {
         var found = new List<(string Id, string Log, string Folder, DateTime ClosedUtc)>();
-        string projects = Path.Combine(claudeFolder, "projects");
-        if (!Directory.Exists(projects)) return [];
-        string[] projectFolders = Directory.GetDirectories(projects);
+        string[] projectFolders = ProjectFolders(claudeFolder);
         // One session can have prompts from several folders, if Claude moved to another one on the way.
         foreach (var prompts in RecentPrompts(claudeFolder).Where(p => p.Folder != "").GroupBy(p => p.SessionId, p => p.Folder))
         {
-            // The number becomes part of a command, so anything that is not a proper session number is refused.
-            if (!Guid.TryParseExact(prompts.Key, "D", out _) || running.Contains(prompts.Key)) continue;
-            string? log = projectFolders.Select(p => Path.Combine(p, prompts.Key + ".jsonl")).FirstOrDefault(File.Exists);
-            if (log == null) continue;
-            // Claude only finds a session again from the folder it belongs to. The log is kept under that folder's name,
-            // in which every character other than a letter or digit is replaced by "-".
-            string home = Path.GetFileName(Path.GetDirectoryName(log)!);
-            string folder = prompts.FirstOrDefault(f => home.Equals(ProjectName(f), StringComparison.OrdinalIgnoreCase)) ?? prompts.First();
+            // The number becomes part of a command. FindLog refuses anything that is not a proper session number.
+            if (running.Contains(prompts.Key) || FindLog(projectFolders, prompts.Key) is not string log) continue;
+            // Claude only finds a session again from the folder it belongs to.
+            string folder = FolderOf(log, prompts) ?? prompts.First();
             if (!Directory.Exists(folder)) continue;
             found.Add((prompts.Key, log, folder, File.GetLastWriteTimeUtc(log)));
             // A session can work on long after its last prompt, so the order of the prompts isn't quite the order of closing.
@@ -54,7 +70,47 @@ public static class SessionStarter
         return found.OrderByDescending(s => s.ClosedUtc).Take(most).Select(s => new ClosedSession(s.Id, TitleIn(s.Log), s.Folder, s.ClosedUtc)).ToList();
     }
 
-    // The name Claude Code gives the log folder of a project folder.
+    // Lists the folders in which Claude Code keeps its logs, one for each project folder.
+    private static string[] ProjectFolders(string claudeFolder)
+    {
+        string projects = Path.Combine(claudeFolder, "projects");
+        return Directory.Exists(projects) ? Directory.GetDirectories(projects) : [];
+    }
+
+    // Returns the log of a session, or nothing if there is none or if the text is not a proper session number.
+    private static string? FindLog(string[] projectFolders, string sessionId) =>
+        Guid.TryParseExact(sessionId, "D", out _)
+            ? projectFolders.Select(p => Path.Combine(p, sessionId + ".jsonl")).FirstOrDefault(File.Exists)
+            : null;
+
+    // Returns the folder a session belongs to, or nothing if it can't be found out. The log is kept under that folder's
+    // shortened name, which can't be turned back into the folder, only compared with folders known from elsewhere.
+    private static string? FolderOf(string log, IEnumerable<string> promptFolders)
+    {
+        string home = Path.GetFileName(Path.GetDirectoryName(log)!);
+        bool Fits(string folder) => home.Equals(ProjectName(folder), StringComparison.OrdinalIgnoreCase);
+
+        // Usually it is a folder in which the user wrote a prompt.
+        if (promptFolders.FirstOrDefault(Fits) is string known) return known;
+
+        // After /cd it is not. The log then names it as the folder Claude works in ("cwd"). Claude may also have gone into
+        // a folder inside it, so the folders above are compared too.
+        foreach (string line in LastLines(log).Reverse())
+        {
+            if (!line.Contains("\"cwd\"", StringComparison.Ordinal)) continue;
+            try
+            {
+                using var doc = JsonDocument.Parse(line);
+                for (string? folder = doc.RootElement.Text("cwd"); !string.IsNullOrEmpty(folder); folder = Path.GetDirectoryName(folder))
+                    if (Fits(folder)) return folder;
+            }
+            // The first line may be cut off, and the last one may be half written.
+            catch (JsonException) { }
+        }
+        return null;
+    }
+
+    // The name Claude Code gives the log folder of a project folder: every character other than a letter or digit becomes "-".
     private static string ProjectName(string folder) => string.Concat(folder.Select(c => char.IsAsciiLetterOrDigit(c) ? c : '-'));
 
     // Returns the session's title: the name the user gave it, or else the one Claude made up. Claude Code repeats both in
@@ -78,16 +134,17 @@ public static class SessionStarter
         return given != "" ? given : madeUp != "" ? madeUp : "Untitled session";
     }
 
-    // Goes through the user's latest prompts, newest first: the session and folder of each. The text is not used.
-    private static IEnumerable<(string SessionId, string Folder)> RecentPrompts(string claudeFolder)
+    // Goes through the user's latest prompts, newest first: the session, folder and time (in milliseconds since
+    // 1970) of each. The text is not used.
+    private static IEnumerable<(string SessionId, string Folder, long When)> RecentPrompts(string claudeFolder)
     {
         foreach (string line in LastLines(Path.Combine(claudeFolder, "history.jsonl")).Reverse())
         {
-            (string, string) prompt;
+            (string, string, long) prompt;
             try
             {
                 using var doc = JsonDocument.Parse(line);
-                prompt = (doc.RootElement.Text("sessionId"), doc.RootElement.Text("project"));
+                prompt = (doc.RootElement.Text("sessionId"), doc.RootElement.Text("project"), doc.RootElement.Number("timestamp"));
             }
             // The first line may be cut off, and the last one may be half written.
             catch (JsonException) { continue; }

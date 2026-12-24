@@ -254,15 +254,15 @@ public partial class MainWindow : Window
 
     private void NewSessionClicked(object sender, RoutedEventArgs e) => ChooseFolderForNewSession();
 
-    // Opens a menu with the five folders used last and the default folder. Choosing one starts Claude there in a new
+    // Opens a menu with the seven folders used last and the default folder. Choosing one starts Claude there in a new
     // terminal window.
     private async void ChooseFolderForNewSession()
     {
         // Checking whether the folders still exist can take a while for network drives, so it runs separately.
         // One more is asked for, because the default folder is usually among them and is listed only once.
         string normal = Settings.Current.DefaultFolder;
-        var recent = await Task.Run(() => SessionStarter.RecentFolders(ClaudeReader.DefaultFolder, most: 6));
-        OpenMenu(NewSession, recent.Where(f => !f.Equals(normal, StringComparison.OrdinalIgnoreCase)).Take(5)
+        var recent = await Task.Run(() => SessionStarter.RecentFolders(ClaudeReader.DefaultFolder, most: 8));
+        OpenMenu(NewSession, recent.Where(f => !f.Equals(normal, StringComparison.OrdinalIgnoreCase)).Take(7)
             .Select(folder => MenuEntry(folder, "", () => App.StartSession(folder)))
             // The default folder is set apart by a slightly greyer text.
             .Append(MenuEntry("", $"{normal}  (default)", () => App.StartSession(normal))));
@@ -270,12 +270,12 @@ public partial class MainWindow : Window
 
     private void ReopenClicked(object sender, RoutedEventArgs e) => ChooseSessionToReopen();
 
-    // Opens a menu with the ten sessions closed last. Choosing one opens it again in a new terminal window.
+    // Opens a menu with the seven sessions closed last. Choosing one opens it again in a new terminal window.
     private async void ChooseSessionToReopen()
     {
         var running = App.RunningSessions();
         // Finding the titles means reading the end of several logs, so it runs separately.
-        var closed = await Task.Run(() => SessionStarter.ClosedSessions(ClaudeReader.DefaultFolder, running, most: 10));
+        var closed = await Task.Run(() => SessionStarter.ClosedSessions(ClaudeReader.DefaultFolder, running, most: 7));
         if (closed.Count == 0) Say("No closed sessions were found that can be reopened.");
         else OpenMenu(Reopen, closed.Select(s => MenuEntry(s.Name, $"{s.Folder}  ·  {Row.Ago(DateTime.UtcNow - s.ClosedUtc)} ago", () => App.StartSession(s.Folder, s))));
     }

@@ -29,8 +29,8 @@ You need Windows 11 (version 22H2 or newer) and Claude Code running in Windows T
 3. **Collapse the window to a narrow strip** at the top of the screen: press `Esc`, click the title bar or click `^`. Click the strip to expand it again, or drag it to another place or monitor. The window and the strip each reopen where you last left them.
 4. When a session **needs your approval or an answer**, its dot blinks and an orange button appears in the window and in the strip. Click the button to go straight to that session.
 5. When a session was **stopped by an error or a usage limit**, a red dot and a red button show why, for example "5-hour limit · Resets at 07:00". The button disappears once you have gone to the session, and comes back when the limit is over.
-6. To **start a new session**, click **+ New session** at the bottom of the window and choose one of the five folders you used last, or your default folder. Claude starts there in a new Windows Terminal window with PowerShell 7.
-7. To **reopen a closed session**, click **↺ Reopen session** and choose one of the ten sessions closed last. It continues in a new Windows Terminal window.
+6. To **start a new session**, click **+ New session** at the bottom of the window and choose one of the seven folders you used last, or your default folder. Claude starts there in a new Windows Terminal window with PowerShell 7.
+7. To **reopen a closed session**, click **↺ Reopen session** and choose one of the seven sessions closed last. It continues in a new Windows Terminal window.
 8. The `X` only hides the window. Click the round icon to bring it back, or right-click it and choose **Exit** to stop the app.
 
 ### Colours
