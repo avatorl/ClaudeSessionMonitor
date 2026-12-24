@@ -161,8 +161,11 @@
                         </Grid.RowDefinitions>
                         <TextBlock Style="{StaticResource Label}" Text="Colours" />
                         <DockPanel Grid.Column="1">
-                            <!-- The app's version, in the top right corner. In a narrow window the choices beside it continue on the next line. -->
-                            <TextBlock x:Name="VersionText" DockPanel.Dock="Right" VerticalAlignment="Top" Foreground="{DynamicResource Muted}" FontSize="{DynamicResource SizeSmall}" />
+                            <!-- The app's version, in the top right corner. A click opens the project's page on GitHub.
+                                 In a narrow window the choices beside it continue on the next line.
+                                 The negative margin makes up for the clickable space around the letters, so the text lines up with the corner. -->
+                            <Button x:Name="VersionLink" DockPanel.Dock="Right" VerticalAlignment="Top" Margin="0,-4,-6,0" Cursor="Hand" Click="VersionClicked"
+                                    ToolTip="Open the project's page on GitHub in your browser" Style="{StaticResource TextButton}" />
                             <WrapPanel x:Name="ThemeChoices" VerticalAlignment="Center">
                                 <RadioButton Style="{StaticResource Choice}" GroupName="Theme" Content="Same as Windows" Tag="Automatic" Checked="ThemeChosen" />
                                 <RadioButton Style="{StaticResource Choice}" GroupName="Theme" Content="Dark" Tag="Dark" Checked="ThemeChosen" />

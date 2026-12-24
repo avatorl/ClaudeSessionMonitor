@@ -82,7 +82,7 @@ The two shortcuts for any program can be changed to `Ctrl+Shift+F12` and `Ctrl+S
 
 ### Settings
 
-Click the gear to choose dark or light colours, the text size, how transparent the glass is, the shortcuts, the default folder for new sessions, how many minutes ended agents stay in the list, and whether the app starts with Windows, shows the CPU and memory usage, stays on top, collapses after you switch to a session or lists all ended agents. The app's version number is in the top right corner of the settings.
+Click the gear to choose dark or light colours, the text size, how transparent the glass is, the shortcuts, the default folder for new sessions, how many minutes ended agents stay in the list, and whether the app starts with Windows, shows the CPU and memory usage, stays on top, collapses after you switch to a session or lists all ended agents. The app's version number is in the top right corner of the settings; click it to open this project's page on GitHub in your browser.
 
 The glass at 0% is solid. Higher values let the blurred desktop shine through. Windows mixes grey and a fine grain into this effect, so the window looks grey even on top of black. For a clean dark window, choose 0%.
 
@@ -117,7 +117,7 @@ While Claude Code runs, it keeps notes on your PC: which sessions are open, and 
 
 ## Privacy
 
-The app only reads Claude Code's files and sends nothing over the network. The only file it writes is its own `%APPDATA%\ClaudeSessionMonitor\settings.json`, which holds your settings and the positions of the window and the strip. You can delete it while the app is closed to go back to the normal settings. If you tick **Start with Windows**, the app also adds itself to your Windows startup list, and unticking removes it again. If you click the sound button of the `sound-and-toast` plugin, the app changes that plugin's setting, the Windows user variable `CLI_SOUND`. The first time the downloaded app starts, .NET also unpacks a few of its own helper files into `%TEMP%\.net`.
+The app only reads Claude Code's files and sends nothing over the network. (Clicking the version number in the settings opens this project's page in your browser, which then goes online as usual.) The only file it writes is its own `%APPDATA%\ClaudeSessionMonitor\settings.json`, which holds your settings and the positions of the window and the strip. You can delete it while the app is closed to go back to the normal settings. If you tick **Start with Windows**, the app also adds itself to your Windows startup list, and unticking removes it again. If you click the sound button of the `sound-and-toast` plugin, the app changes that plugin's setting, the Windows user variable `CLI_SOUND`. The first time the downloaded app starts, .NET also unpacks a few of its own helper files into `%TEMP%\.net`.
 
 ## If something doesn't work
 

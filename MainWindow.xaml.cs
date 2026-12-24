@@ -33,7 +33,7 @@ public partial class MainWindow : Window
         List.ItemsSource = _rows;
         SettingsPanel.DataContext = Settings.Current;
         // The version comes from the project file, through the app itself.
-        VersionText.Text = $"Version {typeof(App).Assembly.GetName().Version?.ToString(3)}";
+        VersionLink.Content = $"Version {typeof(App).Assembly.GetName().Version?.ToString(3)}";
         // Press the choice buttons that match the saved settings.
         foreach (RadioButton b in ThemeChoices.Children) b.IsChecked = (string)b.Tag == Settings.Current.Theme.ToString();
         foreach (RadioButton b in ShortcutChoices.Children) b.IsChecked = (string)b.Tag == Settings.Current.Shortcut.ToString();
@@ -305,6 +305,29 @@ public partial class MainWindow : Window
     {
         var dialog = new OpenFolderDialog { Title = "Choose the default folder for new Claude sessions", InitialDirectory = Settings.Current.DefaultFolder };
         if (dialog.ShowDialog(this) == true) Settings.Current.DefaultFolder = dialog.FolderName;
+    }
+
+    // The project's page on GitHub, which the version number in the settings opens.
+    private const string ProjectPage = "https://github.com/avatorl/ClaudeSessionMonitor";
+
+    // Opens the project's page in the user's normal browser.
+    private async void VersionClicked(object sender, RoutedEventArgs e)
+    {
+        // WARNING: hands a text to Windows to open, which could start any program if the text were harmful. It is therefore
+        // always the fixed web address above. The app itself sends nothing over the network; the browser loads the page.
+        // Starting a browser can take a moment, so it runs separately and the window keeps responding.
+        try
+        {
+            await Task.Run(() =>
+            {
+                using var browser = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(ProjectPage) { UseShellExecute = true });
+            });
+        }
+        // Windows knows no browser, or could not start it.
+        catch (Exception problem) when (problem is Win32Exception or System.IO.FileNotFoundException)
+        {
+            Say($"Your browser could not be opened. Please go to {ProjectPage} yourself. (Details: {problem.Message})");
+        }
     }
 
     // Keyboard control while this window is in use.
