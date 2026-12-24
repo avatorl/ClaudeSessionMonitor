@@ -422,22 +422,22 @@ public partial class App : Application
         return IntPtr.Zero;
     }
 
-    // Colours the icon by what matters most, and shows the number of running subagents in it.
+    // Colours the icon by what matters most, and shows the number of working sessions in it (none if it is 0).
     private void UpdateIcon(Snapshot snapshot)
     {
         var t = snapshot.Totals;
-        int agents = t.Agents;
-        string tip = $"Claude: {snapshot.Sessions.Count} sessions, {t.Working} working, {t.NeedsYou} need you, {t.Stopped} stopped, {agents} agents";
+        int working = t.Working, agents = t.Agents;
+        string tip = $"Claude: {snapshot.Sessions.Count} sessions, {working} working, {t.NeedsYou} need you, {t.Stopped} stopped, {agents} agents";
         if (_tray!.Text != tip) _tray.Text = tip;
 
         // These are the dark-mode colours of Theme.Apply. Change them in both places.
         var color = t.NeedsYou > 0 ? Drawing.Color.FromArgb(255, 123, 84)     // orange: a session needs the user
             : Attention().Count > 0 ? Drawing.Color.FromArgb(255, 79, 109)    // red: stopped by an error, not looked at yet
-            : t.Working > 0 ? Drawing.Color.FromArgb(61, 220, 132)            // green: working
+            : working > 0 ? Drawing.Color.FromArgb(61, 220, 132)              // green: working
             : agents > 0 ? Drawing.Color.FromArgb(255, 216, 74)               // yellow: only subagents are running
             : Drawing.Color.FromArgb(163, 170, 181);                          // grey: idle
-        if (_iconShown == (color, agents)) return;
-        _iconShown = (color, agents);
+        if (_iconShown == (color, working)) return;
+        _iconShown = (color, working);
 
         // Draw the icon in memory; no image file is involved.
         using var bitmap = new Drawing.Bitmap(32, 32);
@@ -447,11 +447,11 @@ public partial class App : Application
             g.TextRenderingHint = Drawing.Text.TextRenderingHint.AntiAlias;
             using var fill = new Drawing.SolidBrush(color);
             g.FillEllipse(fill, 1, 1, 30, 30);
-            if (agents > 0)
+            if (working > 0)
             {
-                using var font = new Drawing.Font("Segoe UI", agents > 9 ? 15 : 20, Drawing.FontStyle.Bold, Drawing.GraphicsUnit.Pixel);
+                using var font = new Drawing.Font("Segoe UI", working > 9 ? 15 : 20, Drawing.FontStyle.Bold, Drawing.GraphicsUnit.Pixel);
                 using var center = new Drawing.StringFormat { Alignment = Drawing.StringAlignment.Center, LineAlignment = Drawing.StringAlignment.Center };
-                g.DrawString(agents > 99 ? "99" : agents.ToString(), font, Drawing.Brushes.Black, new Drawing.RectangleF(0, 0, 32, 33), center);
+                g.DrawString(working > 99 ? "99" : working.ToString(), font, Drawing.Brushes.Black, new Drawing.RectangleF(0, 0, 32, 33), center);
             }
         }
         // Copy the icon, then release the original: Windows does not free it by itself.
