@@ -1,71 +1,177 @@
 # Claude Session Monitor
 
-A small Windows 11 app that shows every Claude Code session running on your PC, in a terminal or in the Claude desktop app, and the helpers ("subagents") each one has started, updated every second.
+**See all your Claude Code sessions, scattered across multiple screens and terminal windows, in one place.**
 
-At a glance you can see which sessions are working, which are waiting for you, and what each one is doing right now.
+Do you have Claude Code sessions scattered across multiple screens and terminal windows? It is easy to lose track of them. You think a session is still busy, but it finished its task a while ago or has been waiting for your approval behind another window all along.
 
-![The window with three sessions: one in a terminal, working with three agents; one in the desktop app, waiting for approval; one idle in another program](images/window.png)
+Claude Session Monitor is a small, free and open-source app for Windows 11. It shows every Claude Code session running on your PC, and the helpers ("subagents") each one has started, in a single list that is updated every second. It includes sessions in Windows Terminal and in the Claude desktop app.
 
-Collapsed, it is a narrow strip at the top of the screen:
+![Claude Session Monitor collapsed to a narrow strip and expanded to a full window with four sessions and their subagents](images/collapsed-expanded.png)
 
-![The strip with a count for each colour and a button leading to the session that needs approval](images/strip.png)
+*Collapsed to a strip or expanded to the full window. All pictures on this page show made-up sessions.*
+
+**On this page:** [Install](#install) · [What every session is doing](#see-what-every-session-is-doing) · [Go to a session](#go-straight-to-the-right-session) · [The strip](#collapse-it-to-a-thin-strip) · [The tray icon](#check-the-tray-icon) · [Errors and limits](#notice-errors-and-usage-limits) · [New and closed sessions](#start-new-sessions-and-reopen-closed-ones) · [Sounds](#turn-session-sounds-on-and-off) · [Settings](#make-it-fit-your-desktop) · [Keyboard](#keyboard) · [Privacy](#private-and-lightweight) · [Problems](#if-something-doesnt-work) · [Technical details](#technical-details)
 
 ## Install
 
-1. Download the ZIP file from the [Releases page](../../releases/latest).
+1. Download the ZIP file from the [latest release](../../releases/latest).
 2. Open the ZIP and drag `ClaudeSessionMonitor.exe` to a folder where it can stay, for example `Documents\Apps`.
-3. Double-click it. There is no installer, and you don't need administrator rights.
+3. Double-click it. There is no installer, and you don't need administrator rights. A window opens, and a round icon appears next to the clock.
 
-Windows may show "Windows protected your PC", because the file is not signed with a paid certificate. If you downloaded it from this page, click **More info**, then **Run anyway**.
+Windows may show "Windows protected your PC", because the file is not signed with a paid certificate. If you downloaded it from this page, click **More info**, then **Run anyway**. You can also [build the app yourself](#building-it-yourself).
 
 You need Windows 11 (version 22H2 or newer) and Claude Code, running in Windows Terminal or in the **Code** tab of the Claude desktop app. Starting or reopening sessions from the app also needs [PowerShell 7](https://aka.ms/powershell).
 
-**To update**, choose **Exit** from the round icon next to the clock and replace the file with the new one. **To remove it**, untick **Start with Windows** in the settings, exit the app and delete the file.
+**To update**, right-click the round icon next to the clock, choose **Exit** and replace the file with the new one. Your settings are kept. **To remove the app**, untick **Start with Windows** in the settings, exit the app and delete the file.
 
-## How to use it
+## See what every session is doing
 
-1. Start `ClaudeSessionMonitor.exe`. A window opens and a round icon appears next to the clock (it may be behind the `^` arrow).
-2. **Click a session**, or press its number (`1` to `9`, and `0` for the tenth), to go straight to it. A terminal session's Windows Terminal tab comes to the front; a desktop app session opens in the Claude desktop app. The [icon before the name](#icons) shows which is which.
-3. **Collapse the window to a narrow strip** at the top of the screen: press `Esc`, click the title bar or click `^`. Click the strip to expand it again, or drag it to another place or monitor. The window and the strip each reopen where you last left them.
-4. When a session **needs your approval or an answer**, its dot blinks and an orange button appears in the window and in the strip. Click the button to go straight to that session.
-5. When a session was **stopped by an error or a usage limit**, a red dot and a red button show why, for example "5-hour limit · Resets at 07:00". The button disappears once you have gone to the session, and comes back when the limit is over.
-6. To **start a new session**, click **+ New session** at the bottom of the window and choose one of the seven folders you used last, or your default folder. Claude starts there in a new Windows Terminal window with PowerShell 7.
-7. To **reopen a closed session**, click **↺ Reopen session** and choose one of the seven sessions closed last. It continues in a new Windows Terminal window. Closed sessions of the desktop app are not in this menu; reopen them in the desktop app.
-8. The `X` only hides the window. Click the round icon to bring it back, or right-click it and choose **Exit** to stop the app.
-
-### Colours
+Each session has a coloured dot, its name, its project folder, the current step (for example, *Bash: Run the test suite*) and how long it has been in that state. Subagents are listed below the session that started them, so you can also see what is going on behind a long-running task.
 
 | Colour | Meaning |
 |---|---|
-| Orange, blinking | A session needs your approval or an answer |
-| Red | A session or agent was stopped by an error, a usage limit or an expired login |
-| Green | A session is working |
-| Yellow | An agent is running |
-| Grey | A session is idle, or an agent has finished, stopped or been inactive for 15 minutes |
+| 🟠 Orange, blinking | A session needs your approval or an answer |
+| 🔴 Red | A session or subagent was stopped by an error, a usage limit or an expired login |
+| 🟢 Green | A session is working |
+| 🟡 Yellow | A subagent is running |
+| ⚪ Grey | A session is idle, or a subagent has finished, stopped or been inactive for 15 minutes |
 
-The strip shows how many there are of each, and leaves out colours with none. If one session is working, it also shows its name and current step. If several are working, it says how many, for example "3 sessions are working"; point at that text to see their names. The number in the round icon next to the clock is how many sessions are working, whatever the colour of the icon; there is no number if none are. Point at the icon to see all the counts: open sessions, how many are working, need you or were stopped, and running agents.
+The icon in front of the name shows where the session runs:
 
-### Icons
-
-| Icon before the name | Where the session runs |
+| Icon | Where the session runs |
 |---|---|
-| Small window with a prompt | In a terminal |
-| Screen | In the Claude desktop app (**Code** tab) |
-| Brackets | In another program, for example an editor or a script. Clicking it can't take you there |
+| <img src="images/icon-terminal.png" width="32" alt="Small window with a prompt"> | In a terminal |
+| <img src="images/icon-desktop-app.png" width="32" alt="Screen"> | In the Claude desktop app (**Code** tab) |
+| <img src="images/icon-other-program.png" width="32" alt="Curly brackets"> | In another program, such as an editor or a script. Clicking it can't take you there |
 
-If you started a session in the desktop app or in VS Code's own chat without choosing a folder, the list says "No folder". Point at the session to see the folder that was made for it.
+Good to know about the list:
 
-### Start with Windows
+- **Sessions** appear within a second or two of starting Claude, and disappear when you close them. If a session you thought was closed is still listed, it is still open somewhere, perhaps in a terminal tab behind another window. Click it to find it.
+- **Subagents** stay in the list for 10 minutes after they end. You can choose 0 to 60 minutes in the settings, or show all of them.
+- **The time on the right** shows how long a session has been in its current state, how long a running subagent has been working, or how long ago a subagent was last active.
+- **"No folder"** means that you started the session in the desktop app or in VS Code's own chat without choosing a folder. Point at the session to see the folder that was made for it.
 
-Click the gear and tick **Start with Windows** to open the app automatically when you sign in. It then opens as the strip. You can also switch this off in Task Manager under **Startup apps**. If you move the app to another folder, tick it again.
+## Go straight to the right session
 
-### CPU and memory usage
+Click a session, or press its number (`1` to `9`, and `0` for the tenth), and its Windows Terminal tab comes to the front. A session of the Claude desktop app opens in the desktop app.
 
-The window and the strip also show how busy the processor of the whole PC is and how full its memory is, for example `CPU 23%` and `RAM 50%`. The numbers turn orange from 75% and red from 90%.
+When a session needs you, an orange button appears at the top of the window. One click takes you to that session.
 
-If the memory is nearly full, closing sessions or programs you don't need frees some. Task Manager may show a somewhat different CPU number, because it also takes the processor's current speed into account. You can switch each of the two off in the settings; the app then doesn't measure it at all.
+You don't even have to open the monitor first: from any program, `Ctrl+Alt+End` takes you to the session that needs you. Press it again for the next one.
 
-### Keyboard
+## Collapse it to a thin strip
+
+A full window is not something you want on your screen all day. Press `Esc`, click the title bar or click `^`, and the window collapses to a narrow strip at the top of the screen. The strip still shows how many sessions are in each state, and the same button appears when one of them needs you.
+
+![The collapsed strip with labels: sessions that need you, working sessions, idle sessions, running subagents, a button to go to the session, CPU and memory usage](images/strip-explained.png)
+
+*What each part of the strip means*
+
+The dots have the same colours as in the full window, and the number next to each dot shows how many sessions or subagents are in that state. Colours with a count of zero are hidden.
+
+**A session needs you.** The orange dot blinks, and an orange button shows what the session needs and its name. Click the button to go straight to the session.
+
+![The strip with an orange button that says: Has a question, Plan the mobile app](images/strip-question.png)
+
+**A session was stopped.** The button is red and shows the reason. For a usage limit, it also shows when the limit resets.
+
+![The strip with a red button that says: 5-hour limit, resets at 19:00](images/strip-usage-limit.png)
+
+**One session is working.** If nothing needs your attention, the strip shows the name of the working session and its current step.
+
+![The strip showing the name and current step of the only working session](images/strip-one-working.png)
+
+**Several sessions are working.** The strip shows how many. Point at the text to see their names.
+
+![The strip with the text: 3 sessions are working](images/strip-several-working.png)
+
+Click the strip to expand it again, or drag it to another place or monitor. `Ctrl+Alt+Home` switches between the window and the strip from any program. The window and the strip each reopen where you last left them.
+
+## Check the tray icon
+
+Even with the window and the strip out of sight, the round icon next to the clock keeps you informed. If you don't see it, look behind the `^` arrow.
+
+**The colour** shows what matters most right now. If several apply, the one higher in this list wins:
+
+- 🟠 **Orange**: a session needs your approval or an answer
+- 🔴 **Red**: a session was stopped by an error or a usage limit, and you haven't gone to it yet
+- 🟢 **Green**: at least one session is working
+- 🟡 **Yellow**: only subagents are running
+- ⚪ **Grey**: nothing is running and nothing needs you
+
+**The number** shows how many sessions are working, whatever the colour of the icon. For example, an orange icon with the number 3 means that three sessions are working while another one needs you. There is no number if no session is working.
+
+Point at the icon to see all the counts: open sessions, how many of them are working, need you or were stopped, and running subagents. Click it to open the window, or right-click it for a menu where you can also go to the session that needs you, collapse the window to the strip or exit the app.
+
+The `X` of the window only hides it; the app keeps running next to the clock until you choose **Exit** there.
+
+## Notice errors and usage limits
+
+A session that has hit a usage limit looks much like one that has simply finished its work. In Claude Session Monitor it turns red and shows the reason, and for a usage limit also the time it resets.
+
+The red button disappears once you have gone to the session. When the limit is over, it comes back to remind you that the work can continue.
+
+![Claude Session Monitor window with a red button that says: 5-hour limit, resets at 19:00](images/usage-limit.png)
+
+*Two sessions stopped by the 5-hour limit, with the time it resets*
+
+## Start new sessions and reopen closed ones
+
+**+ New session** offers the last seven folders you used and your default folder, and starts Claude there in a new Windows Terminal window with PowerShell 7.
+
+**↺ Reopen session** lists the last seven sessions you closed, so you can continue one without searching for its folder or session ID. Closed sessions of the desktop app are not in this list; you can open them again in the desktop app itself.
+
+![The Reopen session menu with a list of recently closed sessions, their folders and when they were closed](images/reopen-session.png)
+
+*Recently closed sessions are one click away*
+
+## Turn session sounds on and off
+
+Claude Session Monitor makes no sounds and shows no Windows notifications itself, but it works together with the [sound-and-toast](https://github.com/avatorl/forclaude-plugins/tree/main/plugins/sound-and-toast) plugin for Claude Code. The plugin plays a sound when Claude finishes, needs your approval, asks a question or hits an error. It also shows a Windows notification if Claude is still waiting for you.
+
+**Only if this plugin is installed and switched on**, a sound button appears in the strip and in the title bar of the window. Without the plugin you see no button, and everything else works the same. Each click switches to the next setting, for all sessions at once: all sounds, important alerts only or no sounds. It is the same setting as the plugin's `/sound` command.
+
+![The strip with the sound button in its three settings: a loudspeaker for all sounds, a bell for important alerts only and a crossed-out loudspeaker for no sounds](images/sound-button.png)
+
+*The sound button at the right end of the strip*
+
+To install the plugin, type these commands in Claude Code. The last one turns the sounds on, because they are off right after installation:
+
+```
+/plugin marketplace add avatorl/forclaude-plugins
+/plugin install sound-and-toast@avatorl
+/sound on
+```
+
+## Make it fit your desktop
+
+Click the gear to open the settings. Every change is applied and saved at once.
+
+![The settings panel with colours, text size, glass, shortcuts, default folder and other options](images/settings.png)
+
+| Setting | What it does |
+|---|---|
+| **Colours** | Dark, light or the same as Windows |
+| **Text size** | Larger or smaller text, also with `Ctrl` and `+` or `-` |
+| **Glass** | How much of the blurred desktop shines through. 0% is solid. Windows mixes grey and a fine grain into this effect, so for a clean dark window, choose 0% |
+| **Shortcuts** | Which two [keyboard shortcuts](#keyboard) work in any program, or none |
+| **Default folder** | The folder that is always offered for a new session |
+| **Keep ended agents** | How many minutes a subagent stays in the list after it has ended |
+| **Start with Windows** | Opens the app as the strip when you sign in. You can also switch this off in Task Manager under **Startup apps**. If you move the app to another folder, tick it again |
+| **Always on top** | Keeps the window in front of other windows |
+| **Show CPU usage**, **Show memory usage** | Shows how busy the processor of the whole PC is and how full its memory is |
+| **Collapse after switching to a session** | Collapses the window to the strip when you go to a session |
+| **Show all ended agents** | Keeps ended subagents in the list for as long as their session is open |
+
+The version number is in the top right corner of the settings. Click it to open this page in your browser.
+
+**CPU and memory usage** are handy when many sessions are running at once. It's not just the Claude sessions themselves that use them, but also the tools they run and the apps they build and test. The numbers turn orange from 75% and red from 90%. If the memory is nearly full, closing sessions or programs you don't need frees some. Task Manager may show a somewhat different CPU number, because it also takes the processor's current speed into account.
+
+![Claude Session Monitor window in light colours](images/light-theme.png)
+
+*The same window in light colours*
+
+## Keyboard
 
 | Key | What it does |
 |---|---|
@@ -80,44 +186,14 @@ If the memory is nearly full, closing sessions or programs you don't need frees 
 
 The two shortcuts for any program can be changed to `Ctrl+Shift+F12` and `Ctrl+Shift+F11`, or switched off.
 
-### Settings
+## Private and lightweight
 
-Click the gear to choose dark or light colours, the text size, how transparent the glass is, the shortcuts, the default folder for new sessions, how many minutes ended agents stay in the list, and whether the app starts with Windows, shows the CPU and memory usage, stays on top, collapses after you switch to a session or lists all ended agents. The app's version number is in the top right corner of the settings; click it to open this project's page on GitHub in your browser.
+- **It only reads.** The app looks at the files that Claude Code already keeps on your PC. It never changes them, and it doesn't affect your running sessions.
+- **It sends nothing over the network.** Your sessions stay on your PC.
+- **It doesn't use up your Claude limits,** because it doesn't talk to Claude at all.
+- **It is made to run all day,** with low processor and memory use.
 
-The glass at 0% is solid. Higher values let the blurred desktop shine through. Windows mixes grey and a fine grain into this effect, so the window looks grey even on top of black. For a clean dark window, choose 0%.
-
-### Sound button (only with the sound-and-toast plugin)
-
-**This button only appears if the `sound-and-toast` plugin from the [forclaude-plugins](https://github.com/avatorl/forclaude-plugins) marketplace is installed and switched on in Claude Code.** Without it you see no button, and everything else works the same. The app itself makes no sounds and shows no Windows notifications; the plugin does.
-
-To install the plugin, type these two commands in Claude Code:
-
-```
-/plugin marketplace add avatorl/forclaude-plugins
-/plugin install sound-and-toast@avatorl
-```
-
-The button is in the strip and next to the title of the window. Each click goes to the next setting, for all sessions at once:
-
-| Icon | Meaning |
-|---|---|
-| Loudspeaker | All sounds |
-| Bell | Important alerts only |
-| Crossed-out loudspeaker | No sounds (also the setting right after installing the plugin) |
-
-It is the same setting as the plugin's `/sound` command.
-
-## How it works
-
-While Claude Code runs, it keeps notes on your PC: which sessions are open, and what each one does. Once a second this app looks at those notes and shows what it finds. It doesn't talk to Claude, doesn't use any of your Claude usage, and doesn't change your running sessions. When you click a session of the desktop app, it asks Windows to open that app's own link to the session (`claude://…`).
-
-- **Sessions** appear within a second or two of starting Claude, and disappear when you close them. If a session you thought was closed is still listed, it is still open somewhere, perhaps in a terminal tab behind another window. Click it to find it.
-- **Agents** are listed below the session that started them. They stay for 10 minutes after they end; you can choose 0 to 60 minutes in the settings, or show all of them.
-- **The time on the right** shows how long a session has been in its current state, how long a running agent has been working, or how long ago an agent was last active.
-
-## Privacy
-
-The app only reads Claude Code's files and sends nothing over the network. (Clicking the version number in the settings opens this project's page in your browser, which then goes online as usual.) The only file it writes is its own `%APPDATA%\ClaudeSessionMonitor\settings.json`, which holds your settings and the positions of the window and the strip. You can delete it while the app is closed to go back to the normal settings. If you tick **Start with Windows**, the app also adds itself to your Windows startup list, and unticking removes it again. If you click the sound button of the `sound-and-toast` plugin, the app changes that plugin's setting, the Windows user variable `CLI_SOUND`. The first time the downloaded app starts, .NET also unpacks a few of its own helper files into `%TEMP%\.net`.
+What the app stores on your PC is listed under [Technical details](#what-the-app-stores-on-your-pc).
 
 ## If something doesn't work
 
@@ -130,13 +206,30 @@ The app only reads Claude Code's files and sends nothing over the network. (Clic
 | Clicking a desktop session opens the app but not that session | Pick the session in the app yourself, and check for updates of both apps. The link that opens a session belongs to the desktop app and may change |
 | The strip covers something | Drag it aside, or right-click the round icon and choose **Show window**, then close the window with `X` |
 
+If you find another problem or have an idea for a new feature, please [open an issue](../../issues).
+
 ## Limitations
 
-- A usage limit is only known once a session has run into it. There is no warning beforehand.
-- Claude Code sessions in WSL, on other computers or in the cloud are not shown. Neither are ordinary chats in the Claude desktop app, because they don't use Claude Code.
+- Claude Code sessions in WSL, on other computers or in the cloud are not shown. Neither are ordinary chats in the Claude desktop app, only sessions from its **Code** tab.
+- The app can't warn you before you reach a usage limit. It only knows about a limit once a session has hit it.
 - Claude Code's files are not an official, documented format. A future version may change them, and the app may then need an update.
 
-## Building it yourself
+## Technical details
+
+### How it works
+
+While Claude Code runs, it keeps notes on your PC: which sessions are open, and what each one does. Once a second this app looks at those notes (in the `.claude` folder of your user folder) and shows what it finds. It opens them for reading only. When you click a session of the desktop app, it asks Windows to open that app's own link to the session (`claude://…`).
+
+The app is written in C# with .NET 10 and WPF, and uses no other packages. CPU and memory usage are not measured at all while they are switched off in the settings.
+
+### What the app stores on your PC
+
+- **Its settings**, with the positions of the window and the strip, in `%APPDATA%\ClaudeSessionMonitor\settings.json`. This is the only file the app itself writes. You can delete it while the app is closed to go back to the normal settings.
+- **An entry in your Windows startup list**, only if you tick **Start with Windows**. Unticking removes it again.
+- **The sound setting of the `sound-and-toast` plugin**, the Windows user variable `CLI_SOUND`, only if you click the sound button.
+- **A few helper files of .NET** in `%TEMP%\.net`, which .NET unpacks the first time the downloaded app starts.
+
+### Building it yourself
 
 You need Windows 11 and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). In the project folder, run:
 
@@ -153,3 +246,5 @@ dotnet publish ClaudeSessionMonitor.csproj -c Release -r win-x64 --self-containe
 ## Licence
 
 [MIT](LICENSE). This is an independent project, not made or endorsed by Anthropic.
+
+More about the app: [Claude Session Monitor: Keep Track of All Your Claude Code Sessions](https://www.powerofbi.org/2026/12/24/claude-session-monitor/) on powerofbi.org.
