@@ -427,7 +427,8 @@ public partial class App : Application
     {
         var t = snapshot.Totals;
         int working = t.Working, agents = t.Agents;
-        string tip = $"Claude: {snapshot.Sessions.Count} sessions, {working} working, {t.NeedsYou} need you, {t.Stopped} stopped, {agents} agents";
+        // The line break (\n) gives two rows of about the same length. Without it, Windows makes a wide first row and a very short second one.
+        string tip = $"Claude: {snapshot.Sessions.Count} sessions, {working} working\n{t.NeedsYou} need you, {t.Stopped} stopped, {agents} agents";
         if (_tray!.Text != tip) _tray.Text = tip;
 
         // These are the dark-mode colours of Theme.Apply. Change them in both places.

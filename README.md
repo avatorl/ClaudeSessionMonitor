@@ -43,7 +43,7 @@ You need Windows 11 (version 22H2 or newer) and Claude Code, running in Windows 
 | Yellow | An agent is running |
 | Grey | A session is idle, or an agent has finished, stopped or been inactive for 15 minutes |
 
-The strip shows how many there are of each, and leaves out colours with none. If one session is working, it also shows its name and current step. If several are working, it says how many, for example "3 sessions are working"; point at that text to see their names. The number in the round icon next to the clock is how many sessions are working, whatever the colour of the icon; there is no number if none are.
+The strip shows how many there are of each, and leaves out colours with none. If one session is working, it also shows its name and current step. If several are working, it says how many, for example "3 sessions are working"; point at that text to see their names. The number in the round icon next to the clock is how many sessions are working, whatever the colour of the icon; there is no number if none are. Point at the icon to see all the counts: open sessions, how many are working, need you or were stopped, and running agents.
 
 ### Icons
 
