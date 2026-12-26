@@ -41,9 +41,10 @@ public sealed class Settings : INotifyPropertyChanged
     private double _fontSize = NormalFont, _transparency = 45;
     private int _keepEndedMinutes = 10;
     private bool _showCpu = true, _showMemory = true;
-    private bool _alwaysOnTop, _showAllFinished, _collapseAfterSwitch;
+    private bool _keepSpace, _alwaysOnTop, _showAllFinished, _collapseAfterSwitch;
     private string _defaultFolder = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     private int? _stripLeft, _stripTop;
+    private double? _stripWidth;
     private SavedPlace? _windowPlace;
 
     public ThemeChoice Theme { get => _theme; set => Set(ref _theme, value); }
@@ -52,6 +53,9 @@ public sealed class Settings : INotifyPropertyChanged
 
     // From 0 (solid) to 100 (clearest glass).
     public double Transparency { get => _transparency; set => Set(ref _transparency, Math.Clamp(value, 0, 100)); }
+
+    // Whether other windows open below the strip instead of behind it. See StripBand.cs.
+    public bool KeepSpace { get => _keepSpace; set => Set(ref _keepSpace, value); }
     public bool AlwaysOnTop { get => _alwaysOnTop; set => Set(ref _alwaysOnTop, value); }
     public bool ShowAllFinished { get => _showAllFinished; set => Set(ref _showAllFinished, value); }
 
@@ -87,6 +91,9 @@ public sealed class Settings : INotifyPropertyChanged
     // Where the user left the strip, in screen pixels; empty until it has been shown.
     public int? StripLeft { get => _stripLeft; set => Set(ref _stripLeft, value); }
     public int? StripTop { get => _stripTop; set => Set(ref _stripTop, value); }
+
+    // How wide the user made the strip, in WPF units (pixels at 100% scaling); empty until the user drags one of its edges.
+    public double? StripWidth { get => _stripWidth; set => Set(ref _stripWidth, value); }
 
     // Where the full window was when it was last moved, collapsed or hidden; empty until then.
     public SavedPlace? WindowPlace { get => _windowPlace; set => Set(ref _windowPlace, value); }

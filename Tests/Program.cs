@@ -377,10 +377,22 @@ void TestPlacement()
     Check(Placement.Fit(onRight, one) == new Area(1160, 300, 1920, 860), "window moves to the nearest monitor if its own is gone");
     Check(Placement.Fit(new(5000, 0, 9000, 3000), one) == main, "window that is too large is made to fit");
     Check(Placement.Fit(new(100, -300, 800, 400), one) == new Area(100, 0, 800, 700), "title bar can always be reached");
-    Check(Placement.Strip(2904, 0, 400, all) == (2904, 0), "strip keeps its place");
-    Check(Placement.Strip(3700, 0, 400, all) == (3440, 0), "strip that grows stays on its monitor");
-    Check(Placement.Strip(2904, 0, 400, one) == (1520, 0), "strip moves to the nearest monitor if its own is gone");
-    Check(Placement.Strip(-6, 1080, 400, all) == (-6, 1080), "strip on a monitor below");
+    Check(Placement.Strip(2904, 0, 400, all, 5) == (2904, 0), "strip keeps its place");
+    Check(Placement.Strip(3700, 0, 400, all, 5) == (3435, 0), "strip that grows stays on its monitor");
+    Check(Placement.Strip(2904, 0, 400, one, 5) == (1515, 0), "strip moves to the nearest monitor if its own is gone");
+    Check(Placement.Strip(-6, 1080, 400, all, 5) == (-1, 1080), "strip on a monitor below, not quite at the edge");
+    var area = main;
+    var bar = new Area(500, 0, 1200, 34);
+    Check(Placement.Resize(bar, 100, false, 500, area, 5) == (500, 800), "dragging the right edge widens the strip");
+    Check(Placement.Resize(bar, 100, true, 500, area, 5) == (600, 600), "dragging the left edge keeps the right one in place");
+    Check(Placement.Resize(bar, -900, false, 500, area, 5) == (500, 500), "strip does not get too narrow");
+    Check(Placement.Resize(bar, 300, true, 500, area, 5) == (700, 500), "strip does not get too narrow from the left");
+    Check(Placement.Resize(bar, -900, true, 500, area, 5) == (area.Left + 5, 1195 - area.Left), "strip does not grow off its monitor");
+
+    Check(Placement.SideBySide((100, 400), (600, 500), area, 5) == (100, 600), "two strips with enough room keep their places");
+    Check(Placement.SideBySide((100, 400), (450, 500), area, 5) == (100, 505), "the right strip makes room");
+    Check(Placement.SideBySide((1000, 400), (1300, 600), area, 5) == (910, 1315), "at the right edge the left strip makes room");
+    Check(Placement.SideBySide((0, 1200), (100, 1000), area, 5) == (5, 915), "strips wider than the monitor stay on it");
 }
 
 // A reader that remembers nothing yet, for the made-up Claude folder. No session is in a terminal.

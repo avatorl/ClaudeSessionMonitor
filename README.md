@@ -61,7 +61,7 @@ You don't even have to open the monitor first: from any program, `Ctrl+Alt+End` 
 
 ## Collapse it to a thin strip
 
-A full window is not something you want on your screen all day. Press `Esc`, click the title bar or click `^`, and the window collapses to a narrow strip at the top of the screen. The strip still shows how many sessions are in each state, and the same button appears when one of them needs you.
+A full window is not something you want on your screen all day. Press `Esc`, click the title bar or click `^`, and the window collapses to a narrow strip at the top of the screen. A small robot at its left end marks it as this app's strip. The strip still shows how many sessions are in each state, and the same button appears when one of them needs you.
 
 ![The collapsed strip with labels: sessions that need you, working sessions, idle sessions, running subagents, a button to go to the session, CPU and memory usage](images/strip-explained.png)
 
@@ -84,6 +84,8 @@ The dots have the same colours as in the full window, and the number next to eac
 **Several sessions are working.** The strip shows how many. Point at the text to see their names.
 
 ![The strip with the text: 3 sessions are working](images/strip-several-working.png)
+
+The strip never changes its width by itself: when more dots appear, the text gets shorter. To make the strip wider or narrower, drag its left or right edge.
 
 Click the strip to expand it again, or drag it to another place or monitor. `Ctrl+Alt+Home` switches between the window and the strip from any program. The window and the strip each reopen where you last left them.
 
@@ -158,6 +160,7 @@ Click the gear to open the settings. Every change is applied and saved at once.
 | **Default folder** | The folder that is always offered for a new session |
 | **Keep ended agents** | How many minutes a subagent stays in the list after it has ended |
 | **Start with Windows** | Opens the app as the strip when you sign in. You can also switch this off in Task Manager under **Startup apps**. If you move the app to another folder, tick it again |
+| **Keep space for the strip** | Reserves a band at the top of the strip's monitor, so that maximized and new windows start below the strip instead of behind it. If the strip of my ChromeMedia app is on the same monitor with the same setting, both strips share one band. With or without this setting, the two strips never cover each other. The band stays while the full window is open, and goes when you close the window with `X` |
 | **Always on top** | Keeps the window in front of other windows |
 | **Show CPU usage**, **Show memory usage** | Shows how busy the processor of the whole PC is and how full its memory is |
 | **Collapse after switching to a session** | Collapses the window to the strip when you go to a session |
@@ -224,7 +227,7 @@ The app is written in C# with .NET 10 and WPF, and uses no other packages. CPU a
 
 ### What the app stores on your PC
 
-- **Its settings**, with the positions of the window and the strip, in `%APPDATA%\ClaudeSessionMonitor\settings.json`. This is the only file the app itself writes. You can delete it while the app is closed to go back to the normal settings.
+- **Its settings**, with the positions and sizes of the window and the strip, in `%APPDATA%\ClaudeSessionMonitor\settings.json`. This is the only file the app itself writes. You can delete it while the app is closed to go back to the normal settings.
 - **An entry in your Windows startup list**, only if you tick **Start with Windows**. Unticking removes it again.
 - **The sound setting of the `sound-and-toast` plugin**, the Windows user variable `CLI_SOUND`, only if you click the sound button.
 - **A few helper files of .NET** in `%TEMP%\.net`, which .NET unpacks the first time the downloaded app starts.

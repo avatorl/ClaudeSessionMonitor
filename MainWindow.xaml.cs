@@ -11,7 +11,6 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using ClaudeSessionMonitor.Core;
 using Microsoft.Win32;
 
@@ -131,12 +130,15 @@ public partial class MainWindow : Window
         return IntPtr.Zero;
     }
 
-    // Uses the tray icon's current picture for the window and taskbar too.
+    // Uses the tray icon's current picture for the window and taskbar too. Windows gets the same icon as the tray, so the caller
+    // must keep it until the next one is set. WPF's own "Icon" property would make a new copy at every change and release it
+    // only much later, so that they pile up.
     public void SetIcon(IntPtr icon)
     {
-        var image = Imaging.CreateBitmapSourceFromHIcon(icon, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
-        image.Freeze();
-        Icon = image;
+        const int setIcon = 0x0080, small = 0, large = 1;
+        IntPtr window = new WindowInteropHelper(this).EnsureHandle();
+        SendMessage(window, setIcon, small, icon);
+        SendMessage(window, setIcon, large, icon);
     }
 
     // Shows the newest look at the PC.
@@ -413,8 +415,9 @@ public partial class MainWindow : Window
     [StructLayout(LayoutKind.Sequential)]
     private struct SizeLimits { public int Reserved1, Reserved2, MaxWidth, MaxHeight, MaxX, MaxY; }
 
-    // Declarations of the Windows functions used for the click on the title bar.
+    // Declarations of the Windows functions used for the icon and the click on the title bar.
     private record struct Point(int X, int Y);
+    [DllImport("user32.dll", EntryPoint = "SendMessageW")] private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out Point point);
     [DllImport("user32.dll", EntryPoint = "DefWindowProcW")] private static extern IntPtr DefWindowProc(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 }

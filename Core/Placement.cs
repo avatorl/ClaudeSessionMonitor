@@ -31,12 +31,32 @@ public static class Placement
     }
 
     // Returns where the strip goes: at the top edge of the monitor that holds the wanted point, or of the nearest one,
-    // moved sideways only as far as needed to be completely visible.
-    public static (int Left, int Top) Strip(int left, int top, int width, IReadOnlyList<Area> monitors)
+    // moved sideways only as far as needed to be completely visible, with "gap" pixels between it and the edges.
+    public static (int Left, int Top) Strip(int left, int top, int width, IReadOnlyList<Area> monitors, int gap)
     {
         if (monitors.Count == 0) return (left, top);
         var m = Nearest(left, top, monitors);
-        return (Math.Max(m.Left, Math.Min(left, m.Right - width)), m.Top);
+        return (Math.Max(m.Left + gap, Math.Min(left, m.Right - gap - width)), m.Top);
+    }
+
+    // Returns the strip's place and width while the user drags one of its edges "moved" pixels to the right (negative: to the
+    // left). The opposite edge stays where it is. The strip stays on its monitor and never gets narrower than "smallest".
+    public static (int Left, int Width) Resize(Area start, int moved, bool leftEdge, int smallest, Area monitor, int gap)
+    {
+        int room = leftEdge ? start.Right - monitor.Left - gap : monitor.Right - gap - start.Left;
+        int width = Math.Max(smallest, Math.Min(start.Width + (leftEdge ? -moved : moved), room));
+        return (leftEdge ? start.Right - width : start.Left, width);
+    }
+
+    // Puts two strips on one monitor next to each other, "gap" pixels apart. "first" is the one that wants to be further left. If they would
+    // overlap, the second moves to the right; if there is no room, the first moves to the left. Both apps calculate this from
+    // the same numbers, so they always agree. Only if both together are wider than the monitor do they still overlap.
+    public static (int First, int Second) SideBySide((int Left, int Width) first, (int Left, int Width) second, Area monitor, int gap)
+    {
+        int right = Math.Max(second.Left, first.Left + first.Width + gap);
+        right = Math.Min(right, monitor.Right - gap - second.Width);
+        int left = Math.Min(first.Left, right - gap - first.Width);
+        return (Math.Max(monitor.Left + gap, left), right);
     }
 
     // Returns the monitor closest to a point.

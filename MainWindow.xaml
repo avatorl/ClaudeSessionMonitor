@@ -144,7 +144,9 @@
                     <Button Style="{StaticResource BarButton}" Content="&#xE70E;" ToolTip="Collapse to a strip (Esc)" AutomationProperties.Name="Collapse to strip" Click="CollapseClicked" />
                     <Button Style="{StaticResource BarButton}" Content="&#xE8BB;" ToolTip="Hide (the app stays next to the clock)" AutomationProperties.Name="Hide" Click="HideClicked" />
                 </StackPanel>
-                <TextBlock Text="Claude Session Monitor" FontWeight="SemiBold" Margin="16,0,8,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <!-- The same robot as in the strip. -->
+                <TextBlock Text="&#xE99A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{DynamicResource SizeTitle}" VerticalAlignment="Center" Margin="16,0,0,0" />
+                <TextBlock Text="Claude Session Monitor" FontWeight="SemiBold" Margin="10,0,8,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 <!-- Only there if the plugin that makes the sounds is switched on. It stands here because some programs draw their
                      own buttons next to the ones on the right. -->
                 <Button x:Name="Sound" Style="{StaticResource BarButton}" Width="34" HorizontalAlignment="Left" Visibility="Collapsed" Click="SoundClicked" />
@@ -211,6 +213,7 @@
                         <WrapPanel Grid.Row="6" Grid.ColumnSpan="2" Margin="0,6,0,0">
                             <CheckBox Content="Start with Windows" IsChecked="{Binding StartWithWindows}" ToolTip="Opens as the small strip when you sign in" />
                             <CheckBox Content="Always on top" IsChecked="{Binding AlwaysOnTop}" />
+                            <CheckBox Content="Keep space for the strip" IsChecked="{Binding KeepSpace}" ToolTip="Maximized and new windows start below the strip instead of behind it" />
                             <CheckBox Content="Show CPU usage" IsChecked="{Binding ShowCpu}" ToolTip="Processor use of the whole PC, not just of Claude" />
                             <CheckBox Content="Show memory usage" IsChecked="{Binding ShowMemory}" ToolTip="Memory use of the whole PC, not just of Claude" />
                             <CheckBox Content="Collapse after switching to a session" IsChecked="{Binding CollapseAfterSwitch}" />

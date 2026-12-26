@@ -13,9 +13,6 @@ public static class Desktop
     // The usable part of every monitor, without the taskbar.
     public static List<Area> Monitors() => Forms.Screen.AllScreens.Select(s => ToArea(s.WorkingArea)).ToList();
 
-    // The usable part of the monitor that shows most of this window.
-    public static Area MonitorOf(Window window) => ToArea(Forms.Screen.FromHandle(HandleOf(window)).WorkingArea);
-
     // Where the window is now.
     public static Area PlaceOf(Window window)
     {
@@ -44,6 +41,10 @@ public static class Desktop
         if (!keepSize && PlaceOf(window) != place) SetWindowPos(handle, IntPtr.Zero, place.Left, place.Top, place.Width, place.Height, how);
     }
 
+    // How much larger than normal everything is on the monitor at this point (or the closest one), such as 1.5 for 150%.
+    public static double ScaleAt(int left, int top) =>
+        GetDpiForMonitor(MonitorFromPoint(new(left, top), 2 /* nearest */), 0, out int dpi, out _) == 0 ? dpi / 96.0 : 1;
+
     // Windows' own number for the window. It is created first if the window has never been shown.
     private static IntPtr HandleOf(Window window) => new WindowInteropHelper(window).EnsureHandle();
 
@@ -57,6 +58,9 @@ public static class Desktop
         public int Size, Flags, State, MinimizedX, MinimizedY, MaximizedX, MaximizedY;
         public Area Normal;
     }
+    private record struct ScreenPoint(int X, int Y);
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromPoint(ScreenPoint point, int how);
+    [DllImport("shcore.dll")] private static extern int GetDpiForMonitor(IntPtr monitor, int kind, out int x, out int y);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out Area rect);
     [DllImport("user32.dll")] private static extern bool GetWindowPlacement(IntPtr window, ref WindowPlacement placement);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);

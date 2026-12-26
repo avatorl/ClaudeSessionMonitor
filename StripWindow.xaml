@@ -2,10 +2,10 @@
 <Window x:Class="ClaudeSessionMonitor.StripWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Claude Session Monitor strip" WindowStyle="None" ResizeMode="NoResize" SizeToContent="WidthAndHeight"
+        Title="Claude Session Monitor strip" WindowStyle="None" ResizeMode="NoResize"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False" Background="Transparent" Cursor="Hand"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="{DynamicResource SizeBody}" Foreground="{DynamicResource Text}"
-        MouseLeftButtonDown="Pressed" SizeChanged="Resized">
+        MouseLeftButtonDown="Pressed">
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="0" ResizeBorderThickness="0" GlassFrameThickness="-1" CornerRadius="0" />
     </WindowChrome.WindowChrome>
@@ -20,73 +20,92 @@
             <Setter Property="Orientation" Value="Horizontal" /><Setter Property="Margin" Value="0,0,16,0" />
             <Setter Property="Background" Value="Transparent" />
         </Style>
+        <Style x:Key="Edge" TargetType="Thumb">
+            <Setter Property="Width" Value="6" /><Setter Property="Cursor" Value="SizeWE" /><Setter Property="Focusable" Value="False" />
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Thumb"><Border Background="Transparent" /></ControlTemplate></Setter.Value></Setter>
+            <EventSetter Event="DragStarted" Handler="ResizeStarted" /><EventSetter Event="DragDelta" Handler="Resizing" />
+        </Style>
     </Window.Resources>
     <Grid Background="{DynamicResource Tint}" Height="{DynamicResource StripHeight}">
         <Border Background="{DynamicResource Gloss}" IsHitTestVisible="False" />
-        <StackPanel Orientation="Horizontal" Margin="14,0,0,0">
-            <StackPanel x:Name="Needs" Style="{StaticResource Item}" ToolTip="Sessions that need your approval or answer">
-                <Ellipse x:Name="NeedsDot" /><TextBlock x:Name="NeedsCount" Style="{StaticResource Count}" />
+        <!-- The strip's width is fixed; only the user changes it. The dots and the numbers take the room they need, and the text
+             between them gets what is left. -->
+        <DockPanel Margin="14,0,0,0">
+            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                <!-- A robot tells this strip from the one of the user's other app. It has no colour, because colour means status. -->
+                <TextBlock Text="&#xE99A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{DynamicResource SizeTitle}" VerticalAlignment="Center" ToolTip="Claude Session Monitor" />
+                <Border Width="1" Background="{DynamicResource Line}" Margin="12,7,12,7" />
+                <StackPanel x:Name="Needs" Style="{StaticResource Item}" ToolTip="Sessions that need your approval or answer">
+                    <Ellipse x:Name="NeedsDot" /><TextBlock x:Name="NeedsCount" Style="{StaticResource Count}" />
+                </StackPanel>
+                <StackPanel x:Name="Stopped" Style="{StaticResource Item}" ToolTip="Sessions stopped by an error or a usage limit">
+                    <Ellipse x:Name="StoppedDot" /><TextBlock x:Name="StoppedCount" Style="{StaticResource Count}" />
+                </StackPanel>
+                <StackPanel x:Name="Working" Style="{StaticResource Item}" ToolTip="Working sessions">
+                    <Ellipse x:Name="WorkingDot" /><TextBlock x:Name="WorkingCount" Style="{StaticResource Count}" />
+                </StackPanel>
+                <StackPanel x:Name="Idle" Style="{StaticResource Item}" ToolTip="Idle sessions">
+                    <Ellipse x:Name="IdleDot" /><TextBlock x:Name="IdleCount" Style="{StaticResource Count}" />
+                </StackPanel>
+                <StackPanel x:Name="Agents" Style="{StaticResource Item}" ToolTip="Running agents">
+                    <Ellipse x:Name="AgentDot" /><TextBlock x:Name="AgentCount" Style="{StaticResource Count}" />
+                </StackPanel>
+                <Border x:Name="Divider" Width="1" Background="{DynamicResource Line}" Margin="0,7,12,7" />
             </StackPanel>
-            <StackPanel x:Name="Stopped" Style="{StaticResource Item}" ToolTip="Sessions stopped by an error or a usage limit">
-                <Ellipse x:Name="StoppedDot" /><TextBlock x:Name="StoppedCount" Style="{StaticResource Count}" />
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <StackPanel x:Name="Cpu" Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,14,0" Visibility="Collapsed" ToolTip="Processor use of the whole PC">
+                    <TextBlock Text="CPU" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <!-- The invisible widest value reserves the space, so nothing shifts when the number gets longer. -->
+                    <Grid VerticalAlignment="Center">
+                        <TextBlock Text="100%" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" Visibility="Hidden" />
+                        <TextBlock x:Name="CpuValue" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" TextAlignment="Right" />
+                    </Grid>
+                </StackPanel>
+                <StackPanel x:Name="Memory" Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,14,0" Visibility="Collapsed" ToolTip="Memory use of the whole PC">
+                    <TextBlock Text="RAM" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <Grid VerticalAlignment="Center">
+                        <TextBlock Text="100%" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" Visibility="Hidden" />
+                        <TextBlock x:Name="MemoryValue" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" TextAlignment="Right" />
+                    </Grid>
+                </StackPanel>
+                <!-- Only there if the plugin that makes the sounds is switched on. A click switches them. -->
+                <Button x:Name="Sound" Visibility="Collapsed" Click="SoundClicked" Focusable="False" Margin="0,3,8,3">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Back" Background="Transparent" CornerRadius="5" Padding="7,0">
+                                <TextBlock Text="{TemplateBinding Content}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{DynamicResource SizeSmall}" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Background" Value="{DynamicResource Hover}" /></Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
             </StackPanel>
-            <StackPanel x:Name="Working" Style="{StaticResource Item}" ToolTip="Working sessions">
-                <Ellipse x:Name="WorkingDot" /><TextBlock x:Name="WorkingCount" Style="{StaticResource Count}" />
-            </StackPanel>
-            <StackPanel x:Name="Idle" Style="{StaticResource Item}" ToolTip="Idle sessions">
-                <Ellipse x:Name="IdleDot" /><TextBlock x:Name="IdleCount" Style="{StaticResource Count}" />
-            </StackPanel>
-            <StackPanel x:Name="Agents" Style="{StaticResource Item}" ToolTip="Running agents">
-                <Ellipse x:Name="AgentDot" /><TextBlock x:Name="AgentCount" Style="{StaticResource Count}" />
-            </StackPanel>
-            <Border x:Name="Divider" Width="1" Background="{DynamicResource Line}" Margin="0,7,12,7" />
-            <TextBlock x:Name="Now" Width="{DynamicResource StripTextWidth}" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}"
-                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,14,0" />
-            <!-- Takes the place of the text above while a session needs the user or was stopped by an error. One click goes straight
-                 to that session. -->
-            <Button x:Name="Alert" Visibility="Collapsed" Click="AlertClicked" Margin="0,3,8,3" ToolTip="Go to this session">
-                <Button.Template>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Back" Background="{TemplateBinding Background}" CornerRadius="5" Padding="10,0">
-                            <DockPanel VerticalAlignment="Center">
-                                <TextBlock DockPanel.Dock="Right" Text="&#xE72A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Foreground="White" VerticalAlignment="Center" Margin="10,0,0,0" />
-                                <TextBlock Text="{TemplateBinding Tag}" MaxWidth="{DynamicResource StripTextWidth}" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" Foreground="White" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                            </DockPanel>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="BorderBrush" Value="White" /><Setter TargetName="Back" Property="BorderThickness" Value="1" /></Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Button.Template>
-            </Button>
-            <StackPanel x:Name="Cpu" Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,14,0" Visibility="Collapsed" ToolTip="Processor use of the whole PC">
-                <TextBlock Text="CPU" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                <!-- The invisible widest value reserves the space, so nothing shifts when the number gets longer. -->
-                <Grid VerticalAlignment="Center">
-                    <TextBlock Text="100%" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" Visibility="Hidden" />
-                    <TextBlock x:Name="CpuValue" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" TextAlignment="Right" />
-                </Grid>
-            </StackPanel>
-            <StackPanel x:Name="Memory" Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,14,0" Visibility="Collapsed" ToolTip="Memory use of the whole PC">
-                <TextBlock Text="RAM" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                <Grid VerticalAlignment="Center">
-                    <TextBlock Text="100%" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" Visibility="Hidden" />
-                    <TextBlock x:Name="MemoryValue" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" TextAlignment="Right" />
-                </Grid>
-            </StackPanel>
-            <!-- Only there if the plugin that makes the sounds is switched on. A click switches them. -->
-            <Button x:Name="Sound" Visibility="Collapsed" Click="SoundClicked" Focusable="False" Margin="0,3,8,3">
-                <Button.Template>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Back" Background="Transparent" CornerRadius="5" Padding="7,0">
-                            <TextBlock Text="{TemplateBinding Content}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{DynamicResource SizeSmall}" VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Background" Value="{DynamicResource Hover}" /></Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Button.Template>
-            </Button>
-        </StackPanel>
+            <Grid>
+                <TextBlock x:Name="Now" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,14,0" />
+                <!-- Takes the place of the text above while a session needs the user or was stopped by an error. One click goes straight
+                     to that session. -->
+                <Button x:Name="Alert" Visibility="Collapsed" HorizontalAlignment="Left" Click="AlertClicked" Margin="0,3,8,3" ToolTip="Go to this session">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Back" Background="{TemplateBinding Background}" CornerRadius="5" Padding="10,0">
+                                <DockPanel VerticalAlignment="Center">
+                                    <TextBlock DockPanel.Dock="Right" Text="&#xE72A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Foreground="White" VerticalAlignment="Center" Margin="10,0,0,0" />
+                                    <TextBlock Text="{TemplateBinding Tag}" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" Foreground="White" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="BorderBrush" Value="White" /><Setter TargetName="Back" Property="BorderThickness" Value="1" /></Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+            </Grid>
+        </DockPanel>
+        <!-- The invisible left and right edges, which the user drags to make the strip wider or narrower. -->
+        <Thumb x:Name="LeftEdge" Style="{StaticResource Edge}" HorizontalAlignment="Left" />
+        <Thumb x:Name="RightEdge" Style="{StaticResource Edge}" HorizontalAlignment="Right" />
     </Grid>
 </Window>

@@ -107,7 +107,6 @@ public static class Theme
         r["SizeBody"] = settings.FontSize;
         r["SizeSmall"] = settings.FontSize - 2;
         r["StripHeight"] = settings.FontSize * 2;
-        r["StripTextWidth"] = settings.FontSize * 17;
     }
 
     // Turns a window into dark or light blurred glass with rounded corners. Call again after a theme change.

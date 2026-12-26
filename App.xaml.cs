@@ -33,6 +33,7 @@ public partial class App : Application
     private Forms.NotifyIcon? _tray;
     private MainWindow? _window;
     private StripWindow? _strip;
+    private StripBand? _band;
     private DispatcherTimer? _save;
     private Snapshot _snapshot = Snapshot.Empty;
     // The session that the alert button led to last, so that the next click goes to the next one.
@@ -78,6 +79,15 @@ public partial class App : Application
         _strip = new StripWindow();
         _window.Topmost = Settings.Current.AlwaysOnTop;
         Settings.Current.PropertyChanged += SettingChanged;
+        // The band follows the strip's place and height. It is there while either view is open, not only the strip:
+        // otherwise all maximized windows would change size each time the strip is expanded or collapsed.
+        _strip.Band = _band = new StripBand(_strip.StayInPlace);
+        Settings.Current.PropertyChanged += (_, change) =>
+        {
+            if (change.PropertyName is nameof(Settings.KeepSpace) or nameof(Settings.FontSize) or nameof(Settings.StripLeft) or nameof(Settings.StripTop)) UpdateBand();
+        };
+        _window.IsVisibleChanged += (_, _) => UpdateBand();
+        _strip.IsVisibleChanged += (_, _) => UpdateBand();
         // Save shortly after the last change, so dragging a slider does not write the file dozens of times.
         _save = new DispatcherTimer { Interval = TimeSpan.FromSeconds(0.7) };
         _save.Tick += (_, _) => SaveSettings();
@@ -343,7 +353,7 @@ public partial class App : Application
         // If the settings file could not be read, the user's own choices may still be in it. The app noting where its windows
         // are is no reason to replace it then; only a choice the user makes now is.
         if (Settings.Current.FileIsUnread
-            && e.PropertyName is (nameof(Settings.StripLeft) or nameof(Settings.StripTop) or nameof(Settings.WindowPlace))) return;
+            && e.PropertyName is (nameof(Settings.StripLeft) or nameof(Settings.StripTop) or nameof(Settings.StripWidth) or nameof(Settings.WindowPlace))) return;
         _save!.Stop();
         _save.Start();
         switch (e.PropertyName)
@@ -376,8 +386,20 @@ public partial class App : Application
         _strip!.Refresh();
     }
 
-    // A monitor was connected, removed or resized, so the strip may have to move.
-    private void MonitorsChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(_strip!.StayInPlace);
+    // A monitor was connected, removed or resized, so the strip and its band may have to move.
+    private void MonitorsChanged(object? sender, EventArgs e)
+    {
+        Dispatcher.BeginInvoke(_strip!.StayInPlace);
+        UpdateBand();
+    }
+
+    // Reserves the band for the strip, or gives it back. It waits until the app has finished what it is doing, because one
+    // view closes just before the other opens, and the band should not disappear in between.
+    private void UpdateBand() => Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+    {
+        bool wanted = Settings.Current.KeepSpace && (_window!.IsVisible || _strip!.IsVisible);
+        _band!.Want(wanted && Settings.Current is { StripLeft: { } left, StripTop: { } top } ? (left, top) : null, Settings.Current.FontSize * 2);
+    });
 
     // The clock or time zone was changed. .NET remembers the time zone, so it must be told to look it up again.
     private void ClockChanged(object? sender, EventArgs e) => TimeZoneInfo.ClearCachedData();
@@ -459,8 +481,9 @@ public partial class App : Application
         IntPtr handle = bitmap.GetHicon();
         var old = _tray.Icon;
         using (var temporary = Drawing.Icon.FromHandle(handle)) _tray.Icon = (Drawing.Icon)temporary.Clone();
-        _window!.SetIcon(handle);
         DestroyIcon(handle);
+        // The old icon may only go once neither the tray nor the window uses it any more.
+        _window!.SetIcon(_tray.Icon.Handle);
         old?.Dispose();
     }
 
@@ -474,6 +497,8 @@ public partial class App : Application
         SystemEvents.TimeChanged -= ClockChanged;
         // Without this the icon would stay next to the clock until the mouse passes over it.
         _tray?.Dispose();
+        // Give the space at the top of the screen back.
+        _band?.Dispose();
         base.OnExit(e);
     }
 
