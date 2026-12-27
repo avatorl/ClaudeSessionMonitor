@@ -340,13 +340,26 @@ public partial class MainWindow : Window
         }
         // While something is searched for, every program with that text in its name is listed, however little it uses,
         // and the grey lines are left out, because they are no programs. The pies stay those of the whole PC.
-        if (Sought.Length > 0) rows = (Windowed.IsChecked == true ? rows : _lastProcesses).Where(p => p.Name.Contains(Sought, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (Sought.Length > 0) {
+            // Both the file's name and the full name are searched, so the full names of all programs are needed.
+            LoadIcons(_lastProcesses);
+            rows = (Windowed.IsChecked == true ? rows : _lastProcesses).Where(p => p.Name.Contains(Sought, StringComparison.OrdinalIgnoreCase)
+                || Shown(p.Name).Contains(Sought, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
         ShowRows(rows);
         LoadIcons(rows);
         ShowFrozen();
     }
 
-    // Draws the lines again once the icons of new programs have been read.
+    // What a program is called on screen: its full name if its file has one, followed by the file's name if another
+    // program has the same full name, and otherwise the file's name.
+    private string Shown(string name)
+    {
+        if (_icons.FullNameOf(name) is not { } full) return name;
+        return _lastProcesses.Any(p => p.Name != name && _icons.FullNameOf(p.Name) == full) ? $"{full} ({name})" : full;
+    }
+
+    // Draws the lines again once the icons and full names of new programs have been read.
     private async void LoadIcons(List<ProcessUse> rows)
     {
         if (await _icons.Load(rows.Where(p => p.Processes.Count > 0)) && ShowsProcesses) Render();
@@ -386,7 +399,8 @@ public partial class MainWindow : Window
         while (_processes.Count > wanted.Count) _processes.RemoveAt(_processes.Count - 1);
         while (_processes.Count < wanted.Count) _processes.Add(new ProcessRow());
         for (int i = 0; i < wanted.Count; i++) _processes[i].Show(wanted[i], fullBar, fullMemory, i == open,
-            wanted[i] is { Label: null, Processes.Count: > 0 } program ? _icons.Of(program.Name) : null, All.IsChecked == true);
+            wanted[i] is { Label: null, Processes.Count: > 0 } program ? _icons.Of(program.Name) : null, All.IsChecked == true,
+            wanted[i] is { Label: null, Processes.Count: > 0 } named && Shown(named.Name) is var full && full != named.Name ? full : null);
         ShowSummary();
     }
 
@@ -425,7 +439,7 @@ public partial class MainWindow : Window
     {
         Order.Cpu => lines.OrderByDescending(p => p.Cpu).ThenByDescending(p => p.Memory),
         Order.Memory => lines.OrderByDescending(p => p.Memory).ThenByDescending(p => p.Cpu),
-        _ => lines.OrderBy(p => p.Processes.Count == 0).ThenBy(p => p.Label ?? p.Name, ByWords),
+        _ => lines.OrderBy(p => p.Processes.Count == 0).ThenBy(p => p.Label ?? Shown(p.Name), ByWords),
     };
 
     // The arrow expands one program and closes the one that was open before.
@@ -449,8 +463,8 @@ public partial class MainWindow : Window
             // A Claude session in a terminal has no window of its own, but the app knows which tab it is in.
             var sessions = _snapshot.Sessions.Where(s => ids.Contains(s.Pid)).ToList();
             if (sessions.Count == 1) App.GoTo(sessions[0]);
-            else Say(use.Label != null ? $"This process has no window of its own. Click the name {use.Name} above it to see the program's windows."
-                : $"{use.Name} has no window to show. It runs in the background or inside another program's window, such as a terminal.");
+            else Say(use.Label != null ? $"This process has no window of its own. Click the name {Shown(use.Name)} above it to see the program's windows."
+                : $"{Shown(use.Name)} has no window to show. It runs in the background or inside another program's window, such as a terminal.");
             return;
         }
         // The first click goes to the window used last. Further clicks go round all of them in a fixed order.
@@ -461,7 +475,7 @@ public partial class MainWindow : Window
         AppWindows.BringForward(window);
         // Restoring takes a moment.
         await Task.Delay(500);
-        if (AppWindows.IsMinimized(window)) Say($"Windows did not allow restoring the {use.Name} window, probably because it runs as administrator. Click it on the taskbar.");
+        if (AppWindows.IsMinimized(window)) Say($"Windows did not allow restoring the {Shown(use.Name)} window, probably because it runs as administrator. Click it on the taskbar.");
     }
 
     // The wide right margin of the list includes the room for a scrollbar, so that the columns don't move when one appears.
@@ -556,8 +570,9 @@ public partial class MainWindow : Window
     {
         // A closed program has nothing left to stop.
         if (sender is not FrameworkElement { DataContext: ProcessRow { Gone: false, Use: { Processes.Count: > 0 } use } } row) return;
-        string text = use.Label != null ? $"Stop only this {use.Name} process (PID {use.Processes[0].Id})…"
-            : use.Count > 1 ? $"Stop all {use.Count} {use.Name} processes…" : $"Stop {use.Name}…";
+        string shown = Shown(use.Name);
+        string text = use.Label != null ? $"Stop only this {shown} process (PID {use.Processes[0].Id})…"
+            : use.Count > 1 ? $"Stop all {use.Count} {shown} processes…" : $"Stop {shown}…";
         new ContextMenu { PlacementTarget = row, Placement = PlacementMode.MousePoint, ItemsSource = new[] { MenuEntry(text, "", () => ConfirmStop(use)) } }.IsOpen = true;
         e.Handled = true;
     }
@@ -567,7 +582,7 @@ public partial class MainWindow : Window
     {
         if (ProcessStopper.IsVital(use.Name))
         {
-            Say($"Windows needs {use.Name} to run, so it can't be stopped from here.");
+            Say($"Windows needs {Shown(use.Name)} to run, so it can't be stopped from here.");
             return;
         }
         if (use.Name == System.Diagnostics.Process.GetCurrentProcess().ProcessName)
@@ -576,8 +591,9 @@ public partial class MainWindow : Window
             return;
         }
         // One process of a program is named with its number, so that it is clear that the others go on.
-        string what = use.Label != null ? $"the {use.Name} process {use.Processes[0].Id}"
-            : use.Count > 1 ? $"all {use.Count} {use.Name} processes" : use.Name;
+        string shown = Shown(use.Name);
+        string what = use.Label != null ? $"the {shown} process {use.Processes[0].Id}"
+            : use.Count > 1 ? $"all {use.Count} {shown} processes" : shown;
         string? claude = !use.Name.Equals("claude", StringComparison.OrdinalIgnoreCase) ? null
             : use.Label != null ? "This may end a Claude session or a part of the Claude desktop app."
             : "This ends your Claude sessions and the Claude desktop app.";
@@ -586,8 +602,8 @@ public partial class MainWindow : Window
         int failed = await Task.Run(() => ProcessStopper.Stop(use.Processes));
         // A frozen list would still show what was just stopped.
         Unfreeze();
-        Say(failed == 0 ? $"Stopped {(use.Label != null ? what : use.Name)}."
-            : $"Windows did not allow stopping {(failed == use.Count ? use.Name : $"{failed} of the {use.Name} processes")}. It may belong to Windows or run as administrator.");
+        Say(failed == 0 ? $"Stopped {(use.Label != null ? what : shown)}."
+            : $"Windows did not allow stopping {(failed == use.Count ? shown : $"{failed} of the {shown} processes")}. It may belong to Windows or run as administrator.");
     }
 
     // Greys the programs that have closed. This also runs while the list itself is frozen or waiting.
@@ -611,9 +627,10 @@ public partial class MainWindow : Window
     // process if it is one of several and Windows tells what it is.
     private string FrozenName((ProcessUse Program, List<ProcessKey> Keys) one)
     {
-        if (one.Keys.Count > 1) return $"{one.Program.Name} ({one.Keys.Count})";
+        if (one.Keys.Count > 1) return $"{Shown(one.Program.Name)} ({one.Keys.Count})";
         string? kind = one.Program.Count > 1 ? _details.Kind(one.Keys[0]) : null;
-        return kind == null ? one.Program.Name : $"{one.Program.Name} ({kind.ToLowerInvariant()})";
+        string shown = Shown(one.Program.Name);
+        return kind == null ? shown : $"{shown} ({kind.ToLowerInvariant()})";
     }
 
     // Shows or hides the button for the processes that don't respond.

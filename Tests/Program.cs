@@ -407,6 +407,10 @@ void TestProcesses()
     Check(ProcessDetails.KindOf("chrome.exe --type=gpu-process") == "Graphics"
         && ProcessDetails.KindOf("chrome.exe --type=utility --utility-sub-type=network.mojom.NetworkService --x") == "Network service", "helper processes");
 
+    // The second way of finding a process's file, which also works for processes of Windows.
+    Check(ProcessDetails.ListedPathOf(Environment.ProcessId).Equals(Environment.ProcessPath, StringComparison.OrdinalIgnoreCase),
+        "the file of a process is found without opening it");
+
     using var meter = new ProcessMeter();
     meter.Read(TimeSpan.Zero);
     Thread.Sleep(300);

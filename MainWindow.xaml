@@ -587,7 +587,7 @@
                                                     </Path.Style>
                                                 </Path>
                                             </Grid>
-                                            <TextBlock Tag="RowAction" Text="{Binding Title}" ToolTip="{Binding Title}" TextTrimming="CharacterEllipsis" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                            <TextBlock Tag="RowAction" Text="{Binding Title}" ToolTip="{Binding Tip}" TextTrimming="CharacterEllipsis" HorizontalAlignment="Left" VerticalAlignment="Center"
                                                        MouseLeftButtonUp="NameClicked">
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock">

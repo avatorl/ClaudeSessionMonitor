@@ -10,6 +10,8 @@ public sealed class ProcessRow : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public string Title { get; private set; } = "";
+    // The title again, with the file's name below it where the title shows the program's full name.
+    public string Tip { get; private set; } = "";
     public string Cpu { get; private set; } = "";
     public string Memory { get; private set; } = "";
     // The lengths of the processor and memory bars, in the units of MainWindow.xaml.
@@ -52,7 +54,7 @@ public sealed class ProcessRow : INotifyPropertyChanged
     }
 
     // "fullBar" is the processor use in percent, and "fullMemory" the number of bytes, at which a bar has its full length.
-    public void Show(ProcessUse use, double fullBar, double fullMemory, bool open = false, System.Windows.Media.ImageSource? icon = null, bool all = false)
+    public void Show(ProcessUse use, double fullBar, double fullMemory, bool open = false, System.Windows.Media.ImageSource? icon = null, bool all = false, string? fullName = null)
     {
         bool wasPart = IsPart;
         Use = use;
@@ -67,10 +69,11 @@ public sealed class ProcessRow : INotifyPropertyChanged
             PropertyChanged?.Invoke(this, new(null));
         }
         // The line for all the small programs together is simply called "SMALL PROCESSES".
-        string name = use.Name == ProcessMeter.Others ? "SMALL PROCESSES" : use.Name;
+        string name = use.Name == ProcessMeter.Others ? "SMALL PROCESSES" : fullName ?? use.Name;
         string title = use.Count > 1 ? $"{name}  ({use.Count})" : name;
         title = use.Label ?? title;
         if (use.Hung > 0) title += use.Count > 1 ? $"  ·  {use.Hung} not responding" : "  ·  not responding";
+        string tip = fullName != null && use.Label == null ? $"{title}\n{use.Name}.exe" : title;
         string cpu = use.Cpu is { } percent ? $"{percent:0.0}" : "–";
         string memory = use.Memory is { } bytes ? $"{bytes / (1024.0 * 1024):N0}" : "–";
         double bar = Math.Round(Longest * Math.Min(1, (use.Cpu ?? 0) / fullBar));
@@ -78,7 +81,8 @@ public sealed class ProcessRow : INotifyPropertyChanged
         bool hung = use.Hung > 0;
         // The line for the small processes together looks like any other process of the program.
         bool small = !use.Combined && ((use.Label != null || (all && use.Processes.Count > 0)) && ProcessMeter.IsSmall(use.Cpu, use.Memory));
-        if (!looks && (title, cpu, memory, bar, memoryBar, hung, small) == (Title, Cpu, Memory, Bar, MemoryBar, Hung, IsSmall)) return;
+        if (!looks && tip == Tip && (title, cpu, memory, bar, memoryBar, hung, small) == (Title, Cpu, Memory, Bar, MemoryBar, Hung, IsSmall)) return;
+        Tip = tip;
         (Title, Cpu, Memory, Bar, MemoryBar, Hung, IsSmall) = (title, cpu, memory, bar, memoryBar, hung, small);
         PropertyChanged?.Invoke(this, new(null));
     }
