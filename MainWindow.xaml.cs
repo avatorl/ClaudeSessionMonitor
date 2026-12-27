@@ -24,11 +24,25 @@ public partial class MainWindow : Window
     private DateTime _messageUntil;
     // Where the app itself put the window. While it is still there, the user has not moved it.
     private Area? _putAt;
+    // Set when the monitors changed while the window was open: Windows may have moved it, so its place is not the user's choice.
+    private bool _movedByWindows;
 
-    // The process list, and whether it is sorted by processor use (the normal order) or by memory use.
+    // The one program that is expanded into its processes, or none.
+    private string? _open;
+    private readonly ProcessDetails _details = new();
+    private readonly ProcessIcons _icons = new();
+    // The window a click on a name went to last, so that the next click goes to the program's next window.
+    private IntPtr _lastShown;
+
+    // The process list, and what it is sorted by: processor use (the normal order), memory use or name.
     private readonly ObservableCollection<ProcessRow> _processes = [];
     private List<ProcessUse> _lastProcesses = [];
-    private bool _byCpu = true, _showsProcesses;
+    private enum Order { Cpu, Memory, Name }
+    private Order _order = Order.Cpu;
+    private bool _showsProcesses;
+    // Compares names as a person would: capitals don't matter, and process 900 comes before process 1000.
+    private static readonly StringComparer ByWords = StringComparer.Create(System.Globalization.CultureInfo.CurrentCulture,
+        System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.NumericOrdering);
     // When the values in the list were taken, and when the camera button was pressed. It releases itself after a minute;
     // the hourglass stays as it is until the user changes it.
     private DateTime _refreshed, _pressedAt;
@@ -149,6 +163,7 @@ public partial class MainWindow : Window
     // Shows the window with the size, position and monitor it had when it was last hidden, also after a restart.
     public void ShowInPlace()
     {
+        Area? target = null;
         // A window that is still maximized or minimized from before is put back correctly by Windows itself.
         if (!IsVisible && WindowState == WindowState.Normal && Settings.Current.WindowPlace is { Width: > 0, Height: > 0 } saved)
         {
@@ -156,19 +171,34 @@ public partial class MainWindow : Window
             WindowStartupLocation = WindowStartupLocation.Manual;
             Desktop.Move(this, Placement.Fit(new(saved.Left, saved.Top, saved.Left + saved.Width, saved.Top + saved.Height), Desktop.Monitors()));
             if (saved.Maximized) WindowState = WindowState.Maximized;
+            else target = Desktop.PlaceOf(this);
         }
         bool appears = !IsVisible;
         Show();
         // Back to its former size, which can also be maximized.
         if (WindowState == WindowState.Minimized) SystemCommands.RestoreWindow(this);
-        if (appears) _putAt = CurrentPlace().Place;
+        // The first time after a monitor was disconnected and connected again, showing the window can move it to another
+        // monitor, although it was put in the right place just before. So the place is checked again once it is there, and
+        // once more when Windows and WPF have finished with it.
+        if (appears && target is { } wanted)
+        {
+            PutBack(wanted);
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => PutBack(wanted));
+        }
+        if (appears) (_putAt, _movedByWindows) = (target ?? CurrentPlace().Place, false);
+    }
+
+    // Moves the shown window to where it belongs, unless it is already there, or hidden or maximized by now.
+    private void PutBack(Area wanted)
+    {
+        if (IsVisible && WindowState == WindowState.Normal && Desktop.PlaceOf(this) != wanted) Desktop.Move(this, wanted);
     }
 
     // Notes the window's place in the settings. If its monitor was missing and the app had to put it somewhere else, the
     // old place is kept until the user moves the window, so it returns there once the monitor is back.
     private void RememberPlace()
     {
-        if (!IsVisible) return;
+        if (!IsVisible || _movedByWindows) return;
         var (place, maximized) = CurrentPlace();
         if (place == _putAt && maximized == Settings.Current.WindowPlace?.Maximized) return;
         Settings.Current.WindowPlace = new(place.Left, place.Top, place.Width, place.Height, maximized);
@@ -183,7 +213,16 @@ public partial class MainWindow : Window
     private IntPtr RememberAfterMove(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         const int moveOrResizeEnded = 0x0232;
-        if (message == moveOrResizeEnded) RememberPlace();
+        // Sent when a monitor is disconnected or connected, or its resolution changes. Without this, closing the window
+        // afterwards would save the place Windows moved it to, and it would not return to its monitor.
+        const int displayChanged = 0x007E;
+        if (message == displayChanged) _movedByWindows = true;
+        // The user moved or resized the window, so this place is wanted again.
+        if (message == moveOrResizeEnded)
+        {
+            _movedByWindows = false;
+            RememberPlace();
+        }
         return IntPtr.Zero;
     }
 
@@ -221,6 +260,7 @@ public partial class MainWindow : Window
             LetListRun();
             // It also always opens with only the programs that use much.
             All.IsChecked = false;
+            Windowed.IsChecked = false;
             ShowFilter();
             (_totalCpu, _totalMemory) = (null, null);
             // The list always opens slowed, with the hourglass pressed.
@@ -230,6 +270,9 @@ public partial class MainWindow : Window
             // The old numbers would be out of date, so the list starts empty.
             _processes.Clear();
             _lastProcesses = [];
+            // The list always opens with every program as one line.
+            _open = null;
+            _details.Clear();
             Search.Text = "";
             _refreshed = default;
             if (value)
@@ -276,10 +319,24 @@ public partial class MainWindow : Window
         var grey = rows.Where(p => p.Processes.Count == 0).ToList();
         CpuOther.Data = Wedge((_totalCpu ?? 0) - Math.Min(grey.Sum(p => p.Cpu ?? 0), _totalCpu ?? 0), _totalCpu ?? 0);
         MemoryOther.Data = Wedge((_totalMemory ?? 0) - Math.Min(grey.Sum(p => p.Memory ?? 0) * 100.0 / total, _totalMemory ?? 0), _totalMemory ?? 0);
+        // With the window button pressed, only programs with a window are listed, however little they use. The grey lines
+        // are no programs, so they are left out.
+        if (Windowed.IsChecked == true)
+        {
+            var owners = AppWindows.List().Select(w => w.ProcessId).ToHashSet();
+            rows = _lastProcesses.Where(p => p.Processes.Any(one => owners.Contains(one.Id))).ToList();
+        }
         // While something is searched for, every program with that text in its name is listed, however little it uses,
         // and the grey lines are left out, because they are no programs. The pies stay those of the whole PC.
-        if (Sought.Length > 0) rows = _lastProcesses.Where(p => p.Name.Contains(Sought, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (Sought.Length > 0) rows = (Windowed.IsChecked == true ? rows : _lastProcesses).Where(p => p.Name.Contains(Sought, StringComparison.OrdinalIgnoreCase)).ToList();
         ShowRows(rows);
+        LoadIcons(rows);
+    }
+
+    // Draws the lines again once the icons of new programs have been read.
+    private async void LoadIcons(List<ProcessUse> rows)
+    {
+        if (await _icons.Load(rows.Where(p => p.Processes.Count > 0)) && ShowsProcesses) Render();
     }
 
     // The text in the search field, without spaces around it.
@@ -293,14 +350,12 @@ public partial class MainWindow : Window
 
     private void ShowRows(List<ProcessUse> processes)
     {
-        ByCpu.Content = _byCpu ? "CPU, % ▼" : "CPU, %";
-        ByMemory.Content = _byCpu ? "RAM, MB" : "RAM, MB ▼";
-        var wanted = (_byCpu ? processes.OrderByDescending(p => p.Cpu).ThenByDescending(p => p.Memory)
-            : processes.OrderByDescending(p => p.Memory).ThenByDescending(p => p.Cpu)).ToList();
+        ByName.Content = _order == Order.Name ? "Process ▲" : "Process";
+        ByCpu.Content = _order == Order.Cpu ? "CPU, % ▼" : "CPU, %";
+        ByMemory.Content = _order == Order.Memory ? "RAM, MB ▼" : "RAM, MB";
+        var wanted = Sorted(processes).ToList();
 
-        // As many lines as there are programs to list; only the end of the list grows or shrinks.
-        while (_processes.Count > wanted.Count) _processes.RemoveAt(_processes.Count - 1);
-        while (_processes.Count < wanted.Count) _processes.Add(new ProcessRow());
+        // As many lines as there are to list; only the end of the list grows or shrinks.
         // The busiest program fills its bar. Below 20% the bars stay short, so that a quiet PC doesn't look busy.
         double fullBar = Math.Max(20, wanted.Max(p => p.Cpu) ?? 0);
         // The program with the most memory fills its memory bar. (At least 1 byte, so as never to divide by nothing.)
@@ -312,8 +367,81 @@ public partial class MainWindow : Window
         double mark = 70 + 90 * 20 / fullBar;
         Canvas.SetLeft(Mark, mark);
         MarkLabel.Margin = new(mark - 14, 0, 0, 0);
-        for (int i = 0; i < wanted.Count; i++) _processes[i].Show(wanted[i], fullBar, fullMemory);
+        // The expanded program's processes follow its own line. They are not part of what fills the bars or adds up.
+        int open = wanted.FindIndex(p => p.Name == _open && p.Count > 1 && p.Parts.Count > 0);
+        if (open >= 0) wanted.InsertRange(open + 1, PartLines(wanted[open]));
+        while (_processes.Count > wanted.Count) _processes.RemoveAt(_processes.Count - 1);
+        while (_processes.Count < wanted.Count) _processes.Add(new ProcessRow());
+        for (int i = 0; i < wanted.Count; i++) _processes[i].Show(wanted[i], fullBar, fullMemory, i == open,
+            wanted[i] is { Label: null, Processes.Count: > 0 } program ? _icons.Of(program.Name) : null);
         ShowSummary();
+    }
+
+    // One line for each process of the expanded program, in the same order as the programs: what it is, the title of its
+    // window if it has one, and its process number.
+    private IEnumerable<ProcessUse> PartLines(ProcessUse program)
+    {
+        var windows = AppWindows.List().ToLookup(w => w.ProcessId, w => w.Title);
+        var kinds = program.Parts.Select(part => _details.Kind(part.Key)).ToList();
+        // The one without a kind, among others that have one, is the program's main process.
+        bool marked = kinds.Any(kind => kind != null);
+        var lines = program.Parts.Select((part, i) =>
+        {
+            var titles = windows[part.Key.Id].ToList();
+            string label = string.Join("  ·  ", new[]
+            {
+                kinds[i] ?? (marked ? "Main process" : null),
+                titles.Count == 1 ? titles[0] : titles.Count > 1 ? $"{titles.Count} windows" : null,
+                $"PID {part.Key.Id}",
+            }.Where(text => text != null));
+            return new ProcessUse(program.Name, 1, part.Cpu, part.Memory, part.Hung ? 1 : 0, [part.Key]) { Label = label };
+        });
+        return Sorted(lines);
+    }
+
+    // Puts programs, or the processes of one program, in the chosen order: the biggest numbers first, or names from A to Z.
+    // By name, the grey lines stay at the end, because they are no programs.
+    private IEnumerable<ProcessUse> Sorted(IEnumerable<ProcessUse> lines) => _order switch
+    {
+        Order.Cpu => lines.OrderByDescending(p => p.Cpu).ThenByDescending(p => p.Memory),
+        Order.Memory => lines.OrderByDescending(p => p.Memory).ThenByDescending(p => p.Cpu),
+        _ => lines.OrderBy(p => p.Processes.Count == 0).ThenBy(p => p.Label ?? p.Name, ByWords),
+    };
+
+    // The arrow expands one program and closes the one that was open before.
+    private void ArrowClicked(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: ProcessRow { Arrow.Length: > 0, Use: { } use } }) return;
+        _open = _open == use.Name ? null : use.Name;
+        Render();
+        e.Handled = true;
+    }
+
+    // A click on a name brings that program's window to the front; with several windows, each click shows the next one.
+    private async void NameClicked(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: ProcessRow { Gone: false, Use: { Processes.Count: > 0 } use } }) return;
+        e.Handled = true;
+        var ids = use.Processes.Select(p => p.Id).ToHashSet();
+        var windows = AppWindows.List().Where(w => ids.Contains(w.ProcessId)).ToList();
+        if (windows.Count == 0)
+        {
+            // A Claude session in a terminal has no window of its own, but the app knows which tab it is in.
+            var sessions = _snapshot.Sessions.Where(s => ids.Contains(s.Pid)).ToList();
+            if (sessions.Count == 1) App.GoTo(sessions[0]);
+            else Say(use.Label != null ? $"This process has no window of its own. Click the name {use.Name} above it to see the program's windows."
+                : $"{use.Name} has no window to show. It runs in the background or inside another program's window, such as a terminal.");
+            return;
+        }
+        // The first click goes to the window used last. Further clicks go round all of them in a fixed order.
+        var order = windows.Select(w => w.Handle).OrderBy(handle => handle).ToList();
+        int last = order.IndexOf(_lastShown);
+        _lastShown = last < 0 ? windows[0].Handle : order[(last + 1) % order.Count];
+        IntPtr window = _lastShown;
+        AppWindows.BringForward(window);
+        // Restoring takes a moment.
+        await Task.Delay(500);
+        if (AppWindows.IsMinimized(window)) Say($"Windows did not allow restoring the {use.Name} window, probably because it runs as administrator. Click it on the taskbar.");
     }
 
     // The wide right margin of the list includes the room for a scrollbar, so that the columns don't move when one appears.
@@ -377,7 +505,7 @@ public partial class MainWindow : Window
         }
         if (_quickValues && !Frozen)
         {
-            Age.Text = "Every second until the first average";
+            Age.Text = "First values; the 10-second average follows";
             return;
         }
         Age.Text = $"Refreshed {(int)(now - _refreshed).TotalSeconds} s ago"
@@ -392,7 +520,15 @@ public partial class MainWindow : Window
     // only changes what is shown.
     private void WindowClicked(object sender, MouseButtonEventArgs e)
     {
-        if (Frozen && e.ChangedButton == MouseButton.Left && !(e.OriginalSource is Visual clicked && (Camera.IsAncestorOf(clicked) || Snail.IsAncestorOf(clicked) || All.IsAncestorOf(clicked) || SearchField.IsAncestorOf(clicked)))) Unfreeze();
+        if (Frozen && e.ChangedButton == MouseButton.Left && !(e.OriginalSource is Visual clicked && (Camera.IsAncestorOf(clicked) || Snail.IsAncestorOf(clicked) || Windowed.IsAncestorOf(clicked) || All.IsAncestorOf(clicked) || SearchField.IsAncestorOf(clicked) || IsRowAction(clicked)))) Unfreeze();
+    }
+
+    // The arrow and the name of a line in the process list do something of their own, also in a frozen list.
+    private static bool IsRowAction(Visual clicked)
+    {
+        for (DependencyObject? part = clicked; part != null; part = VisualTreeHelper.GetParent(part))
+            if (part is FrameworkElement { Tag: "RowAction" }) return true;
+        return false;
     }
 
     // Opens the menu of one program. The line for all the small ones has none.
@@ -400,7 +536,8 @@ public partial class MainWindow : Window
     {
         // A closed program has nothing left to stop.
         if (sender is not FrameworkElement { DataContext: ProcessRow { Gone: false, Use: { Processes.Count: > 0 } use } } row) return;
-        string text = use.Count > 1 ? $"Stop all {use.Count} {use.Name} processes…" : $"Stop {use.Name}…";
+        string text = use.Label != null ? $"Stop only this {use.Name} process (PID {use.Processes[0].Id})…"
+            : use.Count > 1 ? $"Stop all {use.Count} {use.Name} processes…" : $"Stop {use.Name}…";
         new ContextMenu { PlacementTarget = row, Placement = PlacementMode.MousePoint, ItemsSource = new[] { MenuEntry(text, "", () => ConfirmStop(use)) } }.IsOpen = true;
         e.Handled = true;
     }
@@ -418,14 +555,18 @@ public partial class MainWindow : Window
             Say("This is Claude Session Monitor itself. To stop it, right-click its icon next to the clock and choose Exit.");
             return;
         }
-        string what = use.Count > 1 ? $"all {use.Count} {use.Name} processes" : use.Name;
-        string? claude = use.Name.Equals("claude", StringComparison.OrdinalIgnoreCase) ? "This ends your Claude sessions and the Claude desktop app." : null;
+        // One process of a program is named with its number, so that it is clear that the others go on.
+        string what = use.Label != null ? $"the {use.Name} process {use.Processes[0].Id}"
+            : use.Count > 1 ? $"all {use.Count} {use.Name} processes" : use.Name;
+        string? claude = !use.Name.Equals("claude", StringComparison.OrdinalIgnoreCase) ? null
+            : use.Label != null ? "This may end a Claude session or a part of the Claude desktop app."
+            : "This ends your Claude sessions and the Claude desktop app.";
         if (new StopDialog($"Stop {what}?", claude) { Owner = this, Topmost = Topmost }.ShowDialog() != true) return;
         // Separately, so that the window keeps responding.
         int failed = await Task.Run(() => ProcessStopper.Stop(use.Processes));
         // A frozen list would still show what was just stopped.
         Unfreeze();
-        Say(failed == 0 ? $"Stopped {use.Name}."
+        Say(failed == 0 ? $"Stopped {(use.Label != null ? what : use.Name)}."
             : $"Windows did not allow stopping {(failed == use.Count ? use.Name : $"{failed} of the {use.Name} processes")}. It may belong to Windows or run as administrator.");
     }
 
@@ -433,6 +574,17 @@ public partial class MainWindow : Window
     public void MarkClosed(IReadOnlySet<ProcessKey> alive)
     {
         foreach (var row in _processes) row.Check(alive);
+    }
+
+    // The choice between all programs and the busy ones has no effect while only those with a window are listed.
+    private void WindowedChanged(object sender, RoutedEventArgs e)
+    {
+        bool windowed = Windowed.IsChecked == true;
+        All.IsEnabled = !windowed;
+        All.Opacity = windowed ? 0.4 : 1;
+        // At once, also while the list is frozen or waiting.
+        Render();
+        ShowSummary();
     }
 
     private void AllChanged(object sender, RoutedEventArgs e)
@@ -457,7 +609,7 @@ public partial class MainWindow : Window
 
     private void SortClicked(object sender, RoutedEventArgs e)
     {
-        _byCpu = sender == ByCpu;
+        _order = sender == ByCpu ? Order.Cpu : sender == ByMemory ? Order.Memory : Order.Name;
         ShowProcesses(_lastProcesses, sortOnly: true);
     }
 
@@ -542,6 +694,7 @@ public partial class MainWindow : Window
         Summary.Text = DateTime.UtcNow < _messageUntil ? _message
             : ShowsProcesses && Frozen ? "Frozen. Press Esc or click to continue."
             : ShowsProcesses && Sought.Length > 0 ? (_processes.Count > 0 ? "Press Esc to show the whole list again." : $"No program's name contains \"{Sought}\".")
+            : ShowsProcesses && Windowed.IsChecked == true ? "Only programs with a window. The pies show the whole PC."
             : ShowsProcesses ? "Rows add up to the used part of the pies (+/- rounding)."
             : _snapshot.Problem != null && all > 0 ? _snapshot.Problem
             : string.Join("  ·  ", new[]

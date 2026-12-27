@@ -3,6 +3,7 @@
 // monitor; drag its left or right edge to change its width. While a session needs the user, a dot blinks and an orange
 // button leads to that session. For a session stopped by an error, the dot and the button are red and the dot does not blink.
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -221,13 +222,45 @@ public partial class StripWindow : Window
     // strip really has its new size, and then the right size and place are restored. WPF's own "SizeChanged" comes too early.
     private IntPtr FollowSize(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        const int moved = 0x0003, resized = 0x0005;
+        const int moved = 0x0003, resized = 0x0005, displayChanged = 0x007E, scalingChanged = 0x02E0;
+        if (message is displayChanged or scalingChanged) RedrawSoon();
         // Something else can move the strip too: Windows pushes windows out of the band while monitors disconnect and
         // return, for example after standby. Such a move is undone. The strip's own moves end here without a change.
         // Moved right after this message, because Windows is still busy with the window.
         if (message is moved or resized) Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Send, StayInPlace);
         return IntPtr.Zero;
     }
+
+    // Waits until the monitors have settled after a change before the strip is drawn afresh.
+    private System.Windows.Threading.DispatcherTimer? _redraw;
+
+    // After a monitor was disconnected and connected again, the strip can keep a picture made for the other monitor:
+    // parts of it are missing, or it is stretched with too large text, although its size is right. Hiding the window for
+    // a moment makes it draw everything again. Each further change restarts the wait, so this happens once.
+    private void RedrawSoon()
+    {
+        if (_redraw == null)
+        {
+            _redraw = new() { Interval = TimeSpan.FromSeconds(2) };
+            _redraw.Tick += async (_, _) =>
+            {
+                _redraw.Stop();
+                if (!IsVisible) return;
+                const int hide = 0, showWithoutFocus = 8;
+                IntPtr window = new WindowInteropHelper(this).Handle;
+                ShowWindow(window, hide);
+                await Task.Delay(200);
+                // The app may have hidden the strip meanwhile; then it stays hidden.
+                if (IsVisible) ShowWindow(window, showWithoutFocus);
+                StayInPlace();
+            };
+        }
+        _redraw.Stop();
+        _redraw.Start();
+    }
+
+    // Asks Windows to hide or show a window, without WPF treating the strip as closed or reopened.
+    [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr window, int how);
 
     // Puts the strip where the user left it, with the width the user chose, against the top edge of that monitor. It moves
     // aside only as far and as long as needed: when it is too wide for that place, or while the monitor is disconnected.

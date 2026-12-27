@@ -8,7 +8,16 @@ public readonly record struct ProcessKey(long Id, long Started);
 
 // All processes of one program together. The processor use is empty while it is not known yet. "Hung" counts
 // those with a window that does not respond. The line for all the small ones has no list of processes.
-public sealed record ProcessUse(string Name, int Count, double? Cpu, long? Memory, int Hung, IReadOnlyList<ProcessKey> Processes, bool Listed = true);
+public sealed record ProcessUse(string Name, int Count, double? Cpu, long? Memory, int Hung, IReadOnlyList<ProcessKey> Processes, bool Listed = true)
+{
+    // The same processes one by one, for a program that is expanded in the list.
+    public IReadOnlyList<ProcessPart> Parts { get; init; } = [];
+    // Only for the line of one process within its program: what the line says instead of the program's name.
+    public string? Label { get; init; }
+}
+
+// One process of a program, with its own share of the processor and memory.
+public sealed record ProcessPart(ProcessKey Key, double? Cpu, long Memory, bool Hung);
 
 public sealed class ProcessMeter : IDisposable
 {
@@ -27,6 +36,8 @@ public sealed class ProcessMeter : IDisposable
     // For averaging the memory between two results: the sum of the looks in between, and how many there were.
     private readonly Dictionary<string, long> _memorySum = new(StringComparer.OrdinalIgnoreCase);
     private int _samples;
+    // The same for each single process, with the number of looks it was there.
+    private readonly Dictionary<ProcessKey, (long Sum, int Count)> _partMemory = [];
     // The window can ask to forget while a look runs elsewhere; this keeps the two apart.
     private readonly Lock _busy = new();
     // The room Windows writes its answer into. Kept between looks and made larger when needed.
@@ -45,6 +56,7 @@ public sealed class ProcessMeter : IDisposable
     private void Forget()
     {
         _memorySum.Clear();
+        _partMemory.Clear();
         _samples = 0;
         _times.Clear();
         _lastAbove.Clear();
@@ -71,6 +83,8 @@ public sealed class ProcessMeter : IDisposable
         double available = _lookedAt == 0 ? 0 : (double)(now - _lookedAt) * Environment.ProcessorCount;
         var times = new Dictionary<(long, long), long>();
         var programs = new Dictionary<string, (List<ProcessKey> Processes, long Time, long Memory, int Hung)>(StringComparer.OrdinalIgnoreCase);
+        // Each process by itself: its program, the processor time it used since the last look, and its memory now.
+        var single = new List<(string Name, ProcessKey Key, long Used, long Memory, bool Hung)>();
         var hung = HungProcesses();
 
         // Windows writes one entry per process; each says how far away the next one is. The numbers below are the places
@@ -95,6 +109,7 @@ public sealed class ProcessMeter : IDisposable
                 long memory = Marshal.ReadInt64(entry, 8);
                 if (!programs.TryGetValue(name, out var sum)) sum = (new(), 0, 0, 0);
                 sum.Processes.Add(new(id, Marshal.ReadInt64(entry, 32)));
+                single.Add((name, new(id, key.Item2), used, memory, hung.Contains(id)));
                 programs[name] = (sum.Processes, sum.Time + used, sum.Memory + memory, sum.Hung + (hung.Contains(id) ? 1 : 0));
             }
             int next = Marshal.ReadInt32(entry);
@@ -108,11 +123,24 @@ public sealed class ProcessMeter : IDisposable
             // Only the memory is added up. The processor times stay those of the last result, or of the first look.
             if (first) (_times, _lookedAt) = (times, now);
             foreach (var (name, sum) in programs) _memorySum[name] = _memorySum.GetValueOrDefault(name) + sum.Memory;
+            foreach (var one in single)
+            {
+                var (memory, looks) = _partMemory.GetValueOrDefault(one.Key);
+                _partMemory[one.Key] = (memory + one.Memory, looks + 1);
+            }
             return null;
         }
         foreach (var (name, sum) in programs.ToList())
             programs[name] = sum with { Memory = (_memorySum.GetValueOrDefault(name) + sum.Memory) / _samples };
+        // A single process is averaged over the looks it was there, so that a new one doesn't seem smaller than it is.
+        var parts = single.ToLookup(one => one.Name, one =>
+        {
+            var (memory, looks) = _partMemory.GetValueOrDefault(one.Key);
+            return new ProcessPart(one.Key, available > 0 ? Math.Min(100, one.Used * 100 / available) : null,
+                (memory + one.Memory) / (looks + 1), one.Hung);
+        }, StringComparer.OrdinalIgnoreCase);
         _memorySum.Clear();
+        _partMemory.Clear();
         _samples = 0;
         _times = times;
         _lookedAt = now;
@@ -126,7 +154,7 @@ public sealed class ProcessMeter : IDisposable
             if (cpu > LeastCpu || memory > LeastMemory) _lastAbove[name] = time;
             // A program that does not respond is always listed, however little it uses.
             bool listed = sum.Hung > 0 || (_lastAbove.TryGetValue(name, out var above) && time - above <= Linger);
-            shown.Add(new(name, sum.Processes.Count, cpu, memory, sum.Hung, sum.Processes, listed));
+            shown.Add(new(name, sum.Processes.Count, cpu, memory, sum.Hung, sum.Processes, listed) { Parts = parts[name].ToList() });
         }
         return shown;
     }

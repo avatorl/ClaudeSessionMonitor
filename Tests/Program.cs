@@ -33,6 +33,7 @@ try
     TestRecentFolders();
     TestClosedSessions();
     TestPlacement();
+    TestProcesses();
     TestOddData();
     TestLeftovers();
     TestMovedLog();
@@ -395,6 +396,23 @@ void TestPlacement()
     Check(Placement.SideBySide((100, 400), (450, 500), area, 5) == (100, 505), "the right strip makes room");
     Check(Placement.SideBySide((1000, 400), (1300, 600), area, 5) == (910, 1315), "at the right edge the left strip makes room");
     Check(Placement.SideBySide((0, 1200), (100, 1000), area, 5) == (5, 915), "strips wider than the monitor stay on it");
+}
+
+// The processes of a program are named by their command, and add up to their program.
+void TestProcesses()
+{
+    Check(ProcessDetails.KindOf("\"C:\\x\\chrome.exe\"") == null, "a main process has no kind");
+    Check(ProcessDetails.KindOf("chrome.exe --type=renderer --lang=en") == "Tab or page"
+        && ProcessDetails.KindOf("chrome.exe --type=renderer --extension-process") == "Extension", "tab and extension processes");
+    Check(ProcessDetails.KindOf("chrome.exe --type=gpu-process") == "Graphics"
+        && ProcessDetails.KindOf("chrome.exe --type=utility --utility-sub-type=network.mojom.NetworkService --x") == "Network service", "helper processes");
+
+    using var meter = new ProcessMeter();
+    meter.Read(TimeSpan.Zero);
+    Thread.Sleep(300);
+    var programs = meter.Read(TimeSpan.Zero)!;
+    Check(programs.All(p => p.Parts.Count == p.Count), "every program has one entry per process");
+    Check(programs.All(p => Math.Abs(p.Parts.Sum(one => one.Memory) - p.Memory!.Value) <= p.Count), "the processes add up to their program");
 }
 
 // A reader that remembers nothing yet, for the made-up Claude folder. No session is in a terminal.

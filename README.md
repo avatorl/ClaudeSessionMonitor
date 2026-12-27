@@ -95,19 +95,23 @@ Click the strip to expand it again, or drag it to another place or monitor. `Ctr
 
 Click **CPU** or **RAM** in the strip, or **Processes →** above those numbers in the window. You get a short list of what is busy right now, without opening Task Manager. **← Sessions** takes you back.
 
-![The process list with pie charts of CPU and memory use, a search field, and programs with their CPU and memory use as numbers and bars](images/processes.png)
+![The process list with pie charts of CPU and memory use, the buttons for averaging, freezing and programs with a window, a search field, and programs with their icons and their CPU and memory use as numbers and bars. Chrome is expanded into its processes](images/processes.png)
 
 *Made-up programs*
 
+- **Each program has its icon** in front of its name. A program whose file Windows doesn't let the app see gets an outline of a window instead.
 - **The two pie charts** show how much of the whole PC's processor and memory is in use, the memory also in gigabytes.
 - **Only the programs that use much are listed:** more than 1% of the processor or more than 100 MB of memory. All processes of one program are added up, and their number is shown in brackets. Click the text above the table to see every program, and again to go back.
+- **A program with several processes** has an arrow in front of its name. Click it to see each process with its own CPU and memory use, its process number (PID) and, where Windows tells, what it is: for Chrome, Edge and programs built like them, a tab or page, an extension, the graphics process and so on. Only one program is open at a time. Chrome does not tell which tab a process belongs to; its own task manager (`Shift+Esc`) does.
+- **Click a program's name** to bring its window to the front. With several windows, each further click shows the next one. A program that only runs in the background has none.
+- **The window button**, beside the camera, lists only programs with an open or minimized window, however little they use. Programs that only have an icon next to the clock are left out, and command-line programs appear as the terminal they run in.
 - **OTHER** adds up all the smaller programs. **KERNEL, SHARED, INT** is what belongs to no program: Windows itself, memory that programs share, and similar. Together, the rows add up to the used part of the pies, apart from rounding.
-- **Click a column heading** to sort by processor or memory use. The dashed line marks 20% of the processor.
+- **Click a column heading** to sort by name, processor use or memory use. The dashed line marks 20% of the processor.
 - **Search by name** in the field at the top of the table.
 - **A program that does not respond** is red, and is listed however little it uses.
 - **The hourglass**, pressed when the list opens, shows the average of the last 10 seconds and refreshes every 10 seconds. Release it to refresh every second.
 - **The camera** freezes the list for up to a minute, so you can read it in peace. Click or press `Esc` to continue. Programs that close meanwhile turn grey.
-- **To stop a program**, right-click it and choose **Stop**. The app asks first, because unsaved work in that program is lost. It refuses to stop processes that Windows can't run without, and it can't stop programs that need administrator rights.
+- **To stop a program**, right-click it and choose **Stop**. In an opened program, this stops only the process you right-click. The app asks first, because unsaved work in that program is lost. It refuses to stop processes that Windows can't run without, and it can't stop programs that need administrator rights.
 
 ## Check the tray icon
 

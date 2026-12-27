@@ -37,8 +37,10 @@ public partial class App : Application
     private long _pieMemory;
     private int _pieSamples;
     private bool _pieStarted;
-    // Until the first 10-second average is there, the list shows values of one second. These measure them, and
-    // _averaged says that they are no longer needed.
+    // Until the first 10-second average is there, the list shows the values of one second. These measure them once;
+    // _quickAt is when they began, _quickShown says that they are in the list, and _averaged that an average was there.
+    private DateTime _quickAt;
+    private bool _quickShown;
     private readonly ProcessMeter _quick = new();
     private readonly CpuMeter _quickCpu = new();
     private bool _averaged;
@@ -189,17 +191,23 @@ public partial class App : Application
                 // The processor pie starts measuring together with the list, so both cover the same seconds.
                 if (!_pieStarted) _pieCpu.Measure();
                 _pieStarted = true;
-                if (_averaged) return;
+                // With the hourglass pressed the list must not keep changing, so these values are taken only once. The second
+                // look comes about a second after the first: over a shorter time the processor use would be a poor guess.
+                if (_averaged || _quickShown || DateTime.UtcNow - _quickAt < TimeSpan.FromSeconds(0.9)) return;
                 var now = await Task.Run(() => _quick.Read(TimeSpan.Zero));
                 _window.MarkClosed(_processes.Alive);
                 _window.ShowProcesses(now!, quick: true);
                 _window.ShowPies(_quickCpu.Measure(), MemoryMeter.Measure());
+                // The very first look has no processor use yet.
+                _quickShown = now!.Any(p => p.Cpu != null);
+                if (!_quickShown) _quickAt = DateTime.UtcNow;
                 return;
             }
             _pieStarted = true;
             _averaged = true;
             _quick.Reset();
             _quickCpu.Reset();
+            (_quickAt, _quickShown) = (default, false);
             int? pieCpu = _pieCpu.Measure();
             int? pieMemory = _pieSamples > 0 ? (int)Math.Round((double)_pieMemory / _pieSamples) : null;
             (_pieMemory, _pieSamples) = (0, 0);
@@ -240,6 +248,7 @@ public partial class App : Application
         _pieStarted = false;
         _quick.Reset();
         _quickCpu.Reset();
+        (_quickAt, _quickShown) = (default, false);
         _averaged = false;
         _latest = null;
         _measuredAt = default;

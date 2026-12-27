@@ -23,6 +23,14 @@ public sealed class ProcessRow : INotifyPropertyChanged
     public ProcessUse? Use { get; private set; }
     // A line that adds up what has no line of its own, drawn in grey: it has no processes that could be stopped.
     public bool IsRest => Use is { Processes.Count: 0 };
+    // A line of one process within an expanded program, drawn further in.
+    public bool IsPart => Use?.Label != null;
+    // The arrow in front of a program that can be expanded; empty for all other lines.
+    public string Arrow { get; private set; } = "";
+    // The program's icon; only the line of a whole program has one.
+    public System.Windows.Media.ImageSource? Icon { get; private set; }
+    // A whole program without an icon of its own: the window draws an outlined one.
+    public bool Plain => Icon == null && Use is { Label: null, Processes.Count: > 0 };
 
     // The length of a full bar.
     private const double Longest = 90;
@@ -39,9 +47,14 @@ public sealed class ProcessRow : INotifyPropertyChanged
     }
 
     // "fullBar" is the processor use in percent, and "fullMemory" the number of bytes, at which a bar has its full length.
-    public void Show(ProcessUse use, double fullBar, double fullMemory)
+    public void Show(ProcessUse use, double fullBar, double fullMemory, bool open = false, System.Windows.Media.ImageSource? icon = null)
     {
+        bool wasPart = IsPart;
         Use = use;
+        // The arrow points right while closed and down while open (symbols of Windows' icon font).
+        string arrow = use.Label == null && use.Count > 1 && use.Parts.Count > 0 ? (open ? "\uE70D" : "\uE76C") : "";
+        bool looks = arrow != Arrow || wasPart != IsPart || icon != Icon;
+        (Arrow, Icon) = (arrow, icon);
         // Newly taken values belong to processes that were just there.
         if (Gone)
         {
@@ -51,13 +64,14 @@ public sealed class ProcessRow : INotifyPropertyChanged
         // The line for all the small programs together is simply called "OTHER".
         string name = use.Name == ProcessMeter.Others ? "OTHER" : use.Name;
         string title = use.Count > 1 ? $"{name}  ({use.Count})" : name;
+        title = use.Label ?? title;
         if (use.Hung > 0) title += use.Count > 1 ? $"  ·  {use.Hung} not responding" : "  ·  not responding";
         string cpu = use.Cpu is { } percent ? $"{percent:0.0}" : "–";
         string memory = use.Memory is { } bytes ? $"{bytes / (1024.0 * 1024):N0}" : "–";
         double bar = Math.Round(Longest * Math.Min(1, (use.Cpu ?? 0) / fullBar));
         double memoryBar = Math.Round(Longest * Math.Min(1, (use.Memory ?? 0) / fullMemory));
         bool hung = use.Hung > 0;
-        if ((title, cpu, memory, bar, memoryBar, hung) == (Title, Cpu, Memory, Bar, MemoryBar, Hung)) return;
+        if (!looks && (title, cpu, memory, bar, memoryBar, hung) == (Title, Cpu, Memory, Bar, MemoryBar, Hung)) return;
         (Title, Cpu, Memory, Bar, MemoryBar, Hung) = (title, cpu, memory, bar, memoryBar, hung);
         PropertyChanged?.Invoke(this, new(null));
     }
