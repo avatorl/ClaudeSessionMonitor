@@ -580,24 +580,26 @@
                                                 </TextBlock.Style>
                                             </TextBlock>
                                         </DockPanel>
-                                        <!-- The processor use as a number, with its bar to the right. -->
-                                        <Border Grid.Column="1" Width="{Binding Bar}" Height="8" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="70,0,0,0"
+                                        <!-- The processor use as a number, with its bar to the right. The bar of one process within a program is a thin line. -->
+                                        <Border Grid.Column="1" Width="{Binding Bar}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="70,0,0,0"
                                                 CornerRadius="2">
                                             <Border.Style>
                                                 <Style TargetType="Border">
                                                     <Setter Property="Background" Value="{DynamicResource Accent}" />
-                                                    <Style.Triggers><DataTrigger Binding="{Binding IsRest}" Value="True"><Setter Property="Background" Value="{DynamicResource Rest}" /></DataTrigger></Style.Triggers>
+                                                    <Setter Property="Height" Value="8" />
+                                                    <Style.Triggers><DataTrigger Binding="{Binding IsRest}" Value="True"><Setter Property="Background" Value="{DynamicResource Rest}" /></DataTrigger><DataTrigger Binding="{Binding IsPart}" Value="True"><Setter Property="Height" Value="2" /></DataTrigger></Style.Triggers>
                                                 </Style>
                                             </Border.Style>
                                         </Border>
                                         <TextBlock Grid.Column="1" Text="{Binding Cpu}" Width="60" TextAlignment="Right" HorizontalAlignment="Left" VerticalAlignment="Center" />
                                         <!-- The memory use in the same way. -->
-                                        <Border Grid.Column="2" Width="{Binding MemoryBar}" Height="8" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="161,0,0,0"
+                                        <Border Grid.Column="2" Width="{Binding MemoryBar}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="161,0,0,0"
                                                 CornerRadius="2">
                                             <Border.Style>
                                                 <Style TargetType="Border">
                                                     <Setter Property="Background" Value="{DynamicResource Accent}" />
-                                                    <Style.Triggers><DataTrigger Binding="{Binding IsRest}" Value="True"><Setter Property="Background" Value="{DynamicResource Rest}" /></DataTrigger></Style.Triggers>
+                                                    <Setter Property="Height" Value="8" />
+                                                    <Style.Triggers><DataTrigger Binding="{Binding IsRest}" Value="True"><Setter Property="Background" Value="{DynamicResource Rest}" /></DataTrigger><DataTrigger Binding="{Binding IsPart}" Value="True"><Setter Property="Height" Value="2" /></DataTrigger></Style.Triggers>
                                                 </Style>
                                             </Border.Style>
                                         </Border>
