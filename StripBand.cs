@@ -32,6 +32,9 @@ public sealed class StripBand : IDisposable
     private bool _registered, _waiting;
     private IntPtr _wishMonitor, _ownMonitor;
     private int _wishHeight, _stripHeight;
+    // Where the strip is and how high it is, as last said. The monitor is looked up from this each time.
+    private (int Left, int Top)? _strip;
+    private double _height;
     private Area _reserved;
 
     // "moveStrip" is called when the band appeared, moved or disappeared, so that the strip can follow.
@@ -48,16 +51,23 @@ public sealed class StripBand : IDisposable
     public void Want((int Left, int Top)? strip, double height)
     {
         if (_window.IsDisposed) return;
+        (_strip, _height) = (strip, height);
+        Arrange();
+    }
+
+    // Works out which monitor the band is wanted on and how high it must be. Windows gives a monitor a new number when it
+    // comes back, for example after standby, so a number kept from earlier can point at nothing.
+    private void FindWish()
+    {
         _wishMonitor = IntPtr.Zero;
         _wishHeight = _stripHeight = 0;
-        if (strip is { } place)
+        if (_strip is { } place)
         {
             _wishMonitor = MonitorFromPoint(new(place.Left, place.Top), 2 /* nearest */);
             double scale = ScaleOf(_wishMonitor);
-            _stripHeight = (int)Math.Ceiling(height * scale);
+            _stripHeight = (int)Math.Ceiling(_height * scale);
             _wishHeight = Math.Max((int)Math.Round(Height * scale), _stripHeight + 2 * GapOn(_wishMonitor));
         }
-        Arrange();
     }
 
     // How much larger than normal everything is on this monitor, such as 1.5 for 150%.
@@ -121,6 +131,7 @@ public sealed class StripBand : IDisposable
         try
         {
             IntPtr me = _window.Handle;
+            FindWish();
             changed = Note(WishMonitor, _wishMonitor) | Note(WishHeight, _wishHeight) | Note(StripHigh, _stripHeight);
 
             var others = AllApps().Where(app => app != me).ToList();
