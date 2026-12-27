@@ -16,10 +16,26 @@ public sealed record ProcessUse(string Name, int Count, double? Cpu, long? Memor
     public string? Label { get; init; }
     // The one line for all the small processes within an expanded program.
     public bool Combined { get; init; }
+    // The use of the graphics processor in percent and of its memory in bytes; empty if it is not read or not known.
+    public double? Gpu { get; init; }
+    public long? GpuMemory { get; init; }
+
+    // The same line with the graphics use of these processes together.
+    public ProcessUse WithGpu(IEnumerable<ProcessPart> parts)
+    {
+        var shares = parts.Select(part => part.Gpu).OfType<GpuShare>().ToList();
+        return shares.Count == 0 ? this : this with { Gpu = GpuMeter.Busiest(shares), GpuMemory = shares.Sum(share => share.Memory) };
+    }
 }
 
 // One process of a program, with its own share of the processor and memory.
-public sealed record ProcessPart(ProcessKey Key, double? Cpu, long Memory, bool Hung);
+public sealed record ProcessPart(ProcessKey Key, double? Cpu, long Memory, bool Hung)
+{
+    // The running processes behind it, the one that started it directly first.
+    public IReadOnlyList<Starter> Starters { get; init; } = [];
+    // Its use of the graphics processor; empty if that is not read or not known yet.
+    public GpuShare? Gpu { get; init; }
+}
 
 public sealed class ProcessMeter : IDisposable
 {
@@ -29,8 +45,14 @@ public sealed class ProcessMeter : IDisposable
     // The user can change both in the settings.
     public static double LeastCpu { get; set; } = 1;
     public static long LeastMemory { get; set; } = 100L * 1024 * 1024;
-    // Below both of these limits, so next to nothing. Values that are not known yet don't count as small.
-    public static bool IsSmall(double? cpu, long? memory) => cpu < LeastCpu && memory < LeastMemory;
+    // Below these limits, so next to nothing. Values that are not known yet don't count as small. If the graphics
+    // processor is read, the limit for the processor counts for it too.
+    public static bool IsSmall(double? cpu, long? memory, double? gpu = null) => cpu < LeastCpu && memory < LeastMemory && !(gpu >= LeastCpu);
+    // Whether the use of the graphics processor is read, too (a setting). While it is not, nothing is opened for it.
+    public static bool ReadGpu { get; set; }
+    private GpuMeter? _gpu;
+    // The graphics use of the whole PC at the latest result; empty if it is not read or not known yet.
+    public GpuTotals? Gpu { get; private set; }
     // A program stays listed this long after it dropped below both, so that rows don't come and go all the time.
     private static readonly TimeSpan Linger = TimeSpan.FromSeconds(5);
 
@@ -66,6 +88,13 @@ public sealed class ProcessMeter : IDisposable
         _times.Clear();
         _lastAbove.Clear();
         _lookedAt = 0;
+        CloseGpu();
+    }
+
+    private void CloseGpu()
+    {
+        _gpu?.Dispose();
+        (_gpu, Gpu) = (null, null);
     }
 
     // Looks at all processes once. A result is given at most every "every" (zero: at every look); otherwise the look is only
@@ -91,6 +120,8 @@ public sealed class ProcessMeter : IDisposable
         // Each process by itself: its program, the processor time it used since the last look, and its memory now.
         var single = new List<(string Name, ProcessKey Key, long Used, long Memory, bool Hung)>();
         var hung = HungProcesses();
+        // Every process with the number of the one that started it.
+        var all = new Dictionary<long, (string Name, long Started, long Starter)>();
 
         // Windows writes one entry per process; each says how far away the next one is. The numbers below are the places
         // of the values within an entry on 64-bit Windows, which is the only kind the app is made for.
@@ -114,6 +145,7 @@ public sealed class ProcessMeter : IDisposable
                 long memory = Marshal.ReadInt64(entry, 8);
                 if (!programs.TryGetValue(name, out var sum)) sum = (new(), 0, 0, 0);
                 sum.Processes.Add(new(id, Marshal.ReadInt64(entry, 32)));
+                all[id] = (name, key.Item2, Marshal.ReadInt64(entry, 88));
                 single.Add((name, new(id, key.Item2), used, memory, hung.Contains(id)));
                 programs[name] = (sum.Processes, sum.Time + used, sum.Memory + memory, sum.Hung + (hung.Contains(id) ? 1 : 0));
             }
@@ -123,8 +155,12 @@ public sealed class ProcessMeter : IDisposable
         }
         Alive = programs.Values.SelectMany(p => p.Processes).ToHashSet();
         _samples++;
+        if (!ReadGpu) CloseGpu();
+        else _gpu ??= new();
         if (!report)
         {
+            // Windows itself averages the graphics use between two looks, so in between nothing needs to be read.
+            if (_gpu is { Started: false }) _gpu.Start();
             // Only the memory is added up. The processor times stay those of the last result, or of the first look.
             if (first) (_times, _lookedAt) = (times, now);
             foreach (var (name, sum) in programs) _memorySum[name] = _memorySum.GetValueOrDefault(name) + sum.Memory;
@@ -137,12 +173,20 @@ public sealed class ProcessMeter : IDisposable
         }
         foreach (var (name, sum) in programs.ToList())
             programs[name] = sum with { Memory = (_memorySum.GetValueOrDefault(name) + sum.Memory) / _samples };
+        // The graphics use since the last result, and the graphics memory as it is now.
+        var gpu = _gpu?.Read();
+        Gpu = gpu?.Totals;
         // A single process is averaged over the looks it was there, so that a new one doesn't seem smaller than it is.
         var parts = single.ToLookup(one => one.Name, one =>
         {
             var (memory, looks) = _partMemory.GetValueOrDefault(one.Key);
             return new ProcessPart(one.Key, available > 0 ? Math.Min(100, one.Used * 100 / available) : null,
-                (memory + one.Memory) / (looks + 1), one.Hung);
+                (memory + one.Memory) / (looks + 1), one.Hung) 
+            {
+                Starters = Starters.Behind(one.Key.Id, all),
+                // A process that Windows does not name there does not use the GPU.
+                Gpu = gpu is { } known ? known.Processes.GetValueOrDefault(one.Key.Id, GpuShare.None) : null,
+            };
         }, StringComparer.OrdinalIgnoreCase);
         _memorySum.Clear();
         _partMemory.Clear();
@@ -156,10 +200,12 @@ public sealed class ProcessMeter : IDisposable
         {
             double? cpu = available > 0 ? Math.Min(100, sum.Time * 100 / available) : null;
             long memory = sum.Memory;
-            if (cpu > LeastCpu || memory > LeastMemory) _lastAbove[name] = time;
+            var own = parts[name].ToList();
+            var use = new ProcessUse(name, sum.Processes.Count, cpu, memory, sum.Hung, sum.Processes) { Parts = own }.WithGpu(own);
+            if (cpu > LeastCpu || memory > LeastMemory || use.Gpu > LeastCpu) _lastAbove[name] = time;
             // A program that does not respond is always listed, however little it uses.
             bool listed = sum.Hung > 0 || (_lastAbove.TryGetValue(name, out var above) && time - above <= Linger);
-            shown.Add(new(name, sum.Processes.Count, cpu, memory, sum.Hung, sum.Processes, listed) { Parts = parts[name].ToList() });
+            shown.Add(use with { Listed = listed });
         }
         return shown;
     }
@@ -203,6 +249,13 @@ public sealed class ProcessMeter : IDisposable
         return false;
     }
 
+    // Entries in the process list that are part of Windows itself and have no program file, so no ".exe" belongs to them.
+    private static readonly HashSet<string> NoFile = new(StringComparer.OrdinalIgnoreCase)
+        { "System", "Idle", "Registry", "Secure System", "Memory Compression", "vmmem", "vmmemWSL" };
+
+    // The file of a program in the list, such as "chrome.exe", or nothing for a part of Windows that has none.
+    public static string? FileNameOf(string name) => NoFile.Contains(name) ? null : name + ".exe";
+
     // The program's file name, without ".exe".
     private static string Name(IntPtr entry)
     {
@@ -219,7 +272,11 @@ public sealed class ProcessMeter : IDisposable
         _buffer = IntPtr.Zero;
     }
 
-    public void Dispose() => Free();
+    public void Dispose()
+    {
+        CloseGpu();
+        Free();
+    }
 
     private delegate bool WindowFound(IntPtr window, IntPtr data);
     [DllImport("user32.dll")] private static extern bool EnumWindows(WindowFound found, IntPtr data);

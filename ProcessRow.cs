@@ -10,13 +10,24 @@ public sealed class ProcessRow : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public string Title { get; private set; } = "";
-    // The title again, with the file's name below it where the title shows the program's full name.
-    public string Tip { get; private set; } = "";
+    // The name of the program's file, such as "chrome.exe"; nothing for the grey lines and for parts of Windows without one.
+    public string? Tip { get; private set; }
+    // The same for the column of file names, which a wide window has. The processes of an expanded program leave it empty,
+    // because they all have the file of the line above.
+    public string? File => IsPart ? null : Tip;
+    // What started the program, for the column that only a very wide window has, and the whole list for its tooltip.
+    public string? StartedBy { get; private set; }
+    public string? StartedByTip { get; private set; }
     public string Cpu { get; private set; } = "";
     public string Memory { get; private set; } = "";
     // The lengths of the processor and memory bars, in the units of MainWindow.xaml.
     public double Bar { get; private set; }
     public double MemoryBar { get; private set; }
+    // The same for the graphics processor and its memory; only seen while the user wants them shown.
+    public string Gpu { get; private set; } = "";
+    public string GpuMemory { get; private set; } = "";
+    public double GpuBar { get; private set; }
+    public double GpuMemoryBar { get; private set; }
     // Whether a window of this program does not respond; the name is red then and says "frozen".
     public bool Hung { get; private set; }
     // Whether all its processes have ended since the values were taken, which a paused or slow list can show.
@@ -53,8 +64,9 @@ public sealed class ProcessRow : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new(null));
     }
 
-    // "fullBar" is the processor use in percent, and "fullMemory" the number of bytes, at which a bar has its full length.
-    public void Show(ProcessUse use, double fullBar, double fullMemory, bool open = false, System.Windows.Media.ImageSource? icon = null, bool all = false, string? fullName = null)
+    // "fullBar" is the processor use in percent, and "fullMemory" the number of bytes, at which a bar has its full length;
+    // the next two are the same for the graphics processor.
+    public void Show(ProcessUse use, double fullBar, double fullMemory, double fullGpu, double fullGpuMemory, bool open = false, System.Windows.Media.ImageSource? icon = null, bool all = false, string? fullName = null, IReadOnlyList<string>? starters = null)
     {
         bool wasPart = IsPart;
         Use = use;
@@ -73,16 +85,27 @@ public sealed class ProcessRow : INotifyPropertyChanged
         string title = use.Count > 1 ? $"{name}  ({use.Count})" : name;
         title = use.Label ?? title;
         if (use.Hung > 0) title += use.Count > 1 ? $"  ·  {use.Hung} frozen" : "  ·  frozen";
-        string tip = fullName != null && use.Label == null ? $"{title}\n{use.Name}.exe" : title;
+        // Only the file, because the line itself already shows the name. The grey lines have none.
+        string? tip = use.Processes.Count > 0 ? ProcessMeter.FileNameOf(use.Name) : null;
+        // The most frequent one, and how many others there are. A tooltip only if the line can't show everything.
+        string? startedBy = starters is { Count: > 0 } ? starters.Count > 1 ? $"{starters[0]}  +{starters.Count - 1}" : starters[0] : null;
+        string? startedByTip = starters is { Count: > 1 } || startedBy?.Length > 25 ? string.Join("\n", starters!) : null;
         string cpu = use.Cpu is { } percent ? $"{percent:0.0}" : "–";
         string memory = use.Memory is { } bytes ? $"{bytes / (1024.0 * 1024):N0}" : "–";
         double bar = Math.Round(Longest * Math.Min(1, (use.Cpu ?? 0) / fullBar));
         double memoryBar = Math.Round(Longest * Math.Min(1, (use.Memory ?? 0) / fullMemory));
+        // Of the graphics use, nothing is known for the use not tied to a process, so that line stays empty there.
+        string unknown = use.Processes.Count > 0 ? "–" : "";
+        string gpu = use.Gpu is { } share ? $"{share:0.0}" : unknown;
+        string gpuMemory = use.GpuMemory is { } taken ? $"{taken / (1024.0 * 1024):N0}" : unknown;
+        double gpuBar = Math.Round(Longest * Math.Min(1, (use.Gpu ?? 0) / fullGpu));
+        double gpuMemoryBar = Math.Round(Longest * Math.Min(1, (use.GpuMemory ?? 0) / fullGpuMemory));
         bool hung = use.Hung > 0;
         // The line for the small processes together looks like any other process of the program.
-        bool small = !use.Combined && ((use.Label != null || (all && use.Processes.Count > 0)) && ProcessMeter.IsSmall(use.Cpu, use.Memory));
-        if (!looks && tip == Tip && (title, cpu, memory, bar, memoryBar, hung, small) == (Title, Cpu, Memory, Bar, MemoryBar, Hung, IsSmall)) return;
-        Tip = tip;
+        bool small = !use.Combined && ((use.Label != null || (all && use.Processes.Count > 0)) && ProcessMeter.IsSmall(use.Cpu, use.Memory, use.Gpu));
+        if (!looks && (gpu, gpuMemory, gpuBar, gpuMemoryBar) == (Gpu, GpuMemory, GpuBar, GpuMemoryBar) && (tip, startedBy, startedByTip) == (Tip, StartedBy, StartedByTip) && (title, cpu, memory, bar, memoryBar, hung, small) == (Title, Cpu, Memory, Bar, MemoryBar, Hung, IsSmall)) return;
+        (Tip, StartedBy, StartedByTip) = (tip, startedBy, startedByTip);
+        (Gpu, GpuMemory, GpuBar, GpuMemoryBar) = (gpu, gpuMemory, gpuBar, gpuMemoryBar);
         (Title, Cpu, Memory, Bar, MemoryBar, Hung, IsSmall) = (title, cpu, memory, bar, memoryBar, hung, small);
         PropertyChanged?.Invoke(this, new(null));
     }

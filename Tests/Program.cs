@@ -412,7 +412,7 @@ void TestProcesses()
     Check(asked.IndexOfAny(['\'', '\u2019', ';', '&', '"', '`', '$', '|', '\n']) < 0 && asked.Contains("200 MB"),
         "a question about a process holds only plain signs");
 
-    string uses = Questions.WhatUses(true, 52, [("x'", "y';z", 1.0, 300L << 20)]);
+    string uses = Questions.WhatUses(Resource.Memory, 52, [("x'", "y';z", 300L << 20)]);
     Check(uses.IndexOfAny(['\'', ';']) < 0 && uses.Contains("300 MB"), "a question about what uses the memory is cleaned too");
 
     Check(Questions.Link(AssistantChoice.Claude, "a b&c=#") == "https://claude.ai/new?q=a%20b%26c%3D%23"
@@ -433,6 +433,21 @@ void TestProcesses()
             "a running process is counted, but not an older one that had the same number");
     }
 
+    Check(ProcessMeter.FileNameOf("chrome") == "chrome.exe" && ProcessMeter.FileNameOf("Registry") == null, "the file name of a program, and none for a part of Windows");
+
+    // 10 Terminal > 20 shell > 30 claude (a session) > 40 shell > 50 node. 60 names a starter that is younger than itself.
+    var tree = new Dictionary<long, (string, long, long)>
+    {
+        [10] = ("WindowsTerminal", 1, 5), [20] = ("pwsh", 2, 10), [30] = ("claude", 3, 20), [40] = ("bash", 4, 30), [50] = ("node", 5, 40), [60] = ("old", 1, 50),
+    };
+    ProcessPart Part(long id) => new(new(id, 0), 0, 0, false) { Starters = Starters.Behind(id, tree) };
+    var names = new Dictionary<long, string> { [30] = "Add search" };
+    Check(Part(50).Starters.Select(s => s.Id).SequenceEqual([40L, 30, 20, 10]), "the processes behind a process");
+    Check(Part(60).Starters.Count == 0 && Part(10).Starters.Count == 0, "a starter that has ended is unknown, also if its number was given to a new process");
+    Check(Starters.Of("node", [Part(50)], names, n => n) is ["Claude: Add search"], "a program started by a session through a shell");
+    Check(Starters.Of("claude", [Part(30)], names, n => n + "!") is ["pwsh!"], "a session itself was started by the shell");
+    Check(Starters.Of("pwsh", [Part(20), Part(40)], names, n => n) is ["Claude: Add search", "WindowsTerminal"], "a program with two starters");
+
     // The second way of finding a process's file, which also works for processes of Windows.
     Check(ProcessDetails.ListedPathOf(Environment.ProcessId).Equals(Environment.ProcessPath, StringComparison.OrdinalIgnoreCase),
         "the file of a process is found without opening it");
@@ -442,6 +457,24 @@ void TestProcesses()
     Thread.Sleep(300);
     var programs = meter.Read(TimeSpan.Zero)!;
     Check(programs.All(p => p.Parts.Count == p.Count), "every program has one entry per process");
+    Check(programs.SelectMany(p => p.Parts).Any(part => part.Key.Id == Environment.ProcessId && part.Starters.Count > 0), "this test knows what started it");
+    Check(meter.Gpu == null && programs.All(p => p.Gpu == null && p.GpuMemory == null), "the graphics processor is not read while its setting is off");
+
+    // The graphics processor. A PC without its counters gives no values, which is fine too.
+    Check(GpuMeter.Split("pid_1964_luid_0x0_0x20A53_phys_0_eng_0_engtype_3D") is (1964, "luid_0x0_0x20A53_phys_0_eng_0_engtype_3D") && GpuMeter.Split("luid_0x0") == null,
+        "the name of a graphics counter is split into process and part");
+    GpuShare Uses(double draw, double video) => new(new Dictionary<string, double> { ["3d"] = draw, ["video"] = video }, 0);
+    Check(GpuMeter.Busiest([Uses(10, 5), Uses(20, 40), null]) == 45 && GpuMeter.Busiest([null]) == null && GpuMeter.Busiest([GpuShare.None]) == 0,
+        "the graphics use is that of the busiest part");
+    ProcessMeter.ReadGpu = true;
+    meter.Read(TimeSpan.Zero);
+    Thread.Sleep(300);
+    var drawn = meter.Read(TimeSpan.Zero)!;
+    Check(meter.Gpu == null ? drawn.All(p => p.Gpu == null)
+        : meter.Gpu.Percent is >= 0 and <= 100 && drawn.All(p => p.Gpu <= meter.Gpu.Percent + 0.01 && p.GpuMemory >= 0), "no program uses more of the graphics processor than the whole PC");
+    ProcessMeter.ReadGpu = false;
+    meter.Read(TimeSpan.Zero);
+    Check(meter.Gpu == null, "switching the setting off stops reading the graphics processor");
     Check(programs.All(p => Math.Abs(p.Parts.Sum(one => one.Memory) - p.Memory!.Value) <= p.Count), "the processes add up to their program");
 }
 

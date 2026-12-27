@@ -46,7 +46,7 @@ public partial class App : Application
     private bool _averaged;
     // While the strip or the sessions are shown, the processes are looked at every 10 seconds, so that their list can
     // open with an average straight away. This is the latest result and when the last look was.
-    private (List<ProcessUse> Processes, int? Cpu, int? Memory, DateTime At, int Seconds)? _latest;
+    private (List<ProcessUse> Processes, int? Cpu, int? Memory, GpuTotals? Gpu, DateTime At, int Seconds)? _latest;
     private DateTime _measuredAt;
     private static readonly TimeSpan BackgroundPace = TimeSpan.FromSeconds(10);
     private EventWaitHandle? _showSignal;
@@ -199,7 +199,7 @@ public partial class App : Application
                 CountFrozen(now!);
                 _window.MarkClosed(_processes.Alive);
                 _window.ShowProcesses(now!, quick: true);
-                _window.ShowPies(_quickCpu.Measure(), MemoryMeter.Measure());
+                _window.ShowPies(_quickCpu.Measure(), MemoryMeter.Measure(), _quick.Gpu);
                 // The very first look has no processor use yet.
                 _quickShown = now!.Any(p => p.Cpu != null);
                 if (!_quickShown) _quickAt = DateTime.UtcNow;
@@ -216,9 +216,9 @@ public partial class App : Application
             // With the hourglass pressed a result covers 10 seconds, otherwise the one second since the last look.
             int seconds = every > TimeSpan.Zero ? (int)every.TotalSeconds : 1;
             _window.ShowProcesses(found, seconds: seconds);
-            _window.ShowPies(pieCpu, pieMemory);
+            _window.ShowPies(pieCpu, pieMemory, _processes.Gpu);
             _measuredAt = DateTime.UtcNow;
-            _latest = (found, pieCpu, pieMemory, _measuredAt, seconds);
+            _latest = (found, pieCpu, pieMemory, _processes.Gpu, _measuredAt, seconds);
         }
         finally { _readingProcesses = false; }
     }
@@ -238,7 +238,7 @@ public partial class App : Application
             (_pieMemory, _pieSamples, _pieStarted) = (0, 0, true);
             // The very first look only starts the measuring: it has no processor use yet.
             if (!found.Any(p => p.Cpu != null)) return;
-            _latest = (found, pieCpu, MemoryMeter.Measure(), _measuredAt, (int)BackgroundPace.TotalSeconds);
+            _latest = (found, pieCpu, MemoryMeter.Measure(), _processes.Gpu, _measuredAt, (int)BackgroundPace.TotalSeconds);
             _averaged = true;
         }
         finally { _readingProcesses = false; }
@@ -339,7 +339,7 @@ public partial class App : Application
         if (_latest is { } latest && DateTime.UtcNow - latest.At < BackgroundPace + TimeSpan.FromSeconds(2))
         {
             _window.ShowProcesses(latest.Processes, taken: latest.At, seconds: latest.Seconds);
-            _window.ShowPies(latest.Cpu, latest.Memory);
+            _window.ShowPies(latest.Cpu, latest.Memory, latest.Gpu);
         }
         else ForgetProcesses();
         await ReadProcessesAsync();

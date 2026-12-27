@@ -93,13 +93,13 @@ Click the strip to expand it again, or drag it to another place or monitor. `Ctr
 
 ## See what is using your PC
 
-Click **CPU** or **RAM** in the strip, or **Processes →** above those numbers in the window. You get a short list of what is busy right now, without opening Task Manager. **← Sessions** takes you back.
+Click **CPU** or **RAM** in the strip, or **Processes →** above those numbers in the window. You get a short list of what is busy right now, without opening Task Manager. **← Claude Sessions** takes you back.
 
 ![The process list with pie charts of CPU and memory use, the buttons for averaging, pausing and programs with a window, a search field, and programs with their icons and their CPU and memory use as numbers and bars. Chrome is expanded into its processes](images/processes.png)
 
 *Made-up programs*
 
-- **Each program has its icon and full name**, such as **Desktop Window Manager** for `dwm.exe`, both taken from the program's file. Point at a name to see the file's name. Search finds either. A program whose file has no icon gets an outline of a window instead, and one without a description keeps its file name.
+- **Each program has its icon and full name**, such as **Desktop Window Manager** for `dwm.exe`, both taken from the program's file. Point at a name to see the file's name, or make the window wider: a **File** column then appears, and in a very wide one **Started by**: the Claude session behind the program, or else the program that started it. It is empty if that one has closed since, and for processes that the program started itself. In a narrow window the pie charts and bars are hidden, and the CPU and RAM columns show only numbers. Search finds either. A program whose file has no icon gets an outline of a window instead, and one without a description keeps its file name.
 - **The two pie charts** show how much of the whole PC's processor and memory is in use, the memory also in gigabytes.
 - **Only the programs that use much are listed:** more than 1% of the processor or more than 100 MB of memory. All processes of one program are added up, and their number is shown in brackets. Click the text above the table to see every program, and again to go back. While every program is listed, those under both limits are in darker grey (paler in light colours).
 - **A program with several processes** has an arrow in front of its name. Click it to see each process with its own CPU and memory use, its process number (PID) and, where Windows tells, what it is: for Chrome, Edge and programs built like them, a tab or page, an extension, the graphics process and so on. A process that uses less than 1% of the processor and less than 100 MB of memory is in darker grey (paler in light colours). While only the busy programs are listed, the processes under both limits share one line, such as **SMALL PROCESSES (18)**; a process that does not respond always has its own line. Only one program is open at a time. Chrome does not tell which tab a process belongs to; its own task manager (`Shift+Esc`) does.
@@ -108,15 +108,16 @@ Click **CPU** or **RAM** in the strip, or **Processes →** above those numbers 
 - **SMALL PROCESSES** adds up all the smaller programs; right-click it and choose **Show all processes** to list them. **OTHER: NOT TIED TO A PROCESS** is what belongs to no program: Windows itself, memory that programs share, and similar. Together, the rows add up to the used part of the pies, apart from rounding. Right-click **OTHER: NOT TIED TO A PROCESS** and choose **What is this?** to ask your assistant about it.
 - **What counts as small** can be changed in the settings (**Small process: CPU** and **RAM**). Which programs are listed follows at the next refresh.
 - **Click a column heading** to sort by name, processor use or memory use. The dashed line marks 20% of the processor.
-- **Search by name** in the field at the top of the table.
+- **Search by name** in the field at the top of the table. The cross in it, or `Esc`, shows the whole list again.
 - **A frozen program**, one that does not respond, is red, and is listed however little it uses.
 - **A red dot with a number** in the strip, after **RAM**, says how many processes are frozen. It can take about 10 seconds to appear. Click it to open the list.
 - **Stop frozen processes:** while something is frozen, a red button above the list names it. After a question it stops only the frozen processes, not the others of the same program. Unsaved work in them is lost.
+- **GPU use** (off by default): tick **Show GPU use** in the settings and make the window wide, from about 1000 pixels for **GPU** and 1200 for **GPU RAM**. More pies and columns then show how busy the graphics processor is and how much memory it uses. The GPU rows don't add up to their pies, because programs share graphics memory, and a GPU has parts, such as for 3D and video, that work side by side. As in Task Manager, the busiest part counts. On a PC without a graphics card, **GPU RAM** is the normal RAM that the built-in graphics borrow. While the setting is off, the app doesn't read any of this.
 - **Above the CPU column**, **1s avg** or **10s avg** says over how long the values are averaged.
 - **The hourglass**, pressed when the list opens, shows the average of the last 10 seconds and refreshes every 10 seconds. Release it to refresh every second.
 - **The camera** pauses the list for up to a minute, so you can read it in peace. Click or press `Esc` to continue. Programs and processes that close before the list is refreshed, also between the hourglass's refreshes, turn grey and their names are struck through.
 - **What is this?** Right-click a program or process and choose it: your web browser opens the assistant (claude.ai unless you choose another) with a question about it. Press Enter there to send it, if the site has not done so itself. The question holds the file's name, its description, the kind of process and its CPU and memory use, which go to that assistant's company like anything else you type there. It uses your own account on that site and the model selected there. The question also stays in your browser history.
-- **What uses my CPU?** and **What uses my RAM?** Right-click a pie chart to ask in the same way. The question names the eight programs that use most, with their figures.
+- **What uses my CPU?** and **What uses my RAM?** Right-click a pie chart to ask in the same way, also for the GPU. The question names the eight programs that use most, with their figures.
 - **Assistant** in the settings chooses whom these three **What …?** items ask: **Claude.ai** (the default), **ChatGPT**, **Google** (its AI Mode, which is not offered everywhere) or **None**, which hides them.
 - **Only some frozen:** if some of a program's processes are frozen and others still work, the menu also offers to stop just the frozen ones. Afterwards the app says how many others are still running; they may have moved into **SMALL PROCESSES**.
 - **To stop a program**, right-click it and choose **Stop**. In an opened program, this stops only the process you right-click. The app asks first, because unsaved work in that program is lost. It refuses to stop processes that Windows can't run without, and it can't stop programs that need administrator rights.
@@ -194,6 +195,7 @@ Click the gear to open the settings. Every change is applied and saved at once.
 | **Start with Windows** | Opens the app as the strip when you sign in. You can also switch this off in Task Manager under **Startup apps**. If you move the app to another folder, tick it again |
 | **Keep space for the strip** | Reserves a band at the top of the strip's monitor, so that maximized and new windows start below the strip instead of behind it. If the strip of my ChromeMedia app is on the same monitor with the same setting, both strips share one band. With or without this setting, the two strips never cover each other. The band stays while the full window is open, and goes when you close the window with `X` |
 | **Always on top** | Keeps the window in front of other windows |
+| **Show GPU use** | Adds the graphics processor and its memory to the [process list](#see-what-is-using-your-pc) in a wide window. While it is off, they are not measured |
 | **Collapse after switching to a session** | Collapses the window to the strip when you go to a session |
 | **Show all ended agents** | Keeps ended subagents in the list for as long as their session is open |
 

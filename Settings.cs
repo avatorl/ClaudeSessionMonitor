@@ -87,6 +87,8 @@ public sealed class Settings : INotifyPropertyChanged
         get => (int)(ProcessMeter.LeastMemory >> 20);
         set => SetLimit(ListMemoryMb, (int)Math.Clamp(value, SmallestListMemory, LargestListMemory), v => ProcessMeter.LeastMemory = (long)v << 20);
     }
+    // Whether the process list also shows the use of the graphics processor. While it is off, that is not read at all.
+    public bool ShowGpu { get => ProcessMeter.ReadGpu; set => SetLimit(ProcessMeter.ReadGpu, value, v => ProcessMeter.ReadGpu = v); }
     public bool CollapseAfterSwitch { get => _collapseAfterSwitch; set => Set(ref _collapseAfterSwitch, value); }
 
     // Whom the "What ...?" items on a right click ask; "None" hides them.
