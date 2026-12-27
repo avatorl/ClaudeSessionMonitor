@@ -465,6 +465,25 @@ public partial class App : Application
         OpenTerminal(folder, f => SessionStarter.Start(f, reopen?.Id), reopen != null ? $"Reopening {reopen.Name}" : $"Starting Claude in {folder}");
     }
 
+    // Asks the chosen assistant about processes: opens its page in the default web browser.
+    // WARNING: the question leaves the PC. It only holds what "Questions" puts in it, and only a click on a
+    // "What ...?" item gets here.
+    public void Ask(string question, string about)
+    {
+        var assistant = Settings.Current.Assistant;
+        string name = Questions.NameOf(assistant);
+        try
+        {
+            // Windows hands a web address to the default browser. Nothing comes back.
+            using var browser = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Questions.Link(assistant, question)) { UseShellExecute = true });
+            _window!.Say($"Opening {name} to ask about {about}");
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            _window!.Say($"The web browser could not be opened. Check that Windows has a default browser. Details: {e.Message}");
+        }
+    }
+
     // Opens a new terminal window with "start" and shows "message", or tells the user what stands in the way.
     private void OpenTerminal(string folder, Action<string> start, string message)
     {

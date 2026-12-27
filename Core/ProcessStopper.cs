@@ -33,4 +33,18 @@ public static class ProcessStopper
         }
         return failed;
     }
+
+    // How many of these processes are still running. The start time tells an old process from a new one with the same number.
+    public static int CountRunning(IEnumerable<ProcessKey> processes) => processes.Count(key =>
+    {
+        try
+        {
+            using var process = Process.GetProcessById((int)key.Id);
+            return process.StartTime.ToFileTimeUtc() == key.Started;
+        }
+        // It has ended.
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return false; }
+        // Windows does not tell the start time of a protected process, but it is there.
+        catch (Win32Exception) { return true; }
+    });
 }

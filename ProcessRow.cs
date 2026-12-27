@@ -17,9 +17,9 @@ public sealed class ProcessRow : INotifyPropertyChanged
     // The lengths of the processor and memory bars, in the units of MainWindow.xaml.
     public double Bar { get; private set; }
     public double MemoryBar { get; private set; }
-    // Whether a window of this program does not respond; the name is red then.
+    // Whether a window of this program does not respond; the name is red then and says "frozen".
     public bool Hung { get; private set; }
-    // Whether all its processes have ended since the values were taken, which a frozen or slow list can show.
+    // Whether all its processes have ended since the values were taken, which a paused or slow list can show.
     public bool Gone { get; private set; }
     // The newest values, for the menu that opens on a right click.
     public ProcessUse? Use { get; private set; }
@@ -72,7 +72,7 @@ public sealed class ProcessRow : INotifyPropertyChanged
         string name = use.Name == ProcessMeter.Others ? "SMALL PROCESSES" : fullName ?? use.Name;
         string title = use.Count > 1 ? $"{name}  ({use.Count})" : name;
         title = use.Label ?? title;
-        if (use.Hung > 0) title += use.Count > 1 ? $"  ·  {use.Hung} not responding" : "  ·  not responding";
+        if (use.Hung > 0) title += use.Count > 1 ? $"  ·  {use.Hung} frozen" : "  ·  frozen";
         string tip = fullName != null && use.Label == null ? $"{title}\n{use.Name}.exe" : title;
         string cpu = use.Cpu is { } percent ? $"{percent:0.0}" : "–";
         string memory = use.Memory is { } bytes ? $"{bytes / (1024.0 * 1024):N0}" : "–";

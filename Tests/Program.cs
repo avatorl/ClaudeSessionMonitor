@@ -407,6 +407,32 @@ void TestProcesses()
     Check(ProcessDetails.KindOf("chrome.exe --type=gpu-process") == "Graphics"
         && ProcessDetails.KindOf("chrome.exe --type=utility --utility-sub-type=network.mojom.NetworkService --x") == "Network service", "helper processes");
 
+    // Names from other programs' files must not add lines or odd signs to a question, and the link must stay one piece.
+    string asked = Questions.WhatIs("a';calc;'", "x\u2019 & \"y\" `z $(w) |\n", null, 1.25, 200L << 20);
+    Check(asked.IndexOfAny(['\'', '\u2019', ';', '&', '"', '`', '$', '|', '\n']) < 0 && asked.Contains("200 MB"),
+        "a question about a process holds only plain signs");
+
+    string uses = Questions.WhatUses(true, 52, [("x'", "y';z", 1.0, 300L << 20)]);
+    Check(uses.IndexOfAny(['\'', ';']) < 0 && uses.Contains("300 MB"), "a question about what uses the memory is cleaned too");
+
+    Check(Questions.Link(AssistantChoice.Claude, "a b&c=#") == "https://claude.ai/new?q=a%20b%26c%3D%23"
+        && Questions.Link(AssistantChoice.ChatGpt, "a&b") == "https://chatgpt.com/?q=a%26b"
+        && Questions.Link(AssistantChoice.Google, "a&b") == "https://www.google.com/search?udm=50&q=a%26b",
+        "a question is written safely into the link");
+
+    Check(!Questions.WhatIs("System", null, null, null, null).Contains(".exe") && Questions.WhatIs("dwm", null, null, null, null).Contains("dwm.exe"),
+        "Windows' own entry without a program file is not called an .exe");
+
+    string rest = Questions.WhatIsRest(4.6, 6000L << 20);
+    Check(rest.Contains("not a process") && rest.Contains("4.6 percent") && rest.Contains("6000 MB"), "the line that belongs to no process is explained in its question");
+
+    using (var self = System.Diagnostics.Process.GetCurrentProcess())
+    {
+        long started = self.StartTime.ToFileTimeUtc();
+        Check(ProcessStopper.CountRunning([new(self.Id, started), new(self.Id, started - 1)]) == 1,
+            "a running process is counted, but not an older one that had the same number");
+    }
+
     // The second way of finding a process's file, which also works for processes of Windows.
     Check(ProcessDetails.ListedPathOf(Environment.ProcessId).Equals(Environment.ProcessPath, StringComparison.OrdinalIgnoreCase),
         "the file of a process is found without opening it");

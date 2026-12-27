@@ -95,7 +95,7 @@ Click the strip to expand it again, or drag it to another place or monitor. `Ctr
 
 Click **CPU** or **RAM** in the strip, or **Processes →** above those numbers in the window. You get a short list of what is busy right now, without opening Task Manager. **← Sessions** takes you back.
 
-![The process list with pie charts of CPU and memory use, the buttons for averaging, freezing and programs with a window, a search field, and programs with their icons and their CPU and memory use as numbers and bars. Chrome is expanded into its processes](images/processes.png)
+![The process list with pie charts of CPU and memory use, the buttons for averaging, pausing and programs with a window, a search field, and programs with their icons and their CPU and memory use as numbers and bars. Chrome is expanded into its processes](images/processes.png)
 
 *Made-up programs*
 
@@ -105,16 +105,20 @@ Click **CPU** or **RAM** in the strip, or **Processes →** above those numbers 
 - **A program with several processes** has an arrow in front of its name. Click it to see each process with its own CPU and memory use, its process number (PID) and, where Windows tells, what it is: for Chrome, Edge and programs built like them, a tab or page, an extension, the graphics process and so on. A process that uses less than 1% of the processor and less than 100 MB of memory is in darker grey (paler in light colours). While only the busy programs are listed, the processes under both limits share one line, such as **SMALL PROCESSES (18)**; a process that does not respond always has its own line. Only one program is open at a time. Chrome does not tell which tab a process belongs to; its own task manager (`Shift+Esc`) does.
 - **Click a program's name** to bring its window to the front. With several windows, each further click shows the next one. A program that only runs in the background has none.
 - **The window button**, beside the camera, lists only programs with an open or minimized window, however little they use. Programs that only have an icon next to the clock are left out, and command-line programs appear as the terminal they run in.
-- **SMALL PROCESSES** adds up all the smaller programs. **KERNEL, SHARED, INT** is what belongs to no program: Windows itself, memory that programs share, and similar. Together, the rows add up to the used part of the pies, apart from rounding.
+- **SMALL PROCESSES** adds up all the smaller programs; right-click it and choose **Show all processes** to list them. **OTHER: NOT TIED TO A PROCESS** is what belongs to no program: Windows itself, memory that programs share, and similar. Together, the rows add up to the used part of the pies, apart from rounding. Right-click **OTHER: NOT TIED TO A PROCESS** and choose **What is this?** to ask your assistant about it.
 - **What counts as small** can be changed in the settings (**Small process: CPU** and **RAM**). Which programs are listed follows at the next refresh.
 - **Click a column heading** to sort by name, processor use or memory use. The dashed line marks 20% of the processor.
 - **Search by name** in the field at the top of the table.
-- **A program that does not respond** is red, and is listed however little it uses.
-- **A red dot with a number** in the strip, after **RAM**, says how many processes are not responding. It can take about 10 seconds to appear. Click it to open the list.
-- **Stop frozen processes:** while something does not respond, a red button above the list names it. After a question it stops only the processes that don't respond, not the others of the same program. Unsaved work in them is lost.
+- **A frozen program**, one that does not respond, is red, and is listed however little it uses.
+- **A red dot with a number** in the strip, after **RAM**, says how many processes are frozen. It can take about 10 seconds to appear. Click it to open the list.
+- **Stop frozen processes:** while something is frozen, a red button above the list names it. After a question it stops only the frozen processes, not the others of the same program. Unsaved work in them is lost.
 - **Above the CPU column**, **1s avg** or **10s avg** says over how long the values are averaged.
 - **The hourglass**, pressed when the list opens, shows the average of the last 10 seconds and refreshes every 10 seconds. Release it to refresh every second.
-- **The camera** freezes the list for up to a minute, so you can read it in peace. Click or press `Esc` to continue. Programs and processes that close before the list is refreshed, also between the hourglass's refreshes, turn grey and their names are struck through.
+- **The camera** pauses the list for up to a minute, so you can read it in peace. Click or press `Esc` to continue. Programs and processes that close before the list is refreshed, also between the hourglass's refreshes, turn grey and their names are struck through.
+- **What is this?** Right-click a program or process and choose it: your web browser opens the assistant (claude.ai unless you choose another) with a question about it. Press Enter there to send it, if the site has not done so itself. The question holds the file's name, its description, the kind of process and its CPU and memory use, which go to that assistant's company like anything else you type there. It uses your own account on that site and the model selected there. The question also stays in your browser history.
+- **What uses my CPU?** and **What uses my RAM?** Right-click a pie chart to ask in the same way. The question names the eight programs that use most, with their figures.
+- **Assistant** in the settings chooses whom these three **What …?** items ask: **Claude.ai** (the default), **ChatGPT**, **Google** (its AI Mode, which is not offered everywhere) or **None**, which hides them.
+- **Only some frozen:** if some of a program's processes are frozen and others still work, the menu also offers to stop just the frozen ones. Afterwards the app says how many others are still running; they may have moved into **SMALL PROCESSES**.
 - **To stop a program**, right-click it and choose **Stop**. In an opened program, this stops only the process you right-click. The app asks first, because unsaved work in that program is lost. It refuses to stop processes that Windows can't run without, and it can't stop programs that need administrator rights.
 
 ## Check the tray icon
@@ -211,7 +215,7 @@ The version number is in the top right corner of the settings. Click it to open 
 | `A` | Go to the session that needs you (while the window is in use) |
 | `N` | Start a new session (while the window is in use) |
 | `R` | Reopen a closed session (while the window is in use) |
-| `Esc` | Continue a frozen process list, empty the search field, close the settings, or collapse to the strip |
+| `Esc` | Continue a paused process list, empty the search field, close the settings, or collapse to the strip |
 | `Backspace` | Go from the process list back to the sessions |
 | `Ctrl` and `+`, `-` or `0` | Larger, smaller or normal text |
 
@@ -220,7 +224,7 @@ The two shortcuts for any program can be changed to `Ctrl+Shift+F12` and `Ctrl+S
 ## Private and lightweight
 
 - **It only reads.** The app looks at the files that Claude Code already keeps on your PC. It never changes them, and it doesn't affect your running sessions. The only thing it can stop is a program that you choose to stop in the [process list](#see-what-is-using-your-pc), after you confirm.
-- **It sends nothing over the network.** Your sessions stay on your PC.
+- **It sends nothing over the network by itself.** Your sessions stay on your PC. Only when you click a **What …?** item in the process list does it open your browser with a question that names the programs and their CPU and memory use. Set **Assistant** to **None** to remove those items.
 - **It doesn't use up your Claude limits,** because it doesn't talk to Claude at all.
 - **It is made to run all day,** with low processor and memory use.
 

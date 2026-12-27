@@ -200,12 +200,12 @@
             <Border DockPanel.Dock="Top" Height="1" Background="{DynamicResource Line}" />
 
             <!-- The settings, hidden until the gear is clicked. Every change is applied and saved at once. -->
-            <ScrollViewer x:Name="SettingsPanel" DockPanel.Dock="Top" Visibility="Collapsed" MaxHeight="450" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer x:Name="SettingsPanel" DockPanel.Dock="Top" Visibility="Collapsed" MaxHeight="492" VerticalScrollBarVisibility="Auto">
                 <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="18,12,18,10">
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition /></Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
-                            <RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition />
+                            <RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition />
                         </Grid.RowDefinitions>
                         <TextBlock Style="{StaticResource Label}" Text="Colours" />
                         <DockPanel Grid.Column="1">
@@ -238,7 +238,7 @@
                         </WrapPanel>
                         <TextBlock Grid.Row="4" Style="{StaticResource Label}" Text="Default folder" />
                         <DockPanel Grid.Row="4" Grid.Column="1" VerticalAlignment="Center" ToolTip="Always offered when you start a new session">
-                            <Button DockPanel.Dock="Right" Content="Change…" Style="{StaticResource PlainButton}" AutomationProperties.Name="Change default folder" Click="DefaultFolderClicked" />
+                            <Button DockPanel.Dock="Right" Content="Change" Style="{StaticResource PlainButton}" AutomationProperties.Name="Change default folder" Click="DefaultFolderClicked" />
                             <TextBlock Text="{Binding DefaultFolder}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,12,0" />
                         </DockPanel>
                         <TextBlock Grid.Row="5" Style="{StaticResource Label}" Text="Keep ended agents" />
@@ -266,7 +266,10 @@
                             <TextBlock DockPanel.Dock="Right" Text="{Binding ListMemoryMb, StringFormat={}{0} MB}" MinWidth="64" TextAlignment="Right" />
                             <Slider Minimum="{x:Static local:Settings.SmallestListMemory}" Maximum="{x:Static local:Settings.LargestListMemory}" TickFrequency="10" IsSnapToTickEnabled="True" SmallChange="10" LargeChange="100" Value="{Binding ListMemoryMb}" VerticalAlignment="Center" AutomationProperties.Name="Memory limit for small processes" />
                         </DockPanel>
-                        <WrapPanel Grid.Row="8" Grid.ColumnSpan="2" Margin="0,6,0,0">
+                        <!-- A button that opens a list, in the style of the app's other menus. The code writes the choice on it. -->
+                        <TextBlock Grid.Row="8" Style="{StaticResource Label}" Text="Assistant" />
+                        <Button x:Name="AssistantList" Grid.Row="8" Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Center" Style="{StaticResource PlainButton}" AutomationProperties.Name="Assistant" Click="AssistantClicked" ToolTip="Whom to ask when you right-click a process or a pie chart. None hides those items." />
+                        <WrapPanel Grid.Row="9" Grid.ColumnSpan="2" Margin="0,6,0,0">
                             <CheckBox Content="Start with Windows" IsChecked="{Binding StartWithWindows}" ToolTip="Opens as the small strip when you sign in" />
                             <CheckBox Content="Always on top" IsChecked="{Binding AlwaysOnTop}" />
                             <CheckBox Content="Keep space for the strip" IsChecked="{Binding KeepSpace}" ToolTip="Maximized and new windows start below the strip instead of behind it" />
@@ -405,7 +408,7 @@
                     </ListBox.ItemTemplate>
                 </ListBox>
                 <TextBlock x:Name="Empty" Margin="30" TextAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"
-                           Text="Looking for Claude sessions…" />
+                           Text="Looking for Claude sessions" />
                 <!-- The programs that use much of the processor or memory. A click on a column's name sorts by it. -->
                 <DockPanel x:Name="Processes" Visibility="Collapsed" Grid.IsSharedSizeScope="True">
                     <!-- Only there while something does not respond: one click, and after a question those processes are stopped. -->
@@ -436,7 +439,7 @@
                                           AutomationProperties.Name="Slow list" ToolTip="Refresh only every 10 seconds and show the average of that time" />
                             <!-- Holds the list still, to read it or to right-click a row in peace. -->
                             <ToggleButton x:Name="Camera" Style="{StaticResource PressButton}" Content="&#xE722;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Checked="CameraChanged" Unchecked="CameraChanged"
-                                          AutomationProperties.Name="Freeze the list" ToolTip="Freeze the list for up to a minute. Press Esc or click to continue." />
+                                          AutomationProperties.Name="Pause the list" ToolTip="Pause the list for up to a minute. Press Esc or click to continue." />
                             <!-- Lists only the programs that have a window, open or minimized. The icon is the outline of a window. -->
                             <ToggleButton x:Name="Windowed" Style="{StaticResource PressButton}" Margin="4,0,0,0" Checked="WindowedChanged" Unchecked="WindowedChanged"
                                           AutomationProperties.Name="Only programs with a window" ToolTip="Show only programs with a window, open or minimized to the taskbar">
@@ -469,10 +472,11 @@
                                 </Grid>
                             </ToggleButton>
                         </StackPanel>
-                            <!-- Only there while the list is slowed or frozen: how old the values are. -->
+                            <!-- Only there while the list is slowed or paused: how old the values are. -->
                             <TextBlock x:Name="Age" TextWrapping="Wrap" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" Margin="10,6,0,0" Visibility="Collapsed" />
                         </StackPanel>
-                        <StackPanel x:Name="CpuPie" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,32" Visibility="Collapsed" ToolTip="Processor use of the whole PC">
+                        <!-- The two pie charts. Their tooltips are set in the code. The transparent background lets a right click work between the parts, too. -->
+                        <StackPanel x:Name="CpuPie" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,32" Visibility="Collapsed" Background="Transparent" MouseRightButtonUp="PieRightClicked">
                             <Grid Width="72" Height="72">
                                 <Ellipse Fill="{DynamicResource Badge}" />
                                 <Path x:Name="CpuSlice" />
@@ -483,7 +487,7 @@
                                 <TextBlock x:Name="CpuPieValue" FontSize="{DynamicResource SizeTitle}" FontWeight="SemiBold" />
                             </StackPanel>
                         </StackPanel>
-                        <StackPanel x:Name="MemoryPie" Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="40,14,0,32" Visibility="Collapsed" ToolTip="Memory use of the whole PC">
+                        <StackPanel x:Name="MemoryPie" Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="40,14,0,32" Visibility="Collapsed" Background="Transparent" MouseRightButtonUp="PieRightClicked">
                             <Grid Width="72" Height="72">
                                 <Ellipse Fill="{DynamicResource Badge}" />
                                 <Path x:Name="MemorySlice" />
@@ -592,8 +596,16 @@
                                                     </Path.Style>
                                                 </Path>
                                             </Grid>
-                                            <TextBlock Tag="RowAction" Text="{Binding Title}" ToolTip="{Binding Tip}" TextTrimming="CharacterEllipsis" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                            <TextBlock Tag="RowAction" Text="{Binding Title}" TextTrimming="CharacterEllipsis" HorizontalAlignment="Left" VerticalAlignment="Center"
                                                        MouseLeftButtonUp="NameClicked">
+                                                <!-- The full name: in smaller text and wider than other tooltips, so that long names fit on one line. -->
+                                                <TextBlock.ToolTip>
+                                                    <ToolTip Content="{Binding Tip}" FontSize="{DynamicResource SizeName}">
+                                                        <ToolTip.ContentTemplate>
+                                                            <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="900" /></DataTemplate>
+                                                        </ToolTip.ContentTemplate>
+                                                    </ToolTip>
+                                                </TextBlock.ToolTip>
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock">
                                                         <Setter Property="Cursor" Value="Hand" />

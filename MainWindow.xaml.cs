@@ -49,13 +49,13 @@ public partial class MainWindow : Window
     // the hourglass stays as it is until the user changes it.
     private DateTime _refreshed, _pressedAt;
     // Whether the hourglass was pressed before the camera took over, so that it comes back afterwards.
-    private bool _slowBeforeFreeze;
+    private bool _slowBeforePause;
     // Whether the values shown are those of one second, as in the first 10 seconds.
     private bool _quickValues;
     // The processor and memory use of the whole PC that belongs to the values, in percent.
     private int? _totalCpu, _totalMemory;
     // The line for the use that belongs to no process.
-    private const string Unowned = "KERNEL, SHARED, INT";
+    private const string Unowned = "OTHER: NOT TIED TO A PROCESS";
     private static readonly TimeSpan LongestPress = TimeSpan.FromSeconds(60);
 
     // Prepares the window: the list, the settings panel, and the reactions to messages from Windows.
@@ -66,6 +66,12 @@ public partial class MainWindow : Window
         ProcessList.ItemsSource = _processes;
         SettingsPanel.DataContext = Settings.Current;
         ShowFilter();
+        ShowAssistant();
+        // Another assistant shows at once in the settings and in the tooltips of the pie charts.
+        Settings.Current.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Settings.Assistant)) ShowAssistant();
+        };
         // New limits for small processes show at once in the texts and lines; which programs are listed follows at the next look.
         Settings.Current.PropertyChanged += (_, e) =>
         {
@@ -298,8 +304,8 @@ public partial class MainWindow : Window
     // Shows the newest look at the processes, the biggest first. Rows are reused so that scrolling stays put.
     public void ShowProcesses(List<ProcessUse> processes, bool sortOnly = false, bool quick = false, DateTime? taken = null, int seconds = 1)
     {
-        // A list that is still empty takes the first values even while frozen, so that there is something to look at.
-        if (!ShowsProcesses || (Frozen && _processes.Count > 0)) return;
+        // A list that is still empty takes the first values even while paused, so that there is something to look at.
+        if (!ShowsProcesses || (Paused && _processes.Count > 0)) return;
         _lastProcesses = processes;
         // New values only hold processes that are there.
         if (!sortOnly) _alive = null;
@@ -430,10 +436,10 @@ public partial class MainWindow : Window
             return new ProcessUse(program.Name, 1, part.Cpu, part.Memory, part.Hung ? 1 : 0, [part.Key]) { Label = label };
         }).ToList();
         // While only the busy programs are listed, the processes that use next to nothing share one line at the end, so
-        // that the lines still add up to the program's. One that does not respond always has its own line, and so does a
-        // single small one, because a shared line would save nothing.
+        // that the lines still add up to the program's. One that does not respond always has its own line; a single small one
+        // goes into the shared line too.
         var small = lines.Where(p => p.Hung == 0 && ProcessMeter.IsSmall(p.Cpu, p.Memory)).ToList();
-        if (All.IsChecked == true || small.Count < 2) return Sorted(lines);
+        if (All.IsChecked == true || small.Count == 0) return Sorted(lines);
         var together = new ProcessUse(program.Name, small.Count, small.Sum(p => p.Cpu ?? 0), small.Sum(p => p.Memory ?? 0), 0, [])
             { Label = $"SMALL PROCESSES  ({small.Count})", Combined = true };
         return Sorted(lines.Except(small)).Append(together);
@@ -498,17 +504,17 @@ public partial class MainWindow : Window
     public bool Slow => Snail.IsChecked == true;
 
     // While the camera button is pressed, the list and the pies keep what they show.
-    private bool Frozen => Camera.IsChecked == true;
+    private bool Paused => Camera.IsChecked == true;
 
     private void CameraChanged(object sender, RoutedEventArgs e)
     {
-        if (Frozen)
+        if (Paused)
         {
             _pressedAt = DateTime.UtcNow;
-            _slowBeforeFreeze = Slow;
+            _slowBeforePause = Slow;
             Snail.IsChecked = false;
         }
-        else if (_slowBeforeFreeze) Snail.IsChecked = true;
+        else if (_slowBeforePause) Snail.IsChecked = true;
         ShowAge();
         ShowSummary();
     }
@@ -519,7 +525,7 @@ public partial class MainWindow : Window
         ShowAge();
     }
 
-    // Ends a freeze: when the window is closed or collapsed, or the view changes.
+    // Ends a pause: when the window is closed or collapsed, or the view changes.
     private void LetListRun()
     {
         Camera.IsChecked = false;
@@ -529,41 +535,41 @@ public partial class MainWindow : Window
     // Called about once a second: releases the camera after a minute, and counts the age of the values up.
     public void Tick()
     {
-        if (Frozen && DateTime.UtcNow - _pressedAt >= LongestPress) Unfreeze();
+        if (Paused && DateTime.UtcNow - _pressedAt >= LongestPress) Resume();
         ShowAge();
     }
 
     private void ShowAge()
     {
-        Age.Visibility = Frozen || Slow ? Visibility.Visible : Visibility.Collapsed;
+        Age.Visibility = Paused || Slow ? Visibility.Visible : Visibility.Collapsed;
         if (Age.Visibility != Visibility.Visible) return;
         var now = DateTime.UtcNow;
         if (_refreshed == default)
         {
-            Age.Text = "Measuring…";
+            Age.Text = "Measuring";
             return;
         }
-        if (_quickValues && !Frozen)
+        if (_quickValues && !Paused)
         {
             Age.Text = "First values; the 10-second average follows";
             return;
         }
         Age.Text = $"Refreshed {(int)(now - _refreshed).TotalSeconds} s ago"
-            + (Frozen ? $" · ends in {Math.Max(0, (int)Math.Ceiling((LongestPress - (now - _pressedAt)).TotalSeconds))} s" : "");
+            + (Paused ? $" · ends in {Math.Max(0, (int)Math.Ceiling((LongestPress - (now - _pressedAt)).TotalSeconds))} s" : "");
     }
 
     // Lets the list move again. The newest values appear within a second (within five with the hourglass).
-    private void Unfreeze() => Camera.IsChecked = false;
+    private void Resume() => Camera.IsChecked = false;
 
-    // A click anywhere ends the freeze. A right click does not, so that a program can be stopped from the still list.
+    // A click anywhere ends the pause. A right click does not, so that a program can be stopped from the still list.
     // The buttons above the list and the search field are left out: the first two buttons switch by themselves, and the rest
     // only changes what is shown.
     private void WindowClicked(object sender, MouseButtonEventArgs e)
     {
-        if (Frozen && e.ChangedButton == MouseButton.Left && !(e.OriginalSource is Visual clicked && (Camera.IsAncestorOf(clicked) || Snail.IsAncestorOf(clicked) || Windowed.IsAncestorOf(clicked) || All.IsAncestorOf(clicked) || SearchField.IsAncestorOf(clicked) || IsRowAction(clicked)))) Unfreeze();
+        if (Paused && e.ChangedButton == MouseButton.Left && !(e.OriginalSource is Visual clicked && (Camera.IsAncestorOf(clicked) || Snail.IsAncestorOf(clicked) || Windowed.IsAncestorOf(clicked) || All.IsAncestorOf(clicked) || SearchField.IsAncestorOf(clicked) || IsRowAction(clicked)))) Resume();
     }
 
-    // The arrow and the name of a line in the process list do something of their own, also in a frozen list.
+    // The arrow and the name of a line in the process list do something of their own, also in a paused list.
     private static bool IsRowAction(Visual clicked)
     {
         for (DependencyObject? part = clicked; part != null; part = VisualTreeHelper.GetParent(part))
@@ -571,16 +577,98 @@ public partial class MainWindow : Window
         return false;
     }
 
-    // Opens the menu of one program. The line for all the small ones has none.
+    // A right click on a line of the process list opens the menu that fits the line.
     private void ProcessRightClicked(object sender, MouseButtonEventArgs e)
     {
-        // A closed program has nothing left to stop.
-        if (sender is not FrameworkElement { DataContext: ProcessRow { Gone: false, Use: { Processes.Count: > 0 } use } } row) return;
-        string shown = Shown(use.Name);
-        string text = use.Label != null ? $"Stop only this {shown} process (PID {use.Processes[0].Id})…"
-            : use.Count > 1 ? $"Stop all {use.Count} {shown} processes…" : $"Stop {shown}…";
-        new ContextMenu { PlacementTarget = row, Placement = PlacementMode.MousePoint, ItemsSource = new[] { MenuEntry(text, "", () => ConfirmStop(use)) } }.IsOpen = true;
+        if (sender is not FrameworkElement { DataContext: ProcessRow { Use: { } use } line } row) return;
+        List<MenuItem> items = [];
+        // "SMALL PROCESSES", for all programs together or within one: the same as clicking "click to see all".
+        if (use.Combined || use.Name == ProcessMeter.Others)
+            items.Add(MenuEntry("Show all processes", "", () => All.IsChecked = true));
+        // The use that belongs to no process can't be stopped, only asked about.
+        else if (use.Name == Unowned)
+        {
+            if (HasAssistant) items.Add(MenuEntry("What is this?", "", () => App.Ask(Questions.WhatIsRest(use.Cpu, use.Memory), "the use not tied to a process")));
+        }
+        // A closed program has nothing left to stop or to ask about.
+        else if (!line.Gone && use.Processes.Count > 0)
+            items = ProgramMenu(use);
+        if (items.Count == 0) return;
+        OpenMenuAtMouse(row, items);
         e.Handled = true;
+    }
+
+    // The menu of one program, or of one process of an expanded program: ask about it, or stop it.
+    private List<MenuItem> ProgramMenu(ProcessUse use)
+    {
+        List<MenuItem> items = [];
+        if (HasAssistant) items.Add(MenuEntry("What is this?", "", () => AskAbout(use)));
+        string shown = Shown(use.Name);
+        // Some of the program's processes are frozen and others still work: offer to stop the frozen ones only.
+        var frozen = use.Label == null ? FrozenOnes().Where(one => one.Program.Name == use.Name).ToList() : [];
+        if (frozen.Count > 0 && frozen[0].Keys.Count < use.Count)
+            items.Add(StopEntry($"Stop {frozen[0].Keys.Count} frozen {shown} {(frozen[0].Keys.Count == 1 ? "process" : "processes")}", () => ConfirmStopFrozen(frozen)));
+        // One line of an expanded program is a single process, so its count is 1 and only that process is stopped.
+        items.Add(StopEntry(use.Count > 1 ? $"Stop all {use.Count} {shown} processes" : $"Stop {shown}", () => ConfirmStop(use)));
+        return items;
+    }
+
+    // A menu entry that stops something. It is red, because what is not saved is lost.
+    private static MenuItem StopEntry(string text, Action chosen)
+    {
+        var item = MenuEntry(text, "", chosen);
+        item.SetResourceReference(Control.ForegroundProperty, "Hung");
+        return item;
+    }
+
+    // Whether the user chose an assistant in the settings; without one, the "What ...?" items are left out.
+    private static bool HasAssistant => Settings.Current.Assistant != AssistantChoice.None;
+
+    // Asks the assistant to explain the program, or one process of it. Only its names, kind and use are passed on.
+    private void AskAbout(ProcessUse use)
+    {
+        string? kind = use.Label != null ? _details.Kind(use.Processes[0]) : null;
+        App.Ask(Questions.WhatIs(use.Name, _icons.FullNameOf(use.Name), kind, use.Cpu, use.Memory), Shown(use.Name));
+    }
+
+    // Shows the chosen assistant in the settings. The pie charts only mention the right click while one is chosen.
+    private void ShowAssistant()
+    {
+        AssistantList.Content = Questions.NameOf(Settings.Current.Assistant) + "  ▾";
+        string hint = HasAssistant ? ". Right-click to ask what uses it." : "";
+        CpuPie.ToolTip = "Processor use of the whole PC" + hint;
+        MemoryPie.ToolTip = "Memory use of the whole PC" + hint;
+    }
+
+    // The drop-down list of assistants in the settings.
+    private void AssistantClicked(object sender, RoutedEventArgs e)
+    {
+        var items = Enum.GetValues<AssistantChoice>().Select(choice =>
+            MenuEntry(Questions.NameOf(choice), "", () => Settings.Current.Assistant = choice));
+        OpenMenu(AssistantList, items, PlacementMode.Bottom);
+    }
+
+    // A right click on a pie chart offers to ask the assistant what fills it.
+    private void PieRightClicked(object sender, MouseButtonEventArgs e)
+    {
+        if (!HasAssistant) return;
+        bool memory = sender == MemoryPie;
+        OpenMenuAtMouse((UIElement)sender, [MenuEntry(memory ? "What uses my RAM?" : "What uses my CPU?", "", () => AskWhatUses(memory))]);
+        e.Handled = true;
+    }
+
+    // Passes on the eight programs that use most, with their names and use and nothing else.
+    private void AskWhatUses(bool memory)
+    {
+        var top = _lastProcesses.Where(p => p.Processes.Count > 0)
+            .OrderByDescending(p => memory ? p.Memory ?? 0 : p.Cpu ?? 0).Take(8)
+            .Select(p => (p.Name, _icons.FullNameOf(p.Name), p.Cpu, p.Memory)).ToList();
+        if (top.Count == 0)
+        {
+            Say("The list has no values yet. Try again in a few seconds.");
+            return;
+        }
+        App.Ask(Questions.WhatUses(memory, memory ? _totalMemory : _totalCpu, top), memory ? "your memory use" : "your processor use");
     }
 
     // Asks before stopping, because unsaved work is lost. "use" holds the processes there were when the menu opened.
@@ -606,13 +694,13 @@ public partial class MainWindow : Window
         if (new StopDialog($"Stop {what}?", claude) { Owner = this, Topmost = Topmost }.ShowDialog() != true) return;
         // Separately, so that the window keeps responding.
         int failed = await Task.Run(() => ProcessStopper.Stop(use.Processes));
-        // A frozen list would still show what was just stopped.
-        Unfreeze();
+        // A paused list would still show what was just stopped.
+        Resume();
         Say(failed == 0 ? $"Stopped {(use.Label != null ? what : shown)}."
             : $"Windows did not allow stopping {(failed == use.Count ? shown : $"{failed} of the {shown} processes")}. It may belong to Windows or run as administrator.");
     }
 
-    // Greys the programs that have closed. This also runs while the list itself is frozen or waiting.
+    // Greys the programs that have closed. This also runs while the list itself is paused or waiting.
     public void MarkClosed(IReadOnlySet<ProcessKey> alive)
     {
         foreach (var row in _processes) row.Check(alive);
@@ -650,11 +738,14 @@ public partial class MainWindow : Window
         System.Windows.Automation.AutomationProperties.SetName(StopFrozen, text);
     }
 
+    // The red button stops the frozen processes of all programs.
+    private void StopFrozenClicked(object sender, RoutedEventArgs e) => ConfirmStopFrozen(FrozenOnes());
+
     // WARNING: ends programs, and what they have not saved is lost. The user is asked first, with Cancel preselected, and
-    // only the processes that did not respond when the button was pressed are ended, not the others of the same program.
-    private async void StopFrozenClicked(object sender, RoutedEventArgs e)
+    // only the given processes, which did not respond at the click, are ended, not the others of the same program. Used by
+    // the red button, and by the menu of a program of which only some processes are frozen.
+    private async void ConfirmStopFrozen(List<(ProcessUse Program, List<ProcessKey> Keys)> frozen)
     {
-        var frozen = FrozenOnes();
         if (frozen.Count == 0) return;
         var keys = frozen.SelectMany(one => one.Keys).ToList();
         string names = string.Join(", ", frozen.Select(FrozenName));
@@ -663,9 +754,16 @@ public partial class MainWindow : Window
         if (new StopDialog($"Stop the frozen {(keys.Count == 1 ? "process" : "processes")}: {names}?", claude) { Owner = this, Topmost = Topmost }.ShowDialog() != true) return;
         // Separately, so that the window keeps responding.
         int failed = await Task.Run(() => ProcessStopper.Stop(keys));
-        // A frozen list would still show what was just stopped.
-        Unfreeze();
-        Say(failed == 0 ? $"Stopped {names}."
+        // The other processes of the same programs often end together with the stopped ones, so they get a moment for that
+        // before the rest is counted. The user is told about the rest, because its line may move into "SMALL PROCESSES",
+        // which looks as if everything had been stopped.
+        await Task.Delay(500);
+        var others = frozen.SelectMany(one => one.Program.Processes).Except(keys).ToList();
+        int left = await Task.Run(() => ProcessStopper.CountRunning(others));
+        string rest = left == 0 ? "" : left == 1 ? " 1 other process is still running." : $" {left} other processes are still running.";
+        // A paused list would still show what was just stopped.
+        Resume();
+        Say(failed == 0 ? $"Stopped {names}.{rest}"
             : $"Windows did not allow stopping {(failed == keys.Count ? names : $"{failed} of them")}. It may belong to Windows or run as administrator.");
     }
 
@@ -675,7 +773,7 @@ public partial class MainWindow : Window
         bool windowed = Windowed.IsChecked == true;
         All.IsEnabled = !windowed;
         All.Opacity = windowed ? 0.4 : 1;
-        // At once, also while the list is frozen or waiting.
+        // At once, also while the list is paused or waiting.
         Render();
         ShowSummary();
     }
@@ -683,7 +781,7 @@ public partial class MainWindow : Window
     private void AllChanged(object sender, RoutedEventArgs e)
     {
         ShowFilter();
-        // At once, also while the list is frozen or waiting: the values of all programs are already there.
+        // At once, also while the list is paused or waiting: the values of all programs are already there.
         Render();
     }
 
@@ -787,7 +885,7 @@ public partial class MainWindow : Window
         var t = _snapshot.Totals;
         int all = _snapshot.Sessions.Count;
         Summary.Text = DateTime.UtcNow < _messageUntil ? _message
-            : ShowsProcesses && Frozen ? "Frozen. Press Esc or click to continue."
+            : ShowsProcesses && Paused ? "Paused. Press Esc or click to continue."
             : ShowsProcesses && Sought.Length > 0 ? (_processes.Count > 0 ? "Press Esc to show the whole list again." : $"No program's name contains \"{Sought}\".")
             : ShowsProcesses && Windowed.IsChecked == true ? "Only programs with a window. The pies show the whole PC."
             : ShowsProcesses ? "Rows add up to the used part of the pies (+/- rounding)."
@@ -815,7 +913,7 @@ public partial class MainWindow : Window
     // Draws the two pies above the process list. No value means "not known yet".
     public void ShowPies(int? cpu, int? memory)
     {
-        if (Frozen) return;
+        if (Paused) return;
         ShowPie(CpuPie, CpuSlice, CpuPieValue, cpu);
         ShowPie(MemoryPie, MemorySlice, MemoryPieValue, memory);
 
@@ -900,12 +998,13 @@ public partial class MainWindow : Window
         else OpenMenu(Reopen, closed.Select(s => MenuEntry(s.Name, $"{s.Folder}  ·  {Row.Ago(DateTime.UtcNow - s.ClosedUtc)} ago", () => App.StartSession(s.Folder, s))));
     }
 
-    // Shows a menu above one of the text buttons in the bottom line.
-    private static void OpenMenu(Button button, IEnumerable<MenuItem> entries)
-    {
-        var menu = new ContextMenu { PlacementTarget = button, Placement = PlacementMode.Top, ItemsSource = entries.ToList() };
-        menu.IsOpen = true;
-    }
+    // Shows a menu next to a button: above it for those in the bottom line, below it in the settings.
+    private static void OpenMenu(Button button, IEnumerable<MenuItem> entries, PlacementMode side = PlacementMode.Top) =>
+        new ContextMenu { PlacementTarget = button, Placement = side, ItemsSource = entries.ToList() }.IsOpen = true;
+
+    // Opens a menu where the mouse is, for a right click.
+    private static void OpenMenuAtMouse(UIElement target, List<MenuItem> entries) =>
+        new ContextMenu { PlacementTarget = target, Placement = PlacementMode.MousePoint, ItemsSource = entries }.IsOpen = true;
 
     // Makes a menu entry of a main text and a greyer detail; either can be empty.
     // The text goes into its own element, because a menu would swallow the first "_" of a folder name.
@@ -977,8 +1076,8 @@ public partial class MainWindow : Window
             if (index < _snapshot.Sessions.Count) App.GoTo(_snapshot.Sessions[index]);
             else Say($"There is no session number {index + 1}.");
         }
-        // Esc first ends a freeze of the process list.
-        else if (e.Key == Key.Escape && Frozen) Unfreeze();
+        // Esc first ends a pause of the process list.
+        else if (e.Key == Key.Escape && Paused) Resume();
         // Then it empties the search field.
         else if (e.Key == Key.Escape && ShowsProcesses && Search.Text.Length > 0) Search.Text = "";
         // Esc: close the settings if they are open, otherwise collapse.

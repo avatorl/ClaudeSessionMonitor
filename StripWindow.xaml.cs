@@ -127,7 +127,7 @@ public partial class StripWindow : Window
     {
         Frozen.Visibility = ShowIf(count > 0);
         FrozenCount.Text = count.ToString();
-        Frozen.ToolTip = count == 1 ? "1 process is not responding. Click to see it." : $"{count} processes are not responding. Click to see them.";
+        Frozen.ToolTip = count == 1 ? "1 frozen process. Click to see it." : $"{count} frozen processes. Click to see them.";
     }
 
     // Shows which sounds are on, or hides the button if there is no plugin that makes sounds.

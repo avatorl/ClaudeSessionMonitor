@@ -112,6 +112,8 @@ public static class Theme
         r["SizeTitle"] = settings.FontSize + 1;
         r["SizeBody"] = settings.FontSize;
         r["SizeSmall"] = settings.FontSize - 2;
+        // For the full name of a program, in its tooltip.
+        r["SizeName"] = settings.FontSize - 4;
         r["StripHeight"] = settings.FontSize * 2;
     }
 

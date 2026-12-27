@@ -17,6 +17,17 @@ public enum ShortcutChoice { CtrlAltHome, CtrlShiftF12, Off }
 // Where the full window was, in screen pixels. For a maximized window this is the place it goes back to.
 public sealed record SavedPlace(int Left, int Top, int Width, int Height, bool Maximized);
 
+// Reads and writes the chosen assistant by name. A name this version does not offer, such as one that has since been
+// removed, becomes Claude.ai; without this the whole settings file would count as damaged.
+public sealed class AssistantReader : JsonConverter<AssistantChoice>
+{
+    public override AssistantChoice Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        reader.TokenType == JsonTokenType.String && Enum.TryParse(reader.GetString(), out AssistantChoice choice) ? choice : AssistantChoice.Claude;
+
+    public override void Write(Utf8JsonWriter writer, AssistantChoice value, JsonSerializerOptions options) =>
+        writer.WriteStringValue(value.ToString());
+}
+
 public sealed class Settings : INotifyPropertyChanged
 {
     // The limits of the sliders in the settings panel; MainWindow.xaml uses them too. The sliders only accept numbers of the
@@ -43,6 +54,7 @@ public sealed class Settings : INotifyPropertyChanged
     private double _fontSize = NormalFont, _transparency = 45;
     private int _keepEndedMinutes = 10;
     private bool _keepSpace, _alwaysOnTop, _showAllFinished, _collapseAfterSwitch;
+    private AssistantChoice _assistant;
     private string _defaultFolder = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     private int? _stripLeft, _stripTop;
     private double? _stripWidth;
@@ -76,6 +88,10 @@ public sealed class Settings : INotifyPropertyChanged
         set => SetLimit(ListMemoryMb, (int)Math.Clamp(value, SmallestListMemory, LargestListMemory), v => ProcessMeter.LeastMemory = (long)v << 20);
     }
     public bool CollapseAfterSwitch { get => _collapseAfterSwitch; set => Set(ref _collapseAfterSwitch, value); }
+
+    // Whom the "What ...?" items on a right click ask; "None" hides them.
+    [JsonConverter(typeof(AssistantReader))]
+    public AssistantChoice Assistant { get => _assistant; set => Set(ref _assistant, Enum.IsDefined(value) ? value : AssistantChoice.Claude); }
 
     // Always offered for new sessions, next to the folders used last.
     public string DefaultFolder { get => _defaultFolder; set => Set(ref _defaultFolder, value ?? _defaultFolder); }
