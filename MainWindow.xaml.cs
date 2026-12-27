@@ -419,10 +419,8 @@ public partial class MainWindow : Window
             return;
         }
         string what = use.Count > 1 ? $"all {use.Count} {use.Name} processes" : use.Name;
-        string claude = use.Name.Equals("claude", StringComparison.OrdinalIgnoreCase) ? "\n\nThis ends your Claude sessions and the Claude desktop app." : "";
-        // "No" is preselected, so that pressing Enter by habit stops nothing.
-        if (MessageBox.Show(this, $"Stop {what}?\n\nAnything not saved in it will be lost.{claude}", "Stop process",
-                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        string? claude = use.Name.Equals("claude", StringComparison.OrdinalIgnoreCase) ? "This ends your Claude sessions and the Claude desktop app." : null;
+        if (new StopDialog($"Stop {what}?", claude) { Owner = this, Topmost = Topmost }.ShowDialog() != true) return;
         // Separately, so that the window keeps responding.
         int failed = await Task.Run(() => ProcessStopper.Stop(use.Processes));
         // A frozen list would still show what was just stopped.
