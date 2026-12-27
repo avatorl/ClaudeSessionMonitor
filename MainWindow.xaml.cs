@@ -29,6 +29,8 @@ public partial class MainWindow : Window
 
     // The one program that is expanded into its processes, or none.
     private string? _open;
+    // What was there at the latest look, if a look came after the values that are listed.
+    private IReadOnlySet<ProcessKey>? _alive;
     private readonly ProcessDetails _details = new();
     private readonly ProcessIcons _icons = new();
     // The window a click on a name went to last, so that the next click goes to the program's next window.
@@ -63,6 +65,14 @@ public partial class MainWindow : Window
         List.ItemsSource = _rows;
         ProcessList.ItemsSource = _processes;
         SettingsPanel.DataContext = Settings.Current;
+        ShowFilter();
+        // New limits for small processes show at once in the texts and lines; which programs are listed follows at the next look.
+        Settings.Current.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is not (nameof(Settings.ListCpuPercent) or nameof(Settings.ListMemoryMb))) return;
+            ShowFilter();
+            if (ShowsProcesses) Render();
+        };
         // The version comes from the project file, through the app itself.
         VersionLink.Content = $"Version {typeof(App).Assembly.GetName().Version?.ToString(3)}";
         // Press the choice buttons that match the saved settings.
@@ -291,6 +301,8 @@ public partial class MainWindow : Window
         // A list that is still empty takes the first values even while frozen, so that there is something to look at.
         if (!ShowsProcesses || (Frozen && _processes.Count > 0)) return;
         _lastProcesses = processes;
+        // New values only hold processes that are there.
+        if (!sortOnly) _alive = null;
         // Sorting by another column shows the same values again, so their age stays.
         if (!sortOnly) (_refreshed, _quickValues) = (taken ?? DateTime.UtcNow, quick);
         Render();
@@ -331,6 +343,7 @@ public partial class MainWindow : Window
         if (Sought.Length > 0) rows = (Windowed.IsChecked == true ? rows : _lastProcesses).Where(p => p.Name.Contains(Sought, StringComparison.OrdinalIgnoreCase)).ToList();
         ShowRows(rows);
         LoadIcons(rows);
+        ShowFrozen();
     }
 
     // Draws the lines again once the icons of new programs have been read.
@@ -373,7 +386,7 @@ public partial class MainWindow : Window
         while (_processes.Count > wanted.Count) _processes.RemoveAt(_processes.Count - 1);
         while (_processes.Count < wanted.Count) _processes.Add(new ProcessRow());
         for (int i = 0; i < wanted.Count; i++) _processes[i].Show(wanted[i], fullBar, fullMemory, i == open,
-            wanted[i] is { Label: null, Processes.Count: > 0 } program ? _icons.Of(program.Name) : null);
+            wanted[i] is { Label: null, Processes.Count: > 0 } program ? _icons.Of(program.Name) : null, All.IsChecked == true);
         ShowSummary();
     }
 
@@ -395,8 +408,15 @@ public partial class MainWindow : Window
                 $"PID {part.Key.Id}",
             }.Where(text => text != null));
             return new ProcessUse(program.Name, 1, part.Cpu, part.Memory, part.Hung ? 1 : 0, [part.Key]) { Label = label };
-        });
-        return Sorted(lines);
+        }).ToList();
+        // While only the busy programs are listed, the processes that use next to nothing share one line at the end, so
+        // that the lines still add up to the program's. One that does not respond always has its own line, and so does a
+        // single small one, because a shared line would save nothing.
+        var small = lines.Where(p => p.Hung == 0 && ProcessMeter.IsSmall(p.Cpu, p.Memory)).ToList();
+        if (All.IsChecked == true || small.Count < 2) return Sorted(lines);
+        var together = new ProcessUse(program.Name, small.Count, small.Sum(p => p.Cpu ?? 0), small.Sum(p => p.Memory ?? 0), 0, [])
+            { Label = $"SMALL PROCESSES  ({small.Count})", Combined = true };
+        return Sorted(lines.Except(small)).Append(together);
     }
 
     // Puts programs, or the processes of one program, in the chosen order: the biggest numbers first, or names from A to Z.
@@ -574,6 +594,56 @@ public partial class MainWindow : Window
     public void MarkClosed(IReadOnlySet<ProcessKey> alive)
     {
         foreach (var row in _processes) row.Check(alive);
+        _alive = alive;
+        ShowFrozen();
+    }
+
+    // The processes that don't respond, by program, as far as they may be stopped from here and have not ended since.
+    private List<(ProcessUse Program, List<ProcessKey> Keys)> FrozenOnes()
+    {
+        string own = System.Diagnostics.Process.GetCurrentProcess().ProcessName;
+        return _lastProcesses.Where(p => p.Hung > 0 && !ProcessStopper.IsVital(p.Name) && p.Name != own)
+            .Select(p => (p, p.Parts.Where(part => part.Hung && (_alive == null || _alive.Contains(part.Key))).Select(part => part.Key).ToList()))
+            .Where(one => one.Item2.Count > 0).ToList();
+    }
+
+    // What the button calls a program: with a number if several of its processes are frozen, and with the kind of the
+    // process if it is one of several and Windows tells what it is.
+    private string FrozenName((ProcessUse Program, List<ProcessKey> Keys) one)
+    {
+        if (one.Keys.Count > 1) return $"{one.Program.Name} ({one.Keys.Count})";
+        string? kind = one.Program.Count > 1 ? _details.Kind(one.Keys[0]) : null;
+        return kind == null ? one.Program.Name : $"{one.Program.Name} ({kind.ToLowerInvariant()})";
+    }
+
+    // Shows or hides the button for the processes that don't respond.
+    private void ShowFrozen()
+    {
+        var frozen = FrozenOnes();
+        StopFrozen.Visibility = frozen.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (frozen.Count == 0) return;
+        string text = $"Stop frozen {(frozen.Sum(one => one.Keys.Count) == 1 ? "process" : "processes")}: {string.Join(", ", frozen.Select(FrozenName))}";
+        StopFrozen.Tag = text;
+        System.Windows.Automation.AutomationProperties.SetName(StopFrozen, text);
+    }
+
+    // WARNING: ends programs, and what they have not saved is lost. The user is asked first, with Cancel preselected, and
+    // only the processes that did not respond when the button was pressed are ended, not the others of the same program.
+    private async void StopFrozenClicked(object sender, RoutedEventArgs e)
+    {
+        var frozen = FrozenOnes();
+        if (frozen.Count == 0) return;
+        var keys = frozen.SelectMany(one => one.Keys).ToList();
+        string names = string.Join(", ", frozen.Select(FrozenName));
+        string? claude = frozen.Any(one => one.Program.Name.Equals("claude", StringComparison.OrdinalIgnoreCase))
+            ? "This may end a Claude session or a part of the Claude desktop app." : null;
+        if (new StopDialog($"Stop the frozen {(keys.Count == 1 ? "process" : "processes")}: {names}?", claude) { Owner = this, Topmost = Topmost }.ShowDialog() != true) return;
+        // Separately, so that the window keeps responding.
+        int failed = await Task.Run(() => ProcessStopper.Stop(keys));
+        // A frozen list would still show what was just stopped.
+        Unfreeze();
+        Say(failed == 0 ? $"Stopped {names}."
+            : $"Windows did not allow stopping {(failed == keys.Count ? names : $"{failed} of them")}. It may belong to Windows or run as administrator.");
     }
 
     // The choice between all programs and the busy ones has no effect while only those with a window are listed.
@@ -597,12 +667,14 @@ public partial class MainWindow : Window
     private void ShowFilter()
     {
         bool all = All.IsChecked == true;
-        AllText.Text = all ? "All processes" : ">1% CPU or >100 MB RAM";
+        string cpu = $"{Settings.Current.ListCpuPercent:0.#}%", memory = $"{Settings.Current.ListMemoryMb} MB";
+        LimitsRoom.Text = $">{cpu} CPU or >{memory} RAM";
+        AllText.Text = all ? "All processes" : LimitsRoom.Text;
         AllHint.Text = all ? "click to see the most demanding" : "click to see all";
         if (all) AllHint.SetResourceReference(TextBlock.ForegroundProperty, "Text");
         else AllHint.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
-        All.ToolTip = all ? "Showing all processes. Click to show only those above 1% CPU or 100 MB."
-            : "Showing only processes above 1% CPU or 100 MB. Click to show all.";
+        All.ToolTip = all ? $"Showing all processes. Click to show only those above {cpu} CPU or {memory}."
+            : $"Showing only processes above {cpu} CPU or {memory}. Click to show all.";
     }
 
     private void UsageClicked(object sender, RoutedEventArgs e) => App.ShowProcesses();

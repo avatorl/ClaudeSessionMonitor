@@ -200,12 +200,12 @@
             <Border DockPanel.Dock="Top" Height="1" Background="{DynamicResource Line}" />
 
             <!-- The settings, hidden until the gear is clicked. Every change is applied and saved at once. -->
-            <ScrollViewer x:Name="SettingsPanel" DockPanel.Dock="Top" Visibility="Collapsed" MaxHeight="360" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer x:Name="SettingsPanel" DockPanel.Dock="Top" Visibility="Collapsed" MaxHeight="450" VerticalScrollBarVisibility="Auto">
                 <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="18,12,18,10">
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition /></Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
-                            <RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition />
+                            <RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition />
                         </Grid.RowDefinitions>
                         <TextBlock Style="{StaticResource Label}" Text="Colours" />
                         <DockPanel Grid.Column="1">
@@ -256,7 +256,17 @@
                             <TextBlock DockPanel.Dock="Right" Text="{Binding KeepEndedMinutes, StringFormat={}{0} min}" MinWidth="64" TextAlignment="Right" />
                             <Slider Maximum="{x:Static local:Settings.LongestKeepEnded}" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="5" Value="{Binding KeepEndedMinutes}" VerticalAlignment="Center" AutomationProperties.Name="Minutes to keep ended agents" />
                         </DockPanel>
-                        <WrapPanel Grid.Row="6" Grid.ColumnSpan="2" Margin="0,6,0,0">
+                        <TextBlock Grid.Row="6" Style="{StaticResource Label}" Text="Small process: CPU" />
+                        <DockPanel Grid.Row="6" Grid.Column="1" VerticalAlignment="Center" ToolTip="A process below this and below the memory limit counts as small in the process list">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding ListCpuPercent, StringFormat={}{0:0.#}%}" MinWidth="64" TextAlignment="Right" />
+                            <Slider Minimum="{x:Static local:Settings.SmallestListCpu}" Maximum="{x:Static local:Settings.LargestListCpu}" TickFrequency="0.5" IsSnapToTickEnabled="True" SmallChange="0.5" LargeChange="2" Value="{Binding ListCpuPercent}" VerticalAlignment="Center" AutomationProperties.Name="Processor limit for small processes" />
+                        </DockPanel>
+                        <TextBlock Grid.Row="7" Style="{StaticResource Label}" Text="Small process: RAM" />
+                        <DockPanel Grid.Row="7" Grid.Column="1" VerticalAlignment="Center" ToolTip="A process below this and below the processor limit counts as small in the process list">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding ListMemoryMb, StringFormat={}{0} MB}" MinWidth="64" TextAlignment="Right" />
+                            <Slider Minimum="{x:Static local:Settings.SmallestListMemory}" Maximum="{x:Static local:Settings.LargestListMemory}" TickFrequency="10" IsSnapToTickEnabled="True" SmallChange="10" LargeChange="100" Value="{Binding ListMemoryMb}" VerticalAlignment="Center" AutomationProperties.Name="Memory limit for small processes" />
+                        </DockPanel>
+                        <WrapPanel Grid.Row="8" Grid.ColumnSpan="2" Margin="0,6,0,0">
                             <CheckBox Content="Start with Windows" IsChecked="{Binding StartWithWindows}" ToolTip="Opens as the small strip when you sign in" />
                             <CheckBox Content="Always on top" IsChecked="{Binding AlwaysOnTop}" />
                             <CheckBox Content="Keep space for the strip" IsChecked="{Binding KeepSpace}" ToolTip="Maximized and new windows start below the strip instead of behind it" />
@@ -398,6 +408,19 @@
                            Text="Looking for Claude sessions…" />
                 <!-- The programs that use much of the processor or memory. A click on a column's name sorts by it. -->
                 <DockPanel x:Name="Processes" Visibility="Collapsed" Grid.IsSharedSizeScope="True">
+                    <!-- Only there while something does not respond: one click, and after a question those processes are stopped. -->
+                    <Button x:Name="StopFrozen" DockPanel.Dock="Top" Visibility="Collapsed" Margin="12,10,12,0" Click="StopFrozenClicked" Cursor="Hand" Focusable="False">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="Back" Background="{DynamicResource Hung}" BorderBrush="Transparent" BorderThickness="1" CornerRadius="6" Padding="14,8">
+                                    <TextBlock Text="{TemplateBinding Tag}" FontWeight="SemiBold" Foreground="White" TextWrapping="Wrap" />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="BorderBrush" Value="White" /></Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
                     <Grid x:Name="ProcessHeader" DockPanel.Dock="Top" Margin="32,6,32,2">
                         <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="160" /><ColumnDefinition Width="251" /></Grid.ColumnDefinitions>
                         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
@@ -435,7 +458,7 @@
                                 </ToggleButton.Template>
                                 <Grid>
                                     <!-- Both texts, unseen, give the button one width, so that it doesn't jump when the other one shows. -->
-                                    <TextBlock Text="&gt;1% CPU or &gt;100 MB RAM" TextWrapping="Wrap" Visibility="Hidden" />
+                                    <TextBlock x:Name="LimitsRoom" TextWrapping="Wrap" Visibility="Hidden" />
                                     <TextBlock Text="click to see the most demanding" TextWrapping="Wrap" Visibility="Hidden" />
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock x:Name="AllText" TextWrapping="Wrap" TextAlignment="Center" />
@@ -522,13 +545,14 @@
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding IsRest}" Value="True">
                                                         <Setter Property="TextElement.Foreground" Value="{DynamicResource Rest}" />
-                                                        <Setter Property="TextElement.FontWeight" Value="Bold" />
                                                     </DataTrigger>
                                                     <!-- One process of an expanded program: smaller and light grey, name and numbers alike. -->
                                                     <DataTrigger Binding="{Binding IsPart}" Value="True">
                                                         <Setter Property="TextElement.Foreground" Value="{DynamicResource Rest}" />
                                                         <Setter Property="TextElement.FontSize" Value="{DynamicResource SizeSmall}" />
                                                     </DataTrigger>
+                                                    <!-- A process, or with all listed a program, that uses next to nothing: darker grey. -->
+                                                    <DataTrigger Binding="{Binding IsSmall}" Value="True"><Setter Property="TextElement.Foreground" Value="{DynamicResource Faint}" /></DataTrigger>
                                                     <!-- A program that has closed meanwhile is greyed out. -->
                                                     <DataTrigger Binding="{Binding Gone}" Value="True"><Setter Property="Opacity" Value="0.4" /></DataTrigger>
                                                 </Style.Triggers>
@@ -570,36 +594,37 @@
                                                         <Setter Property="Cursor" Value="Hand" />
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding IsRest}" Value="True"><Setter Property="Cursor" Value="Arrow" /></DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsCombined}" Value="True"><Setter Property="Cursor" Value="Arrow" /></DataTrigger>
                                                             <!-- One process of an expanded program stands further in. -->
                                                             <DataTrigger Binding="{Binding IsPart}" Value="True">
                                                                 <Setter Property="Margin" Value="16,0,0,0" />
                                                             </DataTrigger>
                                                             <DataTrigger Binding="{Binding Hung}" Value="True"><Setter Property="Foreground" Value="{DynamicResource Hung}" /></DataTrigger>
+                                                            <!-- Closed while the list stood still: the name is struck through. -->
+                                                            <DataTrigger Binding="{Binding Gone}" Value="True"><Setter Property="TextDecorations" Value="Strikethrough" /></DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
                                                 </TextBlock.Style>
                                             </TextBlock>
                                         </DockPanel>
-                                        <!-- The processor use as a number, with its bar to the right. The bar of one process within a program is a thin line. -->
-                                        <Border Grid.Column="1" Width="{Binding Bar}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="70,0,0,0"
-                                                CornerRadius="2">
+                                        <!-- The processor use as a number, with its bar to the right. The bar of one process within a program is a thin line, blue like its program's, however little it uses. -->
+                                        <Border Grid.Column="1" Width="{Binding Bar}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="70,0,0,0">
                                             <Border.Style>
                                                 <Style TargetType="Border">
                                                     <Setter Property="Background" Value="{DynamicResource Accent}" />
                                                     <Setter Property="Height" Value="8" />
-                                                    <Style.Triggers><DataTrigger Binding="{Binding IsRest}" Value="True"><Setter Property="Background" Value="{DynamicResource Rest}" /></DataTrigger><DataTrigger Binding="{Binding IsPart}" Value="True"><Setter Property="Height" Value="2" /></DataTrigger></Style.Triggers>
+                                                    <Style.Triggers><DataTrigger Binding="{Binding IsRest}" Value="True"><Setter Property="Background" Value="{DynamicResource Rest}" /></DataTrigger><DataTrigger Binding="{Binding IsSmall}" Value="True"><Setter Property="Background" Value="{DynamicResource Faint}" /></DataTrigger><DataTrigger Binding="{Binding IsPart}" Value="True"><Setter Property="Height" Value="2" /><Setter Property="Background" Value="{DynamicResource Accent}" /></DataTrigger></Style.Triggers>
                                                 </Style>
                                             </Border.Style>
                                         </Border>
                                         <TextBlock Grid.Column="1" Text="{Binding Cpu}" Width="60" TextAlignment="Right" HorizontalAlignment="Left" VerticalAlignment="Center" />
                                         <!-- The memory use in the same way. -->
-                                        <Border Grid.Column="2" Width="{Binding MemoryBar}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="161,0,0,0"
-                                                CornerRadius="2">
+                                        <Border Grid.Column="2" Width="{Binding MemoryBar}" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="161,0,0,0">
                                             <Border.Style>
                                                 <Style TargetType="Border">
                                                     <Setter Property="Background" Value="{DynamicResource Accent}" />
                                                     <Setter Property="Height" Value="8" />
-                                                    <Style.Triggers><DataTrigger Binding="{Binding IsRest}" Value="True"><Setter Property="Background" Value="{DynamicResource Rest}" /></DataTrigger><DataTrigger Binding="{Binding IsPart}" Value="True"><Setter Property="Height" Value="2" /></DataTrigger></Style.Triggers>
+                                                    <Style.Triggers><DataTrigger Binding="{Binding IsRest}" Value="True"><Setter Property="Background" Value="{DynamicResource Rest}" /></DataTrigger><DataTrigger Binding="{Binding IsSmall}" Value="True"><Setter Property="Background" Value="{DynamicResource Faint}" /></DataTrigger><DataTrigger Binding="{Binding IsPart}" Value="True"><Setter Property="Height" Value="2" /><Setter Property="Background" Value="{DynamicResource Accent}" /></DataTrigger></Style.Triggers>
                                                 </Style>
                                             </Border.Style>
                                         </Border>

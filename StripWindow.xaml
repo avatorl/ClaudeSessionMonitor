@@ -10,8 +10,9 @@
         <WindowChrome CaptionHeight="0" ResizeBorderThickness="0" GlassFrameThickness="-1" CornerRadius="0" />
     </WindowChrome.WindowChrome>
     <Window.Resources>
+        <!-- The coloured dots. They are centred vertically, so they line up with the CPU and RAM values beside them. -->
         <Style TargetType="Ellipse">
-            <Setter Property="Width" Value="11" /><Setter Property="Height" Value="11" /><Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="Width" Value="11" /><Setter Property="Height" Value="11" /><Setter Property="Margin" Value="0,0,6,0" /><Setter Property="VerticalAlignment" Value="Center" />
         </Style>
         <Style x:Key="Count" TargetType="TextBlock">
             <Setter Property="FontWeight" Value="SemiBold" /><Setter Property="VerticalAlignment" Value="Center" />
@@ -56,6 +57,11 @@
                                 <TextBlock x:Name="MemoryValue" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" TextAlignment="Right" />
                             </Grid>
                         </StackPanel>
+                        <!-- Only there while programs don't respond: a red dot with the number of their processes. -->
+                        <Border x:Name="Frozen" Visibility="Collapsed" Background="{DynamicResource Hung}" CornerRadius="9" Height="18" MinWidth="18" Padding="4,0"
+                                VerticalAlignment="Center" Margin="-4,2,12,0">
+                            <TextBlock x:Name="FrozenCount" FontSize="11" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1.5,0,0" />
+                        </Border>
                     </StackPanel>
                 </Border>
                 <!-- Third part, only there if the plugin that makes the sounds is switched on. A click switches them. Like the

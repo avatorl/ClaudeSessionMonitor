@@ -86,6 +86,8 @@ public static class Theme
         r["Text"] = Solid(IsDark ? "#F4F6F9" : "#12161C");
         // The lines of the process list that add up several things, their bars and their piece of the pies.
         r["Rest"] = Solid(IsDark ? "#C0C6D0" : "#7B8492");
+        // Fainter than "Rest": processes within a program that use next to nothing.
+        r["Faint"] = Solid(IsDark ? "#707887" : "#A6ADB8");
         r["Muted"] = Solid(IsDark ? "#C0C6D0" : "#414957");
         r["Hover"] = Solid(IsDark ? "#26FFFFFF" : "#1F000000");
         r["Badge"] = Solid(IsDark ? "#30FFFFFF" : "#24000000");

@@ -4,6 +4,7 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ClaudeSessionMonitor.Core;
 
 namespace ClaudeSessionMonitor;
 
@@ -21,6 +22,7 @@ public sealed class Settings : INotifyPropertyChanged
     // The limits of the sliders in the settings panel; MainWindow.xaml uses them too. The sliders only accept numbers of the
     // type "double", also for whole minutes.
     public const double SmallestFont = 12, LargestFont = 24, NormalFont = 16, LongestKeepEnded = 60;
+    public const double SmallestListCpu = 0.5, LargestListCpu = 20, SmallestListMemory = 10, LargestListMemory = 2000;
 
     private static readonly JsonSerializerOptions Format = new() { WriteIndented = true, Converters = { new JsonStringEnumConverter() } };
     private static readonly string FilePath = Path.Combine(
@@ -61,6 +63,18 @@ public sealed class Settings : INotifyPropertyChanged
     // How many minutes an agent stays in the list after it has ended; 0 removes it at once. Not used while all
     // ended agents are shown (ShowAllFinished).
     public int KeepEndedMinutes { get => _keepEndedMinutes; set => Set(ref _keepEndedMinutes, (int)Math.Clamp(value, 0, LongestKeepEnded)); }
+    // Below both of these a process counts as small: it is left out of the list of busy programs, shares a line within
+    // its program, or is drawn fainter. In percent of the whole processor, and in MB.
+    public double ListCpuPercent
+    {
+        get => ProcessMeter.LeastCpu;
+        set => SetLimit(ProcessMeter.LeastCpu, Math.Clamp(value, SmallestListCpu, LargestListCpu), v => ProcessMeter.LeastCpu = v);
+    }
+    public int ListMemoryMb
+    {
+        get => (int)(ProcessMeter.LeastMemory >> 20);
+        set => SetLimit(ListMemoryMb, (int)Math.Clamp(value, SmallestListMemory, LargestListMemory), v => ProcessMeter.LeastMemory = (long)v << 20);
+    }
     public bool CollapseAfterSwitch { get => _collapseAfterSwitch; set => Set(ref _collapseAfterSwitch, value); }
 
     // Always offered for new sessions, next to the folders used last.
@@ -129,6 +143,14 @@ public sealed class Settings : INotifyPropertyChanged
         {
             Problem = $"Your settings could not be saved, so they will be lost when you exit. Check that you can write to {Path.GetDirectoryName(FilePath)}.";
         }
+    }
+
+    // The same for a value that is kept by the process list itself.
+    private void SetLimit<T>(T old, T value, Action<T> store, [CallerMemberName] string name = "")
+    {
+        if (EqualityComparer<T>.Default.Equals(old, value)) return;
+        store(value);
+        PropertyChanged?.Invoke(this, new(name));
     }
 
     // Stores a new value and tells the rest of the app, but only if it really changed.

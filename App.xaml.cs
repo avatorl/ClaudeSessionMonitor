@@ -186,6 +186,7 @@ public partial class App : Application
             var found = await Task.Run(() => _processes.Read(every));
             if (MemoryMeter.Measure() is { } used) (_pieMemory, _pieSamples) = (_pieMemory + used, _pieSamples + 1);
             _window.MarkClosed(_processes.Alive);
+            if (found != null) CountFrozen(found);
             if (found == null)
             {
                 // The processor pie starts measuring together with the list, so both cover the same seconds.
@@ -195,6 +196,7 @@ public partial class App : Application
                 // look comes about a second after the first: over a shorter time the processor use would be a poor guess.
                 if (_averaged || _quickShown || DateTime.UtcNow - _quickAt < TimeSpan.FromSeconds(0.9)) return;
                 var now = await Task.Run(() => _quick.Read(TimeSpan.Zero));
+                CountFrozen(now!);
                 _window.MarkClosed(_processes.Alive);
                 _window.ShowProcesses(now!, quick: true);
                 _window.ShowPies(_quickCpu.Measure(), MemoryMeter.Measure());
@@ -228,6 +230,7 @@ public partial class App : Application
         try
         {
             var found = (await Task.Run(() => _processes.Read(TimeSpan.Zero)))!;
+            CountFrozen(found);
             _measuredAt = DateTime.UtcNow;
             int? pieCpu = _pieCpu.Measure();
             (_pieMemory, _pieSamples, _pieStarted) = (0, 0, true);
@@ -237,6 +240,14 @@ public partial class App : Application
             _averaged = true;
         }
         finally { _readingProcesses = false; }
+    }
+
+    // Notes for the strip how many processes don't respond, leaving out those that can't be stopped from the list, so
+    // that the number fits its button.
+    private void CountFrozen(List<ProcessUse> found)
+    {
+        string own = System.Diagnostics.Process.GetCurrentProcess().ProcessName;
+        _strip!.ShowFrozen(found.Where(p => !ProcessStopper.IsVital(p.Name) && p.Name != own).Sum(p => p.Hung));
     }
 
     // Forgets earlier looks at the processes, so that the next one does not average over the time in between.
@@ -252,6 +263,7 @@ public partial class App : Application
         _averaged = false;
         _latest = null;
         _measuredAt = default;
+        _strip!.ShowFrozen(0);
     }
 
     // Measures and shows the PC's processor and memory use in the full window and the strip.

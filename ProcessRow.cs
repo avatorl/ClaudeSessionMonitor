@@ -22,9 +22,14 @@ public sealed class ProcessRow : INotifyPropertyChanged
     // The newest values, for the menu that opens on a right click.
     public ProcessUse? Use { get; private set; }
     // A line that adds up what has no line of its own, drawn in grey: it has no processes that could be stopped.
-    public bool IsRest => Use is { Processes.Count: 0 };
+    public bool IsRest => Use is { Processes.Count: 0, Combined: false };
+    // The line for the small processes of a program together. It can't be clicked or stopped either.
+    public bool IsCombined => Use is { Combined: true };
     // A line of one process within an expanded program, drawn further in.
     public bool IsPart => Use?.Label != null;
+    // Uses little of both: under 1% of the processor and under 100 MB. Drawn fainter, for one process within a program
+    // always, and for a whole program while all programs are listed.
+    public bool IsSmall { get; private set; }
     // The arrow in front of a program that can be expanded; empty for all other lines.
     public string Arrow { get; private set; } = "";
     // The program's icon; only the line of a whole program has one.
@@ -47,7 +52,7 @@ public sealed class ProcessRow : INotifyPropertyChanged
     }
 
     // "fullBar" is the processor use in percent, and "fullMemory" the number of bytes, at which a bar has its full length.
-    public void Show(ProcessUse use, double fullBar, double fullMemory, bool open = false, System.Windows.Media.ImageSource? icon = null)
+    public void Show(ProcessUse use, double fullBar, double fullMemory, bool open = false, System.Windows.Media.ImageSource? icon = null, bool all = false)
     {
         bool wasPart = IsPart;
         Use = use;
@@ -61,8 +66,8 @@ public sealed class ProcessRow : INotifyPropertyChanged
             Gone = false;
             PropertyChanged?.Invoke(this, new(null));
         }
-        // The line for all the small programs together is simply called "OTHER".
-        string name = use.Name == ProcessMeter.Others ? "OTHER" : use.Name;
+        // The line for all the small programs together is simply called "SMALL PROCESSES".
+        string name = use.Name == ProcessMeter.Others ? "SMALL PROCESSES" : use.Name;
         string title = use.Count > 1 ? $"{name}  ({use.Count})" : name;
         title = use.Label ?? title;
         if (use.Hung > 0) title += use.Count > 1 ? $"  ·  {use.Hung} not responding" : "  ·  not responding";
@@ -71,8 +76,10 @@ public sealed class ProcessRow : INotifyPropertyChanged
         double bar = Math.Round(Longest * Math.Min(1, (use.Cpu ?? 0) / fullBar));
         double memoryBar = Math.Round(Longest * Math.Min(1, (use.Memory ?? 0) / fullMemory));
         bool hung = use.Hung > 0;
-        if (!looks && (title, cpu, memory, bar, memoryBar, hung) == (Title, Cpu, Memory, Bar, MemoryBar, Hung)) return;
-        (Title, Cpu, Memory, Bar, MemoryBar, Hung) = (title, cpu, memory, bar, memoryBar, hung);
+        // The line for the small processes together looks like any other process of the program.
+        bool small = !use.Combined && ((use.Label != null || (all && use.Processes.Count > 0)) && ProcessMeter.IsSmall(use.Cpu, use.Memory));
+        if (!looks && (title, cpu, memory, bar, memoryBar, hung, small) == (Title, Cpu, Memory, Bar, MemoryBar, Hung, IsSmall)) return;
+        (Title, Cpu, Memory, Bar, MemoryBar, Hung, IsSmall) = (title, cpu, memory, bar, memoryBar, hung, small);
         PropertyChanged?.Invoke(this, new(null));
     }
 }

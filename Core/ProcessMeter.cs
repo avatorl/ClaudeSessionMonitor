@@ -14,6 +14,8 @@ public sealed record ProcessUse(string Name, int Count, double? Cpu, long? Memor
     public IReadOnlyList<ProcessPart> Parts { get; init; } = [];
     // Only for the line of one process within its program: what the line says instead of the program's name.
     public string? Label { get; init; }
+    // The one line for all the small processes within an expanded program.
+    public bool Combined { get; init; }
 }
 
 // One process of a program, with its own share of the processor and memory.
@@ -24,8 +26,11 @@ public sealed class ProcessMeter : IDisposable
     // The name of the line for all the small ones together.
     public const string Others = "All other processes";
     // A program is listed above either of these: percent of the whole processor, or bytes of memory.
-    private const double LeastCpu = 1;
-    private const long LeastMemory = 100L * 1024 * 1024;
+    // The user can change both in the settings.
+    public static double LeastCpu { get; set; } = 1;
+    public static long LeastMemory { get; set; } = 100L * 1024 * 1024;
+    // Below both of these limits, so next to nothing. Values that are not known yet don't count as small.
+    public static bool IsSmall(double? cpu, long? memory) => cpu < LeastCpu && memory < LeastMemory;
     // A program stays listed this long after it dropped below both, so that rows don't come and go all the time.
     private static readonly TimeSpan Linger = TimeSpan.FromSeconds(5);
 

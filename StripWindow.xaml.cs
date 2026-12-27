@@ -122,6 +122,14 @@ public partial class StripWindow : Window
         Theme.ShowNumber(Memory, MemoryValue, memory);
     }
 
+    // Shows how many processes don't respond, or nothing if all do.
+    public void ShowFrozen(int count)
+    {
+        Frozen.Visibility = ShowIf(count > 0);
+        FrozenCount.Text = count.ToString();
+        Frozen.ToolTip = count == 1 ? "1 process is not responding. Click to see it." : $"{count} processes are not responding. Click to see them.";
+    }
+
     // Shows which sounds are on, or hides the button if there is no plugin that makes sounds.
     public void ShowSound(SoundMode? mode) => Theme.ShowSound(Sound, mode);
 
