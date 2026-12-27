@@ -296,7 +296,7 @@ public partial class MainWindow : Window
     }
 
     // Shows the newest look at the processes, the biggest first. Rows are reused so that scrolling stays put.
-    public void ShowProcesses(List<ProcessUse> processes, bool sortOnly = false, bool quick = false, DateTime? taken = null)
+    public void ShowProcesses(List<ProcessUse> processes, bool sortOnly = false, bool quick = false, DateTime? taken = null, int seconds = 1)
     {
         // A list that is still empty takes the first values even while frozen, so that there is something to look at.
         if (!ShowsProcesses || (Frozen && _processes.Count > 0)) return;
@@ -304,7 +304,12 @@ public partial class MainWindow : Window
         // New values only hold processes that are there.
         if (!sortOnly) _alive = null;
         // Sorting by another column shows the same values again, so their age stays.
-        if (!sortOnly) (_refreshed, _quickValues) = (taken ?? DateTime.UtcNow, quick);
+        if (!sortOnly)
+        {
+            (_refreshed, _quickValues) = (taken ?? DateTime.UtcNow, quick);
+            // Says above the processor column how long the values are an average of.
+            CpuSpan.Text = $"{seconds}s avg";
+        }
         Render();
     }
 
@@ -389,6 +394,7 @@ public partial class MainWindow : Window
         // The dashed line stands where a bar of 20% ends: at the end of a full bar, or further left while something uses
         // more. A bar starts 70 from the left of its column and is at most 90 long (MainWindow.xaml, ProcessRow.cs).
         bool marked = wanted.Any(p => p.Cpu != null);
+        CpuSpan.Visibility = marked ? Visibility.Visible : Visibility.Hidden;
         Mark.Visibility = MarkLabel.Visibility = marked ? Visibility.Visible : Visibility.Collapsed;
         double mark = 70 + 90 * 20 / fullBar;
         Canvas.SetLeft(Mark, mark);

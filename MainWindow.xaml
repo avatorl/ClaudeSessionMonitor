@@ -425,8 +425,10 @@
                         <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="160" /><ColumnDefinition Width="251" /></Grid.ColumnDefinitions>
                         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                         <!-- Above their columns: how much of the whole PC's processor and memory is in use, as pies, each in the middle of its column. -->
-                        <StackPanel HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-8,14,0,0">
-                        <WrapPanel>
+                        <!-- In the top left corner: the buttons for the list, and beside them which programs are listed. They stay
+                             side by side also in the narrowest window. -->
+                        <StackPanel HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-16,8,0,8">
+                        <StackPanel Orientation="Horizontal">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Top">
                             <!-- Slows the list down to a result every 10 seconds, with the average of that time. Only one of the two buttons
                                  can be pressed at a time. (The names in the code still say "Snail", its first icon.) -->
@@ -441,8 +443,8 @@
                                 <Path Data="M3,2.5 H15 A1.5,1.5 0 0 1 16.5,4 V14 A1.5,1.5 0 0 1 15,15.5 H3 A1.5,1.5 0 0 1 1.5,14 V4 A1.5,1.5 0 0 1 3,2.5 Z M1.5,6.5 H16.5"
                                       Width="18" Height="18" Stroke="{DynamicResource Text}" StrokeThickness="1.3" />
                             </ToggleButton>
-                            <!-- Not pressed: only the programs that use much. Pressed: all of them. Its text says which is shown. -->
                         </StackPanel>
+                            <!-- Not pressed: only the programs that use much. Pressed: all of them. Its text says which is shown. -->
                             <ToggleButton x:Name="All" Margin="16,0,0,0" VerticalAlignment="Top" Focusable="False" Cursor="Hand" FontSize="{DynamicResource SizeSmall}"
                                           Foreground="{DynamicResource Text}" Checked="AllChanged" Unchecked="AllChanged" AutomationProperties.Name="All processes">
                                 <ToggleButton.Template>
@@ -466,11 +468,11 @@
                                     </StackPanel>
                                 </Grid>
                             </ToggleButton>
-                        </WrapPanel>
+                        </StackPanel>
                             <!-- Only there while the list is slowed or frozen: how old the values are. -->
                             <TextBlock x:Name="Age" TextWrapping="Wrap" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" Margin="10,6,0,0" Visibility="Collapsed" />
                         </StackPanel>
-                        <StackPanel x:Name="CpuPie" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,24" Visibility="Collapsed" ToolTip="Processor use of the whole PC">
+                        <StackPanel x:Name="CpuPie" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,32" Visibility="Collapsed" ToolTip="Processor use of the whole PC">
                             <Grid Width="72" Height="72">
                                 <Ellipse Fill="{DynamicResource Badge}" />
                                 <Path x:Name="CpuSlice" />
@@ -481,7 +483,7 @@
                                 <TextBlock x:Name="CpuPieValue" FontSize="{DynamicResource SizeTitle}" FontWeight="SemiBold" />
                             </StackPanel>
                         </StackPanel>
-                        <StackPanel x:Name="MemoryPie" Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="40,14,0,24" Visibility="Collapsed" ToolTip="Memory use of the whole PC">
+                        <StackPanel x:Name="MemoryPie" Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="40,14,0,32" Visibility="Collapsed" ToolTip="Memory use of the whole PC">
                             <Grid Width="72" Height="72">
                                 <Ellipse Fill="{DynamicResource Badge}" />
                                 <Path x:Name="MemorySlice" />
@@ -517,6 +519,9 @@
                             </Grid>
                         </Border>
                         </StackPanel>
+                        <!-- Right above that heading: over how many seconds the values are averaged. -->
+                        <TextBlock x:Name="CpuSpan" Grid.ColumnSpan="2" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,102,3" Visibility="Hidden"
+                                   FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" />
                         <Button x:Name="ByCpu" Grid.Row="1" Grid.ColumnSpan="2" HorizontalAlignment="Right" Margin="0,0,94,0" Click="SortClicked" Style="{StaticResource TextButton}" />
                         <Button x:Name="ByMemory" Grid.Row="1" Grid.Column="2" HorizontalAlignment="Right" Margin="0,0,94,0" Click="SortClicked" Style="{StaticResource TextButton}" />
                     </Grid>

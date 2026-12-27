@@ -112,6 +112,7 @@ Click **CPU** or **RAM** in the strip, or **Processes →** above those numbers 
 - **A program that does not respond** is red, and is listed however little it uses.
 - **A red dot with a number** in the strip, after **RAM**, says how many processes are not responding. It can take about 10 seconds to appear. Click it to open the list.
 - **Stop frozen processes:** while something does not respond, a red button above the list names it. After a question it stops only the processes that don't respond, not the others of the same program. Unsaved work in them is lost.
+- **Above the CPU column**, **1s avg** or **10s avg** says over how long the values are averaged.
 - **The hourglass**, pressed when the list opens, shows the average of the last 10 seconds and refreshes every 10 seconds. Release it to refresh every second.
 - **The camera** freezes the list for up to a minute, so you can read it in peace. Click or press `Esc` to continue. Programs and processes that close before the list is refreshed, also between the hourglass's refreshes, turn grey and their names are struck through.
 - **To stop a program**, right-click it and choose **Stop**. In an opened program, this stops only the process you right-click. The app asks first, because unsaved work in that program is lost. It refuses to stop processes that Windows can't run without, and it can't stop programs that need administrator rights.
