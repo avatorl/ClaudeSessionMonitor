@@ -4,13 +4,13 @@
 
 Do you have Claude Code sessions scattered across multiple screens and terminal windows? It is easy to lose track of them. You think a session is still busy, but it finished its task a while ago or has been waiting for your approval behind another window all along.
 
-Claude Session Monitor is a small, free and open-source app for Windows 11. It shows every Claude Code session running on your PC, and the helpers ("subagents") each one has started, in a single list that is updated every second. It includes sessions in Windows Terminal and in the Claude desktop app.
+Claude Session Monitor is a small, free and open-source app for Windows 11. It shows every Claude Code session running on your PC, and the helpers ("subagents") each one has started, in a single list that is updated every second. It includes sessions in Windows Terminal and in the Claude desktop app. When your PC gets slow, the same window also shows [which programs are using it](#see-what-is-using-your-pc).
 
 ![Claude Session Monitor collapsed to a narrow strip and expanded to a full window with four sessions and their subagents](images/collapsed-expanded.png)
 
 *Collapsed to a strip or expanded to the full window. All pictures on this page show made-up sessions.*
 
-**On this page:** [Install](#install) · [What every session is doing](#see-what-every-session-is-doing) · [Go to a session](#go-straight-to-the-right-session) · [The strip](#collapse-it-to-a-thin-strip) · [The tray icon](#check-the-tray-icon) · [Errors and limits](#notice-errors-and-usage-limits) · [New and closed sessions](#start-new-sessions-and-reopen-closed-ones) · [Sounds](#turn-session-sounds-on-and-off) · [Settings](#make-it-fit-your-desktop) · [Keyboard](#keyboard) · [Privacy](#private-and-lightweight) · [Problems](#if-something-doesnt-work) · [Technical details](#technical-details)
+**On this page:** [Install](#install) · [What every session is doing](#see-what-every-session-is-doing) · [Go to a session](#go-straight-to-the-right-session) · [The strip](#collapse-it-to-a-thin-strip) · [Processes](#see-what-is-using-your-pc) · [The tray icon](#check-the-tray-icon) · [Errors and limits](#notice-errors-and-usage-limits) · [New and closed sessions](#start-new-sessions-and-reopen-closed-ones) · [Sounds](#turn-session-sounds-on-and-off) · [Settings](#make-it-fit-your-desktop) · [Keyboard](#keyboard) · [Privacy](#private-and-lightweight) · [Problems](#if-something-doesnt-work) · [Technical details](#technical-details)
 
 ## Install
 
@@ -87,7 +87,27 @@ The dots have the same colours as in the full window, and the number next to eac
 
 The strip never changes its width by itself: when more dots appear, the text gets shorter. To make the strip wider or narrower, drag its left or right edge.
 
+The strip has up to three buttons, which light up under the mouse. The **left part** opens the sessions, **CPU and RAM** open the [list of processes](#see-what-is-using-your-pc), and the loudspeaker switches the [sounds](#turn-session-sounds-on-and-off).
+
 Click the strip to expand it again, or drag it to another place or monitor. `Ctrl+Alt+Home` switches between the window and the strip from any program. The window and the strip each reopen where you last left them.
+
+## See what is using your PC
+
+Click **CPU** or **RAM** in the strip, or **Processes →** above those numbers in the window. You get a short list of what is busy right now, without opening Task Manager. **← Sessions** takes you back.
+
+![The process list with pie charts of CPU and memory use, a search field, and programs with their CPU and memory use as numbers and bars](images/processes.png)
+
+*Made-up programs*
+
+- **The two pie charts** show how much of the whole PC's processor and memory is in use, the memory also in gigabytes.
+- **Only the programs that use much are listed:** more than 1% of the processor or more than 100 MB of memory. All processes of one program are added up, and their number is shown in brackets. Click the text above the table to see every program, and again to go back.
+- **OTHER** adds up all the smaller programs. **KERNEL, SHARED, INT** is what belongs to no program: Windows itself, memory that programs share, and similar. Together, the rows add up to the used part of the pies, apart from rounding.
+- **Click a column heading** to sort by processor or memory use. The dashed line marks 20% of the processor.
+- **Search by name** in the field at the top of the table.
+- **A program that does not respond** is red, and is listed however little it uses.
+- **The hourglass**, pressed when the list opens, shows the average of the last 10 seconds and refreshes every 10 seconds. Release it to refresh every second.
+- **The camera** freezes the list for up to a minute, so you can read it in peace. Click or press `Esc` to continue. Programs that close meanwhile turn grey.
+- **To stop a program**, right-click it and choose **Stop**. The app asks first, because unsaved work in that program is lost. It refuses to stop processes that Windows can't run without, and it can't stop programs that need administrator rights.
 
 ## Check the tray icon
 
@@ -162,13 +182,12 @@ Click the gear to open the settings. Every change is applied and saved at once.
 | **Start with Windows** | Opens the app as the strip when you sign in. You can also switch this off in Task Manager under **Startup apps**. If you move the app to another folder, tick it again |
 | **Keep space for the strip** | Reserves a band at the top of the strip's monitor, so that maximized and new windows start below the strip instead of behind it. If the strip of my ChromeMedia app is on the same monitor with the same setting, both strips share one band. With or without this setting, the two strips never cover each other. The band stays while the full window is open, and goes when you close the window with `X` |
 | **Always on top** | Keeps the window in front of other windows |
-| **Show CPU usage**, **Show memory usage** | Shows how busy the processor of the whole PC is and how full its memory is |
 | **Collapse after switching to a session** | Collapses the window to the strip when you go to a session |
 | **Show all ended agents** | Keeps ended subagents in the list for as long as their session is open |
 
 The version number is in the top right corner of the settings. Click it to open this page in your browser.
 
-**CPU and memory usage** are handy when many sessions are running at once. It's not just the Claude sessions themselves that use them, but also the tools they run and the apps they build and test. The numbers turn orange from 75% and red from 90%. If the memory is nearly full, closing sessions or programs you don't need frees some. Task Manager may show a somewhat different CPU number, because it also takes the processor's current speed into account.
+**CPU and memory usage** of the whole PC are always shown. They are handy when many sessions are running at once. It's not just the Claude sessions themselves that use them, but also the tools they run and the apps they build and test. The numbers turn orange from 75% and red from 90%. If the memory is nearly full, closing sessions or programs you don't need frees some. Task Manager may show a somewhat different CPU number, because it also takes the processor's current speed into account.
 
 ![Claude Session Monitor window in light colours](images/light-theme.png)
 
@@ -184,14 +203,15 @@ The version number is in the top right corner of the settings. Click it to open 
 | `A` | Go to the session that needs you (while the window is in use) |
 | `N` | Start a new session (while the window is in use) |
 | `R` | Reopen a closed session (while the window is in use) |
-| `Esc` | Close the settings, or collapse to the strip |
+| `Esc` | Continue a frozen process list, empty the search field, close the settings, or collapse to the strip |
+| `Backspace` | Go from the process list back to the sessions |
 | `Ctrl` and `+`, `-` or `0` | Larger, smaller or normal text |
 
 The two shortcuts for any program can be changed to `Ctrl+Shift+F12` and `Ctrl+Shift+F11`, or switched off.
 
 ## Private and lightweight
 
-- **It only reads.** The app looks at the files that Claude Code already keeps on your PC. It never changes them, and it doesn't affect your running sessions.
+- **It only reads.** The app looks at the files that Claude Code already keeps on your PC. It never changes them, and it doesn't affect your running sessions. The only thing it can stop is a program that you choose to stop in the [process list](#see-what-is-using-your-pc), after you confirm.
 - **It sends nothing over the network.** Your sessions stay on your PC.
 - **It doesn't use up your Claude limits,** because it doesn't talk to Claude at all.
 - **It is made to run all day,** with low processor and memory use.
@@ -207,6 +227,7 @@ What the app stores on your PC is listed under [Technical details](#what-the-app
 | Clicking a session shows the terminal but not the right tab | The app recognises a tab the first time it sees the session's name as the tab's title. This fails if two tabs have the same title, or if you renamed the tab before that |
 | Clicking a session only shows a message | The session runs neither in Windows Terminal nor in the Claude desktop app, but for example in an editor |
 | Clicking a desktop session opens the app but not that session | Pick the session in the app yourself, and check for updates of both apps. The link that opens a session belongs to the desktop app and may change |
+| A program in the process list won't stop | It runs with administrator rights, or Windows needs it. Use Task Manager if you have to |
 | The strip covers something | Drag it aside, or right-click the round icon and choose **Show window**, then close the window with `X` |
 
 If you find another problem or have an idea for a new feature, please [open an issue](../../issues).
@@ -223,7 +244,7 @@ If you find another problem or have an idea for a new feature, please [open an i
 
 While Claude Code runs, it keeps notes on your PC: which sessions are open, and what each one does. Once a second this app looks at those notes (in the `.claude` folder of your user folder) and shows what it finds. It opens them for reading only. When you click a session of the desktop app, it asks Windows to open that app's own link to the session (`claude://…`).
 
-The app is written in C# with .NET 10 and WPF, and uses no other packages. CPU and memory usage are not measured at all while they are switched off in the settings.
+The app is written in C# with .NET 10 and WPF, and uses no other packages. For the process list it asks Windows which programs are running and how much processor time and memory each has used. While the strip or the sessions are shown, it does that every 10 seconds, so that the list has values as soon as you open it. Nothing of this is measured while the app is only an icon in the tray. When the app starts as the strip, it prepares the full window out of sight, so that the first click opens it quickly.
 
 ### What the app stores on your PC
 

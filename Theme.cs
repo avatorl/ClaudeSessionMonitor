@@ -81,7 +81,11 @@ public static class Theme
         Tones(Tone.Faded, "#7F8692", "#A4ABB6", "#5C6471");
 
         var r = Application.Current.Resources;
+        // The name of a program that does not respond.
+        r["Hung"] = Ink(Tone.Stopped);
         r["Text"] = Solid(IsDark ? "#F4F6F9" : "#12161C");
+        // The lines of the process list that add up several things, their bars and their piece of the pies.
+        r["Rest"] = Solid(IsDark ? "#C0C6D0" : "#7B8492");
         r["Muted"] = Solid(IsDark ? "#C0C6D0" : "#414957");
         r["Hover"] = Solid(IsDark ? "#26FFFFFF" : "#1F000000");
         r["Badge"] = Solid(IsDark ? "#30FFFFFF" : "#24000000");

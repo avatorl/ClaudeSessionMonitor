@@ -25,11 +25,29 @@ public partial class MainWindow : Window
     // Where the app itself put the window. While it is still there, the user has not moved it.
     private Area? _putAt;
 
+    // The process list, and whether it is sorted by processor use (the normal order) or by memory use.
+    private readonly ObservableCollection<ProcessRow> _processes = [];
+    private List<ProcessUse> _lastProcesses = [];
+    private bool _byCpu = true, _showsProcesses;
+    // When the values in the list were taken, and when the camera button was pressed. It releases itself after a minute;
+    // the hourglass stays as it is until the user changes it.
+    private DateTime _refreshed, _pressedAt;
+    // Whether the hourglass was pressed before the camera took over, so that it comes back afterwards.
+    private bool _slowBeforeFreeze;
+    // Whether the values shown are those of one second, as in the first 10 seconds.
+    private bool _quickValues;
+    // The processor and memory use of the whole PC that belongs to the values, in percent.
+    private int? _totalCpu, _totalMemory;
+    // The line for the use that belongs to no process.
+    private const string Unowned = "KERNEL, SHARED, INT";
+    private static readonly TimeSpan LongestPress = TimeSpan.FromSeconds(60);
+
     // Prepares the window: the list, the settings panel, and the reactions to messages from Windows.
     public MainWindow()
     {
         InitializeComponent();
         List.ItemsSource = _rows;
+        ProcessList.ItemsSource = _processes;
         SettingsPanel.DataContext = Settings.Current;
         // The version comes from the project file, through the app itself.
         VersionLink.Content = $"Version {typeof(App).Assembly.GetName().Version?.ToString(3)}";
@@ -85,9 +103,48 @@ public partial class MainWindow : Window
     // Hides the window and remembers where it was.
     public void Conceal()
     {
+        LetListRun();
         RememberPlace();
         Hide();
     }
+
+    // Builds the window and its process list once, unseen, while the app sits there as the strip. Without this the first
+    // click on the strip waits a second or more for Windows and WPF to get the window ready.
+    public void Prepare()
+    {
+        if (IsVisible) return;
+        var window = new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle();
+        // "Cloaked" is a window that is open as far as the program knows, but that Windows does not draw on the screen.
+        Cloak(window, true);
+        ShowActivated = false;
+        try
+        {
+            ShowsProcesses = true;
+            // One made-up line, so that the parts of a row are built too.
+            ShowProcesses([new("…", 1, 0, 0, 0, [new(0, 0)])]);
+            ShowInPlace();
+            UpdateLayout();
+            // Waits until it has been drawn. Clicks and keys are not handled meanwhile: they come after this in line.
+            Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+        finally
+        {
+            // Not Conceal: the user never saw this window, so its place must not be noted.
+            Hide();
+            ShowsProcesses = false;
+            ShowActivated = true;
+            Cloak(window, false);
+        }
+    }
+
+    private static void Cloak(IntPtr window, bool cloaked)
+    {
+        int value = cloaked ? 1 : 0;
+        _ = DwmSetWindowAttribute(window, 13 /* cloak */, ref value, sizeof(int));
+    }
+
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 
     // Shows the window with the size, position and monitor it had when it was last hidden, also after a restart.
     public void ShowInPlace()
@@ -148,9 +205,276 @@ public partial class MainWindow : Window
         if (IsVisible) Refresh();
     }
 
+    // Whether the window shows the processes instead of the sessions.
+    public bool ShowsProcesses
+    {
+        get => _showsProcesses;
+        set
+        {
+            _showsProcesses = value;
+            var sessions = value ? Visibility.Collapsed : Visibility.Visible;
+            List.Visibility = NewSession.Visibility = Reopen.Visibility = sessions;
+            Processes.Visibility = Back.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+            // Among the processes, the pies show the processor and memory use.
+            Usage.Visibility = sessions;
+            Heading.Text = value ? "Processes" : "Claude Session Monitor";
+            LetListRun();
+            // It also always opens with only the programs that use much.
+            All.IsChecked = false;
+            ShowFilter();
+            (_totalCpu, _totalMemory) = (null, null);
+            // The list always opens slowed, with the hourglass pressed.
+            Snail.IsChecked = value;
+            // The columns of the process list need more room than the session list.
+            FitMinimumWidth();
+            // The old numbers would be out of date, so the list starts empty.
+            _processes.Clear();
+            _lastProcesses = [];
+            Search.Text = "";
+            _refreshed = default;
+            if (value)
+            {
+                // Empty until the first values are there, also the pies, which would show those of last time.
+                ShowPies(null, null);
+                ShowProcesses([], sortOnly: true);
+            }
+            Refresh();
+        }
+    }
+
+    // Shows the newest look at the processes, the biggest first. Rows are reused so that scrolling stays put.
+    public void ShowProcesses(List<ProcessUse> processes, bool sortOnly = false, bool quick = false, DateTime? taken = null)
+    {
+        // A list that is still empty takes the first values even while frozen, so that there is something to look at.
+        if (!ShowsProcesses || (Frozen && _processes.Count > 0)) return;
+        _lastProcesses = processes;
+        // Sorting by another column shows the same values again, so their age stays.
+        if (!sortOnly) (_refreshed, _quickValues) = (taken ?? DateTime.UtcNow, quick);
+        Render();
+    }
+
+    // Draws the lines from the newest values: all programs, or those that use much and one line for the rest.
+    private void Render()
+    {
+        long total = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
+        var rows = _lastProcesses.Where(p => All.IsChecked == true || p.Listed).ToList();
+        var others = _lastProcesses.Except(rows).ToList();
+        if (others.Count > 0)
+            rows.Add(new(ProcessMeter.Others, others.Sum(p => p.Count), others.Any(p => p.Cpu != null) ? others.Sum(p => p.Cpu ?? 0) : null,
+                others.Any(p => p.Memory != null) ? others.Sum(p => p.Memory ?? 0) : null, 0, []));
+
+        // What the pies count but no program does, gets a line of its own, so that the lines add up to the slices. It is
+        // never below zero: the two are not measured at exactly the same moment.
+        if (_lastProcesses.Count > 0)
+        {
+            double? restCpu = _totalCpu is { } busy && rows.Any(p => p.Cpu != null) ? Math.Max(0, busy - rows.Sum(p => p.Cpu ?? 0)) : null;
+            long? restMemory = _totalMemory is { } used ? Math.Max(0, (long)(used / 100.0 * total) - rows.Sum(p => p.Memory ?? 0)) : null;
+            if (restCpu != null || restMemory != null) rows.Add(new(Unowned, 1, restCpu, restMemory, 0, []));
+        }
+
+        // The part of each slice that belongs to the grey lines is drawn over it in light grey, at its end.
+        var grey = rows.Where(p => p.Processes.Count == 0).ToList();
+        CpuOther.Data = Wedge((_totalCpu ?? 0) - Math.Min(grey.Sum(p => p.Cpu ?? 0), _totalCpu ?? 0), _totalCpu ?? 0);
+        MemoryOther.Data = Wedge((_totalMemory ?? 0) - Math.Min(grey.Sum(p => p.Memory ?? 0) * 100.0 / total, _totalMemory ?? 0), _totalMemory ?? 0);
+        // While something is searched for, every program with that text in its name is listed, however little it uses,
+        // and the grey lines are left out, because they are no programs. The pies stay those of the whole PC.
+        if (Sought.Length > 0) rows = _lastProcesses.Where(p => p.Name.Contains(Sought, StringComparison.OrdinalIgnoreCase)).ToList();
+        ShowRows(rows);
+    }
+
+    // The text in the search field, without spaces around it.
+    private string Sought => Search.Text.Trim();
+
+    private void SearchChanged(object sender, TextChangedEventArgs e)
+    {
+        SearchHint.Visibility = Search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (ShowsProcesses) Render();
+    }
+
+    private void ShowRows(List<ProcessUse> processes)
+    {
+        ByCpu.Content = _byCpu ? "CPU, % ▼" : "CPU, %";
+        ByMemory.Content = _byCpu ? "RAM, MB" : "RAM, MB ▼";
+        var wanted = (_byCpu ? processes.OrderByDescending(p => p.Cpu).ThenByDescending(p => p.Memory)
+            : processes.OrderByDescending(p => p.Memory).ThenByDescending(p => p.Cpu)).ToList();
+
+        // As many lines as there are programs to list; only the end of the list grows or shrinks.
+        while (_processes.Count > wanted.Count) _processes.RemoveAt(_processes.Count - 1);
+        while (_processes.Count < wanted.Count) _processes.Add(new ProcessRow());
+        // The busiest program fills its bar. Below 20% the bars stay short, so that a quiet PC doesn't look busy.
+        double fullBar = Math.Max(20, wanted.Max(p => p.Cpu) ?? 0);
+        // The program with the most memory fills its memory bar. (At least 1 byte, so as never to divide by nothing.)
+        double fullMemory = Math.Max(1, wanted.Max(p => p.Memory) ?? 0);
+        // The dashed line stands where a bar of 20% ends: at the end of a full bar, or further left while something uses
+        // more. A bar starts 70 from the left of its column and is at most 90 long (MainWindow.xaml, ProcessRow.cs).
+        bool marked = wanted.Any(p => p.Cpu != null);
+        Mark.Visibility = MarkLabel.Visibility = marked ? Visibility.Visible : Visibility.Collapsed;
+        double mark = 70 + 90 * 20 / fullBar;
+        Canvas.SetLeft(Mark, mark);
+        MarkLabel.Margin = new(mark - 14, 0, 0, 0);
+        for (int i = 0; i < wanted.Count; i++) _processes[i].Show(wanted[i], fullBar, fullMemory);
+        ShowSummary();
+    }
+
+    // The wide right margin of the list includes the room for a scrollbar, so that the columns don't move when one appears.
+    private void ProcessesScrolled(object sender, ScrollChangedEventArgs e)
+    {
+        bool bar = ((ScrollViewer)sender).ComputedVerticalScrollBarVisibility == Visibility.Visible;
+        // As wide as the scrollbar in MainWindow.xaml.
+        double width = bar ? 8 : 0;
+        ProcessList.Padding = new(24, 0, 24 - width, 0);
+        MarkColumns.Margin = new(32, 0, 32 - width, 0);
+    }
+
+    // While the hourglass button is pressed, the app gives the list a new result only every 10 seconds.
+    public bool Slow => Snail.IsChecked == true;
+
+    // While the camera button is pressed, the list and the pies keep what they show.
+    private bool Frozen => Camera.IsChecked == true;
+
+    private void CameraChanged(object sender, RoutedEventArgs e)
+    {
+        if (Frozen)
+        {
+            _pressedAt = DateTime.UtcNow;
+            _slowBeforeFreeze = Slow;
+            Snail.IsChecked = false;
+        }
+        else if (_slowBeforeFreeze) Snail.IsChecked = true;
+        ShowAge();
+        ShowSummary();
+    }
+
+    private void SlowChanged(object sender, RoutedEventArgs e)
+    {
+        if (Slow) Camera.IsChecked = false;
+        ShowAge();
+    }
+
+    // Ends a freeze: when the window is closed or collapsed, or the view changes.
+    private void LetListRun()
+    {
+        Camera.IsChecked = false;
+        ShowAge();
+    }
+
+    // Called about once a second: releases the camera after a minute, and counts the age of the values up.
+    public void Tick()
+    {
+        if (Frozen && DateTime.UtcNow - _pressedAt >= LongestPress) Unfreeze();
+        ShowAge();
+    }
+
+    private void ShowAge()
+    {
+        Age.Visibility = Frozen || Slow ? Visibility.Visible : Visibility.Collapsed;
+        if (Age.Visibility != Visibility.Visible) return;
+        var now = DateTime.UtcNow;
+        if (_refreshed == default)
+        {
+            Age.Text = "Measuring…";
+            return;
+        }
+        if (_quickValues && !Frozen)
+        {
+            Age.Text = "Every second until the first average";
+            return;
+        }
+        Age.Text = $"Refreshed {(int)(now - _refreshed).TotalSeconds} s ago"
+            + (Frozen ? $" · ends in {Math.Max(0, (int)Math.Ceiling((LongestPress - (now - _pressedAt)).TotalSeconds))} s" : "");
+    }
+
+    // Lets the list move again. The newest values appear within a second (within five with the hourglass).
+    private void Unfreeze() => Camera.IsChecked = false;
+
+    // A click anywhere ends the freeze. A right click does not, so that a program can be stopped from the still list.
+    // The buttons above the list and the search field are left out: the first two buttons switch by themselves, and the rest
+    // only changes what is shown.
+    private void WindowClicked(object sender, MouseButtonEventArgs e)
+    {
+        if (Frozen && e.ChangedButton == MouseButton.Left && !(e.OriginalSource is Visual clicked && (Camera.IsAncestorOf(clicked) || Snail.IsAncestorOf(clicked) || All.IsAncestorOf(clicked) || SearchField.IsAncestorOf(clicked)))) Unfreeze();
+    }
+
+    // Opens the menu of one program. The line for all the small ones has none.
+    private void ProcessRightClicked(object sender, MouseButtonEventArgs e)
+    {
+        // A closed program has nothing left to stop.
+        if (sender is not FrameworkElement { DataContext: ProcessRow { Gone: false, Use: { Processes.Count: > 0 } use } } row) return;
+        string text = use.Count > 1 ? $"Stop all {use.Count} {use.Name} processes…" : $"Stop {use.Name}…";
+        new ContextMenu { PlacementTarget = row, Placement = PlacementMode.MousePoint, ItemsSource = new[] { MenuEntry(text, "", () => ConfirmStop(use)) } }.IsOpen = true;
+        e.Handled = true;
+    }
+
+    // Asks before stopping, because unsaved work is lost. "use" holds the processes there were when the menu opened.
+    private async void ConfirmStop(ProcessUse use)
+    {
+        if (ProcessStopper.IsVital(use.Name))
+        {
+            Say($"Windows needs {use.Name} to run, so it can't be stopped from here.");
+            return;
+        }
+        if (use.Name == System.Diagnostics.Process.GetCurrentProcess().ProcessName)
+        {
+            Say("This is Claude Session Monitor itself. To stop it, right-click its icon next to the clock and choose Exit.");
+            return;
+        }
+        string what = use.Count > 1 ? $"all {use.Count} {use.Name} processes" : use.Name;
+        string claude = use.Name.Equals("claude", StringComparison.OrdinalIgnoreCase) ? "\n\nThis ends your Claude sessions and the Claude desktop app." : "";
+        // "No" is preselected, so that pressing Enter by habit stops nothing.
+        if (MessageBox.Show(this, $"Stop {what}?\n\nAnything not saved in it will be lost.{claude}", "Stop process",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        // Separately, so that the window keeps responding.
+        int failed = await Task.Run(() => ProcessStopper.Stop(use.Processes));
+        // A frozen list would still show what was just stopped.
+        Unfreeze();
+        Say(failed == 0 ? $"Stopped {use.Name}."
+            : $"Windows did not allow stopping {(failed == use.Count ? use.Name : $"{failed} of the {use.Name} processes")}. It may belong to Windows or run as administrator.");
+    }
+
+    // Greys the programs that have closed. This also runs while the list itself is frozen or waiting.
+    public void MarkClosed(IReadOnlySet<ProcessKey> alive)
+    {
+        foreach (var row in _processes) row.Check(alive);
+    }
+
+    private void AllChanged(object sender, RoutedEventArgs e)
+    {
+        ShowFilter();
+        // At once, also while the list is frozen or waiting: the values of all programs are already there.
+        Render();
+    }
+
+    private void ShowFilter()
+    {
+        bool all = All.IsChecked == true;
+        AllText.Text = all ? "All processes" : ">1% CPU or >100 MB RAM";
+        AllHint.Text = all ? "click to see the most demanding" : "click to see all";
+        if (all) AllHint.SetResourceReference(TextBlock.ForegroundProperty, "Text");
+        else AllHint.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        All.ToolTip = all ? "Showing all processes. Click to show only those above 1% CPU or 100 MB."
+            : "Showing only processes above 1% CPU or 100 MB. Click to show all.";
+    }
+
+    private void UsageClicked(object sender, RoutedEventArgs e) => App.ShowProcesses();
+
+    private void SortClicked(object sender, RoutedEventArgs e)
+    {
+        _byCpu = sender == ByCpu;
+        ShowProcesses(_lastProcesses, sortOnly: true);
+    }
+
+    // Back from the processes to the sessions.
+    private void BackClicked(object sender, RoutedEventArgs e)
+    {
+        ShowsProcesses = false;
+        FocusList();
+    }
+
     // Rebuilds the list from the newest look, for example after a setting changed.
     public void Refresh()
     {
+        // Here too, because the text size can change while the window is open.
+        FitMinimumWidth();
         var snapshot = _snapshot;
 
         // Work out which rows should be visible, in order, and how to fill each one.
@@ -198,10 +522,15 @@ public partial class MainWindow : Window
             AutomationProperties.SetName(Alert, $"{Alert.Tag}. Go to it");
         }
 
-        Empty.Visibility = _rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Empty.Visibility = _rows.Count == 0 && !ShowsProcesses ? Visibility.Visible : Visibility.Collapsed;
         Empty.Text = snapshot.Problem ?? "No Claude sessions are running. They appear here as soon as you start one.";
         ShowSummary();
     }
+
+    // The process list needs more room than the sessions, and more still with large text: 16 for each step above the
+    // normal size of 16 keeps the filter button beside the camera and the names readable. Never more than the screen offers.
+    private void FitMinimumWidth() => MinWidth = !ShowsProcesses ? 460
+        : Math.Min(SystemParameters.WorkArea.Width, 820 + 16 * Math.Max(0, Settings.Current.FontSize - Settings.NormalFont));
 
     // Ended agents disappear after the time chosen in the settings, unless the user wants to see all of them.
     private bool IsShown(AgentInfo a) =>
@@ -213,6 +542,9 @@ public partial class MainWindow : Window
         var t = _snapshot.Totals;
         int all = _snapshot.Sessions.Count;
         Summary.Text = DateTime.UtcNow < _messageUntil ? _message
+            : ShowsProcesses && Frozen ? "Frozen. Press Esc or click to continue."
+            : ShowsProcesses && Sought.Length > 0 ? (_processes.Count > 0 ? "Press Esc to show the whole list again." : $"No program's name contains \"{Sought}\".")
+            : ShowsProcesses ? "Rows add up to the used part of the pies (+/- rounding)."
             : _snapshot.Problem != null && all > 0 ? _snapshot.Problem
             : string.Join("  ·  ", new[]
             {
@@ -232,6 +564,46 @@ public partial class MainWindow : Window
     {
         Theme.ShowNumber(Cpu, CpuValue, cpu);
         Theme.ShowNumber(Memory, MemoryValue, memory);
+    }
+
+    // Draws the two pies above the process list. No value means "not known yet".
+    public void ShowPies(int? cpu, int? memory)
+    {
+        if (Frozen) return;
+        ShowPie(CpuPie, CpuSlice, CpuPieValue, cpu);
+        ShowPie(MemoryPie, MemorySlice, MemoryPieValue, memory);
+
+        // The same share in gigabytes: used of all there is. Worked out from the whole percent, so it matches the pie.
+        double gigabytes = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024.0 * 1024 * 1024);
+        MemoryGigabytes.Text = memory is { } share ? $"{share / 100.0 * gigabytes:0}/{gigabytes:0} GB" : "";
+        (_totalCpu, _totalMemory) = (cpu, memory);
+        Render();
+    }
+
+    // Fills one pie clockwise from the top. The slice is orange or red when the use is high, like the number.
+    private static void ShowPie(UIElement whole, System.Windows.Shapes.Path slice, TextBlock number, int? percent)
+    {
+        // The number is coloured by the same rule as those in the strip and at the bottom of the window.
+        Theme.ShowNumber(whole, number, (percent == null ? "–" : $"{percent}%", Theme.UsageInk(percent)));
+        if (Theme.UsageInk(percent) is { } warning) slice.Fill = warning;
+        else slice.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Accent");
+
+        slice.Data = Wedge(0, percent ?? 0);
+    }
+
+    // The piece of a pie between two percentages, clockwise from the top. Nothing if there is nothing between them.
+    private static Geometry? Wedge(double from, double to)
+    {
+        // Half the width of the pie, as in MainWindow.xaml.
+        const double radius = 36;
+        var centre = new System.Windows.Point(radius, radius);
+        if (to - from <= 0) return null;
+        // A full circle can't be drawn as a slice, because it would start and end at the same point.
+        if (to - from >= 100) return new EllipseGeometry(centre, radius, radius);
+        System.Windows.Point Edge(double percent) =>
+            new(radius + radius * Math.Sin(percent / 50 * Math.PI), radius - radius * Math.Cos(percent / 50 * Math.PI));
+        var arc = new ArcSegment(Edge(to), new(radius, radius), 0, to - from > 50, SweepDirection.Clockwise, true);
+        return new PathGeometry([new PathFigure(centre, [new LineSegment(Edge(from), true), arc], true)]);
     }
 
     // Shows which sounds are on, or hides the button if there is no plugin that makes sounds.
@@ -347,6 +719,11 @@ public partial class MainWindow : Window
         if (ctrl && (e.Key is Key.OemPlus or Key.Add)) Settings.Current.FontSize++;
         else if (ctrl && (e.Key is Key.OemMinus or Key.Subtract)) Settings.Current.FontSize--;
         else if (ctrl && number == 0) Settings.Current.FontSize = Settings.NormalFont;
+        // While typing in the search field, the keys belong to the text. Esc is the exception; see below.
+        else if (Search.IsKeyboardFocused && e.Key != Key.Escape) return;
+        // Keys that act on the session list do nothing while the processes are shown.
+        else if (ShowsProcesses && e.Key == Key.Back) BackClicked(sender, e);
+        else if (ShowsProcesses && e.Key is not (Key.Escape or Key.A)) return;
         // A digit alone: go to that session; 0 means the tenth.
         else if (number >= 0 && Keyboard.Modifiers == ModifierKeys.None)
         {
@@ -354,6 +731,10 @@ public partial class MainWindow : Window
             if (index < _snapshot.Sessions.Count) App.GoTo(_snapshot.Sessions[index]);
             else Say($"There is no session number {index + 1}.");
         }
+        // Esc first ends a freeze of the process list.
+        else if (e.Key == Key.Escape && Frozen) Unfreeze();
+        // Then it empties the search field.
+        else if (e.Key == Key.Escape && ShowsProcesses && Search.Text.Length > 0) Search.Text = "";
         // Esc: close the settings if they are open, otherwise collapse.
         else if (e.Key == Key.Escape)
         {
@@ -372,7 +753,12 @@ public partial class MainWindow : Window
     }
 
     // Puts the keyboard in the list, so that number keys and arrows work at once.
-    public void FocusList() => List.Focus();
+    public void FocusList()
+    {
+        // While the processes are shown, the window itself takes the keyboard, so that Esc works.
+        if (ShowsProcesses) { Focusable = true; Focus(); }
+        else List.Focus();
+    }
 
     // Opens or closes the settings panel. Closing it gives the keyboard back to the list.
     private void ToggleSettings()

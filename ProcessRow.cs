@@ -1,0 +1,64 @@
+// One line of the process list, as the window shows it. A line stays in its place and takes the values of whichever
+// program belongs there now: moving lines about made every new result slow.
+using System.ComponentModel;
+using ClaudeSessionMonitor.Core;
+
+namespace ClaudeSessionMonitor;
+
+public sealed class ProcessRow : INotifyPropertyChanged
+{
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public string Title { get; private set; } = "";
+    public string Cpu { get; private set; } = "";
+    public string Memory { get; private set; } = "";
+    // The lengths of the processor and memory bars, in the units of MainWindow.xaml.
+    public double Bar { get; private set; }
+    public double MemoryBar { get; private set; }
+    // Whether a window of this program does not respond; the name is red then.
+    public bool Hung { get; private set; }
+    // Whether all its processes have ended since the values were taken, which a frozen or slow list can show.
+    public bool Gone { get; private set; }
+    // The newest values, for the menu that opens on a right click.
+    public ProcessUse? Use { get; private set; }
+    // A line that adds up what has no line of its own, drawn in grey: it has no processes that could be stopped.
+    public bool IsRest => Use is { Processes.Count: 0 };
+
+    // The length of a full bar.
+    private const double Longest = 90;
+
+    // Fills in the newest values. The window only draws again if something visible changed.
+    // Greys the line, or gives it its colours back. A line that is gone is no longer red.
+    public void Check(IReadOnlySet<ProcessKey> alive)
+    {
+        bool gone = Use is { Processes.Count: > 0 } use && !use.Processes.Any(alive.Contains);
+        if (gone == Gone) return;
+        Gone = gone;
+        if (gone) Hung = false;
+        PropertyChanged?.Invoke(this, new(null));
+    }
+
+    // "fullBar" is the processor use in percent, and "fullMemory" the number of bytes, at which a bar has its full length.
+    public void Show(ProcessUse use, double fullBar, double fullMemory)
+    {
+        Use = use;
+        // Newly taken values belong to processes that were just there.
+        if (Gone)
+        {
+            Gone = false;
+            PropertyChanged?.Invoke(this, new(null));
+        }
+        // The line for all the small programs together is simply called "OTHER".
+        string name = use.Name == ProcessMeter.Others ? "OTHER" : use.Name;
+        string title = use.Count > 1 ? $"{name}  ({use.Count})" : name;
+        if (use.Hung > 0) title += use.Count > 1 ? $"  ·  {use.Hung} not responding" : "  ·  not responding";
+        string cpu = use.Cpu is { } percent ? $"{percent:0.0}" : "–";
+        string memory = use.Memory is { } bytes ? $"{bytes / (1024.0 * 1024):N0}" : "–";
+        double bar = Math.Round(Longest * Math.Min(1, (use.Cpu ?? 0) / fullBar));
+        double memoryBar = Math.Round(Longest * Math.Min(1, (use.Memory ?? 0) / fullMemory));
+        bool hung = use.Hung > 0;
+        if ((title, cpu, memory, bar, memoryBar, hung) == (Title, Cpu, Memory, Bar, MemoryBar, Hung)) return;
+        (Title, Cpu, Memory, Bar, MemoryBar, Hung) = (title, cpu, memory, bar, memoryBar, hung);
+        PropertyChanged?.Invoke(this, new(null));
+    }
+}

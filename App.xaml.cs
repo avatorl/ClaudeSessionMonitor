@@ -27,8 +27,26 @@ public partial class App : Application
     private readonly HashSet<string> _seenErrors = [];
     private readonly CpuMeter _cpu = new();
     private readonly TerminalLocator _terminals = new();
+    private readonly ProcessMeter _processes = new();
     // Whether the plugin that makes the sounds is there. Without it, the sound buttons are hidden.
     private bool _hasSounds;
+    private bool _readingProcesses;
+    // For the pies above the process list: their own processor meter, because it averages over the list's interval,
+    // and the memory readings to average.
+    private readonly CpuMeter _pieCpu = new();
+    private long _pieMemory;
+    private int _pieSamples;
+    private bool _pieStarted;
+    // Until the first 10-second average is there, the list shows values of one second. These measure them, and
+    // _averaged says that they are no longer needed.
+    private readonly ProcessMeter _quick = new();
+    private readonly CpuMeter _quickCpu = new();
+    private bool _averaged;
+    // While the strip or the sessions are shown, the processes are looked at every 10 seconds, so that their list can
+    // open with an average straight away. This is the latest result and when the last look was.
+    private (List<ProcessUse> Processes, int? Cpu, int? Memory, DateTime At)? _latest;
+    private DateTime _measuredAt;
+    private static readonly TimeSpan BackgroundPace = TimeSpan.FromSeconds(10);
     private EventWaitHandle? _showSignal;
     private Forms.NotifyIcon? _tray;
     private MainWindow? _window;
@@ -101,7 +119,12 @@ public partial class App : Application
         CreateTray();
         UpdateIcon(Snapshot.Empty);
         // At sign-in a full window would be in the way, so then the app opens as the strip.
-        if (e.Args.Contains(Autostart.Argument)) Collapse();
+        if (e.Args.Contains(Autostart.Argument))
+        {
+            Collapse();
+            // Once everything else is done, get the full window ready, so that it opens at once when clicked.
+            Dispatcher.BeginInvoke(_window.Prepare, DispatcherPriority.ApplicationIdle);
+        }
         else ShowWindow();
         if (Settings.Current.Problem is { } problem) Say(problem);
         _ = WatchAsync();
@@ -124,7 +147,14 @@ public partial class App : Application
                 _snapshot = snapshot;
                 // Forget seen errors that are over, so that the same trouble tomorrow is pointed out again.
                 _seenErrors.IntersectWith(snapshot.Sessions.Where(s => s.State == SessionState.Stopped).Select(ErrorKey));
-                _window!.Show(snapshot);
+                // Every second while the process list is open, every 10 seconds behind the strip or the sessions, and not
+                // at all while the app is only next to the clock.
+                if (_window!.IsVisible && _window.ShowsProcesses) await ReadProcessesAsync();
+                else if (_window.IsVisible || _strip!.IsVisible) await MeasureInBackgroundAsync();
+                else ForgetProcesses();
+                if (_stop.IsCancellationRequested) return;
+                _window!.Tick();
+                _window.Show(snapshot);
                 _strip!.Show(snapshot);
                 UpdateIcon(snapshot);
                 UpdateUsage();
@@ -142,23 +172,96 @@ public partial class App : Application
         }
     }
 
+    // Looks at the processes away from the window's thread and hands them to the list. Only one look runs at a time, because the meter compares with its previous one.
+    private async Task ReadProcessesAsync()
+    {
+        if (_readingProcesses) return;
+        _readingProcesses = true;
+        try
+        {
+            // With the hourglass button pressed, a result comes only every 10 seconds.
+            var every = TimeSpan.FromSeconds(_window!.Slow ? 10 : 0);
+            var found = await Task.Run(() => _processes.Read(every));
+            if (MemoryMeter.Measure() is { } used) (_pieMemory, _pieSamples) = (_pieMemory + used, _pieSamples + 1);
+            _window.MarkClosed(_processes.Alive);
+            if (found == null)
+            {
+                // The processor pie starts measuring together with the list, so both cover the same seconds.
+                if (!_pieStarted) _pieCpu.Measure();
+                _pieStarted = true;
+                if (_averaged) return;
+                var now = await Task.Run(() => _quick.Read(TimeSpan.Zero));
+                _window.MarkClosed(_processes.Alive);
+                _window.ShowProcesses(now!, quick: true);
+                _window.ShowPies(_quickCpu.Measure(), MemoryMeter.Measure());
+                return;
+            }
+            _pieStarted = true;
+            _averaged = true;
+            _quick.Reset();
+            _quickCpu.Reset();
+            int? pieCpu = _pieCpu.Measure();
+            int? pieMemory = _pieSamples > 0 ? (int)Math.Round((double)_pieMemory / _pieSamples) : null;
+            (_pieMemory, _pieSamples) = (0, 0);
+            _window.ShowProcesses(found);
+            _window.ShowPies(pieCpu, pieMemory);
+            _measuredAt = DateTime.UtcNow;
+            _latest = (found, pieCpu, pieMemory, _measuredAt);
+        }
+        finally { _readingProcesses = false; }
+    }
+
+    // One look at the processes without showing it.
+    private async Task MeasureInBackgroundAsync()
+    {
+        // A little early is fine: the loop doesn't come round at exact seconds.
+        if (_readingProcesses || DateTime.UtcNow - _measuredAt < BackgroundPace - TimeSpan.FromSeconds(0.5)) return;
+        _readingProcesses = true;
+        try
+        {
+            var found = (await Task.Run(() => _processes.Read(TimeSpan.Zero)))!;
+            _measuredAt = DateTime.UtcNow;
+            int? pieCpu = _pieCpu.Measure();
+            (_pieMemory, _pieSamples, _pieStarted) = (0, 0, true);
+            // The very first look only starts the measuring: it has no processor use yet.
+            if (!found.Any(p => p.Cpu != null)) return;
+            _latest = (found, pieCpu, MemoryMeter.Measure(), _measuredAt);
+            _averaged = true;
+        }
+        finally { _readingProcesses = false; }
+    }
+
+    // Forgets earlier looks at the processes, so that the next one does not average over the time in between.
+    private void ForgetProcesses()
+    {
+        _processes.Reset();
+        _pieCpu.Reset();
+        (_pieMemory, _pieSamples) = (0, 0);
+        _pieStarted = false;
+        _quick.Reset();
+        _quickCpu.Reset();
+        _averaged = false;
+        _latest = null;
+        _measuredAt = default;
+    }
+
     // Measures and shows the PC's processor and memory use in the full window and the strip.
-    // What the user switched off is not asked for at all, and neither is anything while no view is open to show it in.
+    // Nothing is asked for while no view is open to show it in.
     private void UpdateUsage()
     {
         bool visible = _window!.IsVisible || _strip!.IsVisible;
-        if (!visible || !Settings.Current.ShowCpu) _cpu.Reset();
-        int? cpu = visible && Settings.Current.ShowCpu ? _cpu.Measure() : null;
-        int? memory = visible && Settings.Current.ShowMemory ? MemoryMeter.Measure() : null;
+        if (!visible) _cpu.Reset();
+        int? cpu = visible ? _cpu.Measure() : null;
+        int? memory = visible ? MemoryMeter.Measure() : null;
 
-        var shownCpu = Describe(Settings.Current.ShowCpu, cpu);
-        var shownMemory = Describe(Settings.Current.ShowMemory, memory);
+        var shownCpu = Describe(cpu);
+        var shownMemory = Describe(memory);
         _window.ShowUsage(shownCpu, shownMemory);
         _strip!.ShowUsage(shownCpu, shownMemory);
 
-        // No text means "hide it". A dash means that there is no value yet.
-        static (string?, System.Windows.Media.Brush?) Describe(bool wanted, int? percent) =>
-            (!wanted ? null : percent == null ? "–" : $"{percent}%", Theme.UsageInk(percent));
+        // A dash means that there is no value yet.
+        static (string?, System.Windows.Media.Brush?) Describe(int? percent) =>
+            (percent == null ? "–" : $"{percent}%", Theme.UsageInk(percent));
     }
 
     // Shows in both views which sounds are on. The user can also change that with the plugin's /sound command.
@@ -193,15 +296,30 @@ public partial class App : Application
         _tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) ShowWindow(); };
     }
 
+    // Shows the full window with the sessions, or with the processes.
+    public void ShowWindow() => Open(processes: false);
+    public void ShowProcesses() => Open(processes: true);
+
     // Shows the full window instead of the strip and gives it the keyboard.
-    public void ShowWindow()
+    private async void Open(bool processes)
     {
+        _window!.ShowsProcesses = processes;
         _strip!.Hide();
         _window!.ShowInPlace();
         // The list is not kept up to date while hidden.
         _window.Refresh();
         _window.Activate();
         _window.FocusList();
+        // A first look right away, so that the list isn't empty for a second.
+        if (!processes) return;
+        // The latest result from behind the strip is shown at once, if it is still fresh.
+        if (_latest is { } latest && DateTime.UtcNow - latest.At < BackgroundPace + TimeSpan.FromSeconds(2))
+        {
+            _window.ShowProcesses(latest.Processes, taken: latest.At);
+            _window.ShowPies(latest.Cpu, latest.Memory);
+        }
+        else ForgetProcesses();
+        await ReadProcessesAsync();
     }
 
     // Shows the strip instead of the full window. Each returns to its own last place.
@@ -366,9 +484,6 @@ public partial class App : Application
                 break;
             case nameof(Settings.AlwaysOnTop):
                 _window!.Topmost = Settings.Current.AlwaysOnTop;
-                break;
-            case nameof(Settings.ShowCpu) or nameof(Settings.ShowMemory):
-                UpdateUsage();
                 break;
             case nameof(Settings.ShowAllFinished) or nameof(Settings.KeepEndedMinutes):
                 _window!.Refresh();

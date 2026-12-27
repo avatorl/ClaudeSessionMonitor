@@ -6,7 +6,7 @@
         Title="Claude Session Monitor" Width="760" Height="560" MinWidth="460" MinHeight="260"
         WindowStyle="None" Background="Transparent" WindowStartupLocation="CenterScreen"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="{DynamicResource SizeBody}" Foreground="{DynamicResource Text}"
-        PreviewKeyDown="KeyPressed">
+        PreviewKeyDown="KeyPressed" PreviewMouseDown="WindowClicked">
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="42" ResizeBorderThickness="6" GlassFrameThickness="-1" CornerRadius="0" UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
@@ -95,6 +95,52 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- A button with an icon that stays pressed, and blue, until it is clicked again. -->
+        <Style x:Key="PressButton" TargetType="ToggleButton">
+            <Setter Property="Foreground" Value="{DynamicResource Text}" /><Setter Property="FontSize" Value="{DynamicResource SizeTitle}" />
+            <Setter Property="Focusable" Value="False" /><Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Back" Background="Transparent" CornerRadius="5" Padding="10,6">
+                            <TextBlock Text="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Background" Value="{DynamicResource Hover}" /></Trigger>
+                            <Trigger Property="IsChecked" Value="True"><Setter TargetName="Back" Property="Background" Value="{DynamicResource Accent}" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- Scrollbars: a slim rounded bar in the window's colours instead of Windows' wide white one. Only upright ones are used.
+             The invisible buttons above and below the bar scroll by a page when clicked. -->
+        <Style x:Key="ScrollPage" TargetType="RepeatButton">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent" /></ControlTemplate></Setter.Value></Setter>
+        </Style>
+        <Style TargetType="ScrollBar">
+            <Setter Property="Width" Value="8" /><Setter Property="MinWidth" Value="8" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Grid Background="Transparent">
+                            <Track x:Name="PART_Track" IsDirectionReversed="True">
+                                <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource ScrollPage}" Command="ScrollBar.PageUpCommand" /></Track.DecreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb>
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb"><Border Background="{DynamicResource Line}" CornerRadius="3" Margin="1,0" /></ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                                <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource ScrollPage}" Command="ScrollBar.PageDownCommand" /></Track.IncreaseRepeatButton>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <!-- Tooltips, in the colours of the window: long texts continue on the next line -->
         <Style TargetType="ToolTip">
             <Setter Property="Background" Value="{DynamicResource Menu}" /><Setter Property="BorderBrush" Value="{DynamicResource Line}" />
@@ -146,7 +192,7 @@
                 </StackPanel>
                 <!-- The same robot as in the strip. -->
                 <TextBlock Text="&#xE99A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{DynamicResource SizeTitle}" VerticalAlignment="Center" Margin="16,0,0,0" />
-                <TextBlock Text="Claude Session Monitor" FontWeight="SemiBold" Margin="10,0,8,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="Heading" Text="Claude Session Monitor" FontWeight="SemiBold" Margin="10,0,8,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 <!-- Only there if the plugin that makes the sounds is switched on. It stands here because some programs draw their
                      own buttons next to the ones on the right. -->
                 <Button x:Name="Sound" Style="{StaticResource BarButton}" Width="34" HorizontalAlignment="Left" Visibility="Collapsed" Click="SoundClicked" />
@@ -214,8 +260,6 @@
                             <CheckBox Content="Start with Windows" IsChecked="{Binding StartWithWindows}" ToolTip="Opens as the small strip when you sign in" />
                             <CheckBox Content="Always on top" IsChecked="{Binding AlwaysOnTop}" />
                             <CheckBox Content="Keep space for the strip" IsChecked="{Binding KeepSpace}" ToolTip="Maximized and new windows start below the strip instead of behind it" />
-                            <CheckBox Content="Show CPU usage" IsChecked="{Binding ShowCpu}" ToolTip="Processor use of the whole PC, not just of Claude" />
-                            <CheckBox Content="Show memory usage" IsChecked="{Binding ShowMemory}" ToolTip="Memory use of the whole PC, not just of Claude" />
                             <CheckBox Content="Collapse after switching to a session" IsChecked="{Binding CollapseAfterSwitch}" />
                             <CheckBox Content="Show all ended agents" IsChecked="{Binding ShowAllFinished}" ToolTip="Keeps ended agents in the list for as long as their session is open" />
                         </WrapPanel>
@@ -243,29 +287,47 @@
             <!-- Bottom line: totals or a message on the left, the buttons for new and closed sessions and the processor and memory use on the right. -->
             <DockPanel DockPanel.Dock="Bottom" Margin="18,8,18,12">
                 <!-- Processor and memory use stand above each other, because a narrow window has no room for both side by side. -->
-                <StackPanel DockPanel.Dock="Right" VerticalAlignment="Bottom" Margin="16,0,0,0">
-                    <StackPanel x:Name="Cpu" Orientation="Horizontal" HorizontalAlignment="Right" Visibility="Collapsed" ToolTip="Processor use of the whole PC">
-                        <TextBlock Text="CPU" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                        <!-- The invisible widest value reserves the space, so nothing shifts when the number gets longer. -->
-                        <Grid VerticalAlignment="Center">
-                            <TextBlock Text="100%" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" Visibility="Hidden" />
-                            <TextBlock x:Name="CpuValue" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" TextAlignment="Right" />
-                        </Grid>
+                <!-- A click shows the processes, as the same numbers in the strip do. It lights up under the mouse. -->
+                <Button x:Name="Usage" Foreground="{DynamicResource Text}" DockPanel.Dock="Right" VerticalAlignment="Bottom" Margin="10,0,-6,-4" Cursor="Hand" Focusable="False" Click="UsageClicked"
+                        ToolTip="Click for the list of processes" AutomationProperties.Name="Processes">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Back" Background="Transparent" CornerRadius="5" Padding="6,4">
+                                <ContentPresenter />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Background" Value="{DynamicResource Hover}" /></Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                    <StackPanel>
+                            <TextBlock Text="Processes  →" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" HorizontalAlignment="Right" />
+                        <StackPanel x:Name="Cpu" Orientation="Horizontal" HorizontalAlignment="Right" Visibility="Collapsed" ToolTip="Processor use of the whole PC">
+                            <TextBlock Text="CPU" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <!-- The invisible widest value reserves the space, so nothing shifts when the number gets longer. -->
+                            <Grid VerticalAlignment="Center">
+                                <TextBlock Text="100%" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" Visibility="Hidden" />
+                                <TextBlock x:Name="CpuValue" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" TextAlignment="Right" />
+                            </Grid>
+                        </StackPanel>
+                        <StackPanel x:Name="Memory" Orientation="Horizontal" HorizontalAlignment="Right" Visibility="Collapsed" ToolTip="Memory use of the whole PC">
+                            <TextBlock Text="RAM" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <Grid VerticalAlignment="Center">
+                                <TextBlock Text="100%" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" Visibility="Hidden" />
+                                <TextBlock x:Name="MemoryValue" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" TextAlignment="Right" />
+                            </Grid>
+                        </StackPanel>
                     </StackPanel>
-                    <StackPanel x:Name="Memory" Orientation="Horizontal" HorizontalAlignment="Right" Visibility="Collapsed" ToolTip="Memory use of the whole PC">
-                        <TextBlock Text="RAM" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                        <Grid VerticalAlignment="Center">
-                            <TextBlock Text="100%" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" Visibility="Hidden" />
-                            <TextBlock x:Name="MemoryValue" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" TextAlignment="Right" />
-                        </Grid>
-                    </StackPanel>
-                </StackPanel>
+                </Button>
                 <Button x:Name="NewSession" DockPanel.Dock="Right" VerticalAlignment="Bottom" Margin="4,0,0,-4" Cursor="Hand" Click="NewSessionClicked"
                         ToolTip="Start Claude in a new Windows Terminal window (N)" AutomationProperties.Name="New session"
                         Content="+  New session" Style="{StaticResource TextButton}" />
                 <Button x:Name="Reopen" DockPanel.Dock="Right" VerticalAlignment="Bottom" Margin="16,0,0,-4" Cursor="Hand" Click="ReopenClicked"
                         ToolTip="Open a closed session again in a new Windows Terminal window (R)" AutomationProperties.Name="Reopen session"
                         Content="↺  Reopen session" Style="{StaticResource TextButton}" />
+                <!-- Only there while the processes are shown, in place of the two buttons above. -->
+                <Button x:Name="Back" DockPanel.Dock="Right" VerticalAlignment="Bottom" Margin="16,0,0,-4" Cursor="Hand" Click="BackClicked" Visibility="Collapsed"
+                        ToolTip="Show the Claude sessions again (Backspace)" Content="←  Sessions" Style="{StaticResource TextButton}" />
                 <TextBlock x:Name="Summary" VerticalAlignment="Bottom" Foreground="{DynamicResource Muted}" FontSize="{DynamicResource SizeSmall}" TextWrapping="Wrap" />
             </DockPanel>
             <Grid>
@@ -334,6 +396,180 @@
                 </ListBox>
                 <TextBlock x:Name="Empty" Margin="30" TextAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"
                            Text="Looking for Claude sessions…" />
+                <!-- The programs that use much of the processor or memory. A click on a column's name sorts by it. -->
+                <DockPanel x:Name="Processes" Visibility="Collapsed" Grid.IsSharedSizeScope="True">
+                    <Grid x:Name="ProcessHeader" DockPanel.Dock="Top" Margin="32,6,32,2">
+                        <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="160" /><ColumnDefinition Width="251" /></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                        <!-- Above their columns: how much of the whole PC's processor and memory is in use, as pies, each in the middle of its column. -->
+                        <StackPanel HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-8,14,0,0">
+                        <WrapPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Top">
+                            <!-- Slows the list down to a result every 10 seconds, with the average of that time. Only one of the two buttons
+                                 can be pressed at a time. (The names in the code still say "Snail", its first icon.) -->
+                            <ToggleButton x:Name="Snail" Style="{StaticResource PressButton}" Content="&#x23F3;" FontFamily="Segoe UI Emoji" Margin="0,0,4,0" Checked="SlowChanged" Unchecked="SlowChanged"
+                                          AutomationProperties.Name="Slow list" ToolTip="Refresh only every 10 seconds and show the average of that time" />
+                            <!-- Holds the list still, to read it or to right-click a row in peace. -->
+                            <ToggleButton x:Name="Camera" Style="{StaticResource PressButton}" Content="&#xE722;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Checked="CameraChanged" Unchecked="CameraChanged"
+                                          AutomationProperties.Name="Freeze the list" ToolTip="Freeze the list for up to a minute. Press Esc or click to continue." />
+                            <!-- Not pressed: only the programs that use much. Pressed: all of them. Its text says which is shown. -->
+                        </StackPanel>
+                            <ToggleButton x:Name="All" Margin="16,0,0,0" VerticalAlignment="Top" Focusable="False" Cursor="Hand" FontSize="{DynamicResource SizeSmall}"
+                                          Foreground="{DynamicResource Text}" Checked="AllChanged" Unchecked="AllChanged" AutomationProperties.Name="All processes">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border x:Name="Back" Background="Transparent" CornerRadius="5" Padding="10,4">
+                                            <ContentPresenter />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Background" Value="{DynamicResource Hover}" /></Trigger>
+                                            <Trigger Property="IsChecked" Value="True"><Setter TargetName="Back" Property="Background" Value="{DynamicResource Accent}" /></Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                                <Grid>
+                                    <!-- Both texts, unseen, give the button one width, so that it doesn't jump when the other one shows. -->
+                                    <TextBlock Text="&gt;1% CPU or &gt;100 MB RAM" TextWrapping="Wrap" Visibility="Hidden" />
+                                    <TextBlock Text="click to see the most demanding" TextWrapping="Wrap" Visibility="Hidden" />
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock x:Name="AllText" TextWrapping="Wrap" TextAlignment="Center" />
+                                        <TextBlock x:Name="AllHint" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource Muted}" />
+                                    </StackPanel>
+                                </Grid>
+                            </ToggleButton>
+                        </WrapPanel>
+                            <!-- Only there while the list is slowed or frozen: how old the values are. -->
+                            <TextBlock x:Name="Age" TextWrapping="Wrap" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" Margin="10,6,0,0" Visibility="Collapsed" />
+                        </StackPanel>
+                        <StackPanel x:Name="CpuPie" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,24" Visibility="Collapsed" ToolTip="Processor use of the whole PC">
+                            <Grid Width="72" Height="72">
+                                <Ellipse Fill="{DynamicResource Badge}" />
+                                <Path x:Name="CpuSlice" />
+                                <Path x:Name="CpuOther" Fill="{DynamicResource Rest}" />
+                            </Grid>
+                            <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
+                                <TextBlock Text="CPU" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" />
+                                <TextBlock x:Name="CpuPieValue" FontSize="{DynamicResource SizeTitle}" FontWeight="SemiBold" />
+                            </StackPanel>
+                        </StackPanel>
+                        <StackPanel x:Name="MemoryPie" Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="40,14,0,24" Visibility="Collapsed" ToolTip="Memory use of the whole PC">
+                            <Grid Width="72" Height="72">
+                                <Ellipse Fill="{DynamicResource Badge}" />
+                                <Path x:Name="MemorySlice" />
+                                <Path x:Name="MemoryOther" Fill="{DynamicResource Rest}" />
+                            </Grid>
+                            <StackPanel VerticalAlignment="Center" Margin="14,0,0,0">
+                                <TextBlock Text="RAM" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" />
+                                <TextBlock x:Name="MemoryPieValue" FontSize="{DynamicResource SizeTitle}" FontWeight="SemiBold" />
+                                <TextBlock x:Name="MemoryGigabytes" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" />
+                            </StackPanel>
+                        </StackPanel>
+                        <!-- The band behind the column names, as wide as the highlight of a row. -->
+                        <Border Grid.Row="1" Grid.ColumnSpan="3" Margin="-8,0" CornerRadius="4" Background="{DynamicResource Badge}" />
+                        <!-- The name of the dashed line below; MainWindow.xaml.cs puts both in place. -->
+                        <TextBlock x:Name="MarkLabel" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="20%" HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="Collapsed"
+                                   FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" />
+                        <!-- The heading of the names is a search field: only programs whose name contains the typed text are listed. -->
+                        <Border x:Name="SearchField" Grid.Row="1" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,2" Width="220" CornerRadius="4"
+                                Background="#40000000">
+                            <Grid>
+                                <TextBlock x:Name="SearchHint" Text="Search process name" IsHitTestVisible="False" Margin="8,0" VerticalAlignment="Center"
+                                           FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" />
+                                <TextBox x:Name="Search" Background="Transparent" BorderThickness="0" Padding="4,2" FontSize="{DynamicResource SizeSmall}"
+                                         Foreground="{DynamicResource Text}" CaretBrush="{DynamicResource Text}" TextChanged="SearchChanged"
+                                         AutomationProperties.Name="Search process name" />
+                            </Grid>
+                        </Border>
+                        <Button x:Name="ByCpu" Grid.Row="1" Grid.ColumnSpan="2" HorizontalAlignment="Right" Margin="0,0,94,0" Click="SortClicked" Style="{StaticResource TextButton}" />
+                        <Button x:Name="ByMemory" Grid.Row="1" Grid.Column="2" HorizontalAlignment="Right" Margin="0,0,94,0" Click="SortClicked" Style="{StaticResource TextButton}" />
+                    </Grid>
+                    <Grid VerticalAlignment="Top">
+                        <!-- Only the rows in view are built, and they are used again while scrolling. With a row for every
+                             program, typing in the search field took up to a second per letter. -->
+                        <ItemsControl x:Name="ProcessList" Padding="24,0,24,0" VirtualizingPanel.IsVirtualizing="True"
+                                      VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.Template>
+                                <ControlTemplate TargetType="ItemsControl">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" CanContentScroll="True" Padding="{TemplateBinding Padding}"
+                                                  ScrollChanged="ProcessesScrolled">
+                                        <ItemsPresenter />
+                                    </ScrollViewer>
+                                </ControlTemplate>
+                            </ItemsControl.Template>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <!-- A right click offers to stop the program. The row lights up to show which one. -->
+                                    <Border Padding="8,0" CornerRadius="4">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsRest}" Value="True">
+                                                        <Setter Property="TextElement.Foreground" Value="{DynamicResource Rest}" />
+                                                        <Setter Property="TextElement.FontWeight" Value="Bold" />
+                                                    </DataTrigger>
+                                                    <!-- A program that has closed meanwhile is greyed out. -->
+                                                    <DataTrigger Binding="{Binding Gone}" Value="True"><Setter Property="Opacity" Value="0.4" /></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                    <Grid MouseRightButtonUp="ProcessRightClicked">
+                                        <Grid.Style>
+                                            <Style TargetType="Grid">
+                                                <Setter Property="Background" Value="Transparent" />
+                                                <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Hover}" /></Trigger></Style.Triggers>
+                                            </Style>
+                                        </Grid.Style>
+                                        <Grid.RowDefinitions><RowDefinition MinHeight="28" /></Grid.RowDefinitions>
+                                        <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="160" /><ColumnDefinition Width="251" /></Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Hung}" Value="True"><Setter Property="Foreground" Value="{DynamicResource Hung}" /></DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <!-- The processor use as a number, with its bar to the right. -->
+                                        <Border Grid.Column="1" Width="{Binding Bar}" Height="8" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="70,0,0,0"
+                                                CornerRadius="2">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="{DynamicResource Accent}" />
+                                                    <Style.Triggers><DataTrigger Binding="{Binding IsRest}" Value="True"><Setter Property="Background" Value="{DynamicResource Rest}" /></DataTrigger></Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                        </Border>
+                                        <TextBlock Grid.Column="1" Text="{Binding Cpu}" Width="60" TextAlignment="Right" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                                        <!-- The memory use in the same way. -->
+                                        <Border Grid.Column="2" Width="{Binding MemoryBar}" Height="8" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="161,0,0,0"
+                                                CornerRadius="2">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="{DynamicResource Accent}" />
+                                                    <Style.Triggers><DataTrigger Binding="{Binding IsRest}" Value="True"><Setter Property="Background" Value="{DynamicResource Rest}" /></DataTrigger></Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                        </Border>
+                                        <TextBlock Grid.Column="2" Text="{Binding Memory}" Width="80" Margin="71,0,0,0" TextAlignment="Right" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                                    </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <!-- A dashed line through all rows where the processor bars reach 20%. It has the columns of a row. -->
+                        <Grid x:Name="MarkColumns" Margin="32,0,32,0" IsHitTestVisible="False">
+                            <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="160" /><ColumnDefinition Width="251" /></Grid.ColumnDefinitions>
+                            <!-- A canvas takes no room of its own, so the long line is simply cut off where the rows end. -->
+                            <Canvas Grid.Column="1" ClipToBounds="True">
+                                <Line x:Name="Mark" Y2="10000" Stroke="{DynamicResource Muted}" StrokeThickness="1" StrokeDashArray="3 4" Visibility="Collapsed" />
+                            </Canvas>
+                        </Grid>
+                        </Grid>
+                </DockPanel>
             </Grid>
         </DockPanel>
     </Grid>

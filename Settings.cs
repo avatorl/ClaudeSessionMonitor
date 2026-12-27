@@ -40,7 +40,6 @@ public sealed class Settings : INotifyPropertyChanged
     private ShortcutChoice _shortcut;
     private double _fontSize = NormalFont, _transparency = 45;
     private int _keepEndedMinutes = 10;
-    private bool _showCpu = true, _showMemory = true;
     private bool _keepSpace, _alwaysOnTop, _showAllFinished, _collapseAfterSwitch;
     private string _defaultFolder = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     private int? _stripLeft, _stripTop;
@@ -63,12 +62,6 @@ public sealed class Settings : INotifyPropertyChanged
     // ended agents are shown (ShowAllFinished).
     public int KeepEndedMinutes { get => _keepEndedMinutes; set => Set(ref _keepEndedMinutes, (int)Math.Clamp(value, 0, LongestKeepEnded)); }
     public bool CollapseAfterSwitch { get => _collapseAfterSwitch; set => Set(ref _collapseAfterSwitch, value); }
-
-    // While this is off, the app does not read the processor use at all.
-    public bool ShowCpu { get => _showCpu; set => Set(ref _showCpu, value); }
-
-    // While this is off, the app does not read the memory use at all.
-    public bool ShowMemory { get => _showMemory; set => Set(ref _showMemory, value); }
 
     // Always offered for new sessions, next to the folders used last.
     public string DefaultFolder { get => _defaultFolder; set => Set(ref _defaultFolder, value ?? _defaultFolder); }
