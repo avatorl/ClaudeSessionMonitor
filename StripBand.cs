@@ -16,20 +16,22 @@ public sealed class StripBand : IDisposable
 {
     // Both apps must use the same title, notes and message. Change them only together.
     private const string Title = "StripBand.v1";
-    private const string WishMonitor = "WishMonitor", WishHeight = "WishHeight", OwnMonitor = "OwnMonitor", OwnTop = "OwnTop";
+    private const string WishMonitor = "WishMonitor", WishHeight = "WishHeight", OwnMonitor = "OwnMonitor", OwnTop = "OwnTop", StripHigh = "StripHigh";
     private const string StripMonitor = "StripMonitor", StripLeft = "StripLeft", StripWidth = "StripWidth";
     private static readonly int Changed = RegisterWindowMessage("StripBand.v1.Changed");
     // Windows sends this to all windows when the taskbar was restarted. All reservations are lost then.
     private static readonly int TaskbarRestarted = RegisterWindowMessage("TaskbarCreated");
     private const int BarMessage = 0x8001;
-    // The free space on all four sides of a strip, in WPF units. Above and below there is only space in a band.
+    // The free space beside a strip, and at least this much above and below it in a band, in WPF units.
     private const double Gap = 5;
+    // The height of the band, in WPF units; chosen by the user. It is higher only for a strip that would not fit.
+    private const double Height = 48;
 
     private readonly HwndSource _window;
     private readonly Action _moveStrip;
     private bool _registered, _waiting;
     private IntPtr _wishMonitor, _ownMonitor;
-    private int _wishHeight;
+    private int _wishHeight, _stripHeight;
     private Area _reserved;
 
     // "moveStrip" is called when the band appeared, moved or disappeared, so that the strip can follow.
@@ -47,11 +49,13 @@ public sealed class StripBand : IDisposable
     {
         if (_window.IsDisposed) return;
         _wishMonitor = IntPtr.Zero;
-        _wishHeight = 0;
+        _wishHeight = _stripHeight = 0;
         if (strip is { } place)
         {
             _wishMonitor = MonitorFromPoint(new(place.Left, place.Top), 2 /* nearest */);
-            _wishHeight = (int)Math.Ceiling(height * ScaleOf(_wishMonitor)) + 2 * GapOn(_wishMonitor);
+            double scale = ScaleOf(_wishMonitor);
+            _stripHeight = (int)Math.Ceiling(height * scale);
+            _wishHeight = Math.Max((int)Math.Round(Height * scale), _stripHeight + 2 * GapOn(_wishMonitor));
         }
         Arrange();
     }
@@ -117,7 +121,7 @@ public sealed class StripBand : IDisposable
         try
         {
             IntPtr me = _window.Handle;
-            changed = Note(WishMonitor, _wishMonitor) | Note(WishHeight, _wishHeight);
+            changed = Note(WishMonitor, _wishMonitor) | Note(WishHeight, _wishHeight) | Note(StripHigh, _stripHeight);
 
             var others = AllApps().Where(app => app != me).ToList();
             // If both have a band on the same monitor, the one with the lower window number keeps it.
@@ -126,7 +130,9 @@ public sealed class StripBand : IDisposable
             // The band must be high enough for the higher of the two strips.
             else Reserve(_wishMonitor, others.Where(app => GetProp(app, WishMonitor) == _wishMonitor).Select(app => (int)GetProp(app, WishHeight)).Append(_wishHeight).Max());
 
-            changed |= Note(OwnMonitor, _ownMonitor) | Note(OwnTop, _ownMonitor == IntPtr.Zero ? 0 : _reserved.Top + GapOn(_ownMonitor));
+            // Strips stand in the middle of the band. The highest one decides, so that all of them fit.
+            int highest = others.Where(app => GetProp(app, WishMonitor) == _ownMonitor).Select(app => (int)GetProp(app, StripHigh)).Append(_stripHeight).Max();
+            changed |= Note(OwnMonitor, _ownMonitor) | Note(OwnTop, _ownMonitor == IntPtr.Zero ? 0 : _reserved.Top + (_reserved.Height - highest) / 2);
             // Tell the other app only about real changes; it answers in the same way, so this ends by itself.
             if (changed) foreach (var app in others) PostMessage(app, Changed, 0, 0);
         }
@@ -208,7 +214,7 @@ public sealed class StripBand : IDisposable
     {
         if (_window.IsDisposed) return;
         Want(null, 0);
-        foreach (string name in new[] { WishMonitor, WishHeight, OwnMonitor, OwnTop, StripMonitor, StripLeft, StripWidth }) RemoveProp(_window.Handle, name);
+        foreach (string name in new[] { WishMonitor, WishHeight, OwnMonitor, OwnTop, StripHigh, StripMonitor, StripLeft, StripWidth }) RemoveProp(_window.Handle, name);
         // The other strip can go back to its own place.
         foreach (var app in AllApps()) if (app != _window.Handle) PostMessage(app, Changed, 0, 0);
         _window.Dispose();
