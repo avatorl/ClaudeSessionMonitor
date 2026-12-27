@@ -323,6 +323,8 @@ void TestDesktopSessions()
     const string chat = @"c:\Users\u\.copilot\chats\1160";
     Check(With(new { entrypoint = "sdk-ts", cwd = chat }) is { Host: SessionHost.Other, FolderLabel: "No folder", Folder: chat }, "session of VS Code's own chat, without a folder of the user");
     Check(With(new { entrypoint = "sdk-ts", cwd = @"C:\web" }).FolderLabel == @"C:\web" && With(new { entrypoint = "cli", cwd = chat }).FolderLabel == chat, "a folder that the user chose is always shown");
+    Check(With(new { kind = "bg", jobId = "2b9d8707" }).JobId == "2b9d8707" && With(new { kind = "interactive", jobId = "2b9d8707" }).JobId == "", "background session");
+    Check(With(new { kind = "bg", jobId = "a; del x" }).JobId == "", "a suspicious number never becomes part of a command");
     Check(DesktopApp.LinkTo("local_ab-1") == "claude://code/continue?session=local_ab-1", "link to a session of the desktop app");
     Check(new[] { "", "ab", "local_", "local_a&b=c", "local_a\n", "local_a/../b" }.All(id => DesktopApp.LinkTo(id) == "claude://code/main-window"), "a suspicious number never becomes part of a link");
 }

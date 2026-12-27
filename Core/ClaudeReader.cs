@@ -130,7 +130,14 @@ public sealed class ClaudeReader(string claudeFolder, Func<IReadOnlyList<int>, I
         return new(pid, id, name != "" ? name : "Unnamed session",
             cwd, state, text, activity, started, since > 0 ? FromUnix(since) : started, IntPtr.Zero,
             project == null ? [] : ReadAgents(Path.Combine(project, id, "subagents"), started), error,
-            startedBy, root.Text("hostSessionId"));
+            startedBy, root.Text("hostSessionId"), JobId(root));
+    }
+
+    // The short number of a background session. It becomes part of a command, so anything but letters and digits is refused.
+    private static string JobId(JsonElement root)
+    {
+        string id = root.Text("jobId");
+        return root.Text("kind") == "bg" && id.All(char.IsAsciiLetterOrDigit) ? id : "";
     }
 
     // What to tell the user about an error. For a limit that is the time it ends, or that work can go on.

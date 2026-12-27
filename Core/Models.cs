@@ -32,11 +32,12 @@ public enum SessionHost { Terminal, Desktop, Other }
 
 // One running Claude Code session. TerminalWindow is zero when it does not run in Windows Terminal.
 // StartedBy is Claude Code's own word for the program that started the session, and DesktopId is the number by which the
-// desktop app knows it. Both can be empty.
+// desktop app knows it. Both can be empty. JobId is only filled for a background session: one that Claude Code runs by
+// itself (after /fork, for example), so that it has no terminal window of its own and a terminal only displays it.
 public sealed record SessionInfo(
     int Pid, string SessionId, string Name, string Folder, SessionState State, string StatusText,
     string Activity, DateTime StartedUtc, DateTime StatusSinceUtc, IntPtr TerminalWindow,
-    IReadOnlyList<AgentInfo> Agents, StopError? Error = null, string StartedBy = "", string DesktopId = "")
+    IReadOnlyList<AgentInfo> Agents, StopError? Error = null, string StartedBy = "", string DesktopId = "", string JobId = "")
 {
     // Older versions of Claude Code don't say what started a session. Then a terminal window is proof enough.
     public SessionHost Host =>

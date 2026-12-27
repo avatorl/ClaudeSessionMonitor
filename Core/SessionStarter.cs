@@ -166,14 +166,21 @@ public static class SessionStarter
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
     }
 
-    // Opens a new Windows Terminal window in the folder and starts Claude there, with a closed session if "reopen" holds
-    // the number of one. PowerShell 7 runs it, so the window stays open with a prompt after Claude ends. The profile
+    // Starts Claude in a new Windows Terminal window, with a closed session if "reopen" holds the number of one.
+    public static void Start(string folder, string? reopen = null) => Run(folder, reopen == null ? [] : ["--resume", reopen]);
+
+    // Displays a running background session in a new Windows Terminal window. Closing the window leaves the session running.
+    // "jobId" is the session's short number, which ClaudeReader has checked to hold only letters and digits.
+    public static void Attach(string folder, string jobId) => Run(folder, ["attach", jobId]);
+
+    // Opens a new Windows Terminal window in the folder and starts Claude there with the given
+    // extra words. PowerShell 7 runs it, so the window stays open with a prompt after Claude ends. The profile
     // "PowerShell" gives the window its usual look; Windows Terminal creates that profile for PowerShell 7 by itself, and
     // uses the default profile if it is missing. Fails with an exception if one of the programs can't be found or started.
-    // WARNING: starts a program, and PowerShell runs "claude --resume <number>" as a command. A harmful text in place of the
-    // number would be run too, so ClosedSessions only returns proper session numbers. The folder is passed on as one
+    // WARNING: starts a program, and PowerShell runs "claude" and the extra words as a command. A harmful text in place
+    // of a number would be run too, so only session numbers that were checked are passed in. The folder is passed on as one
     // separate value and never becomes part of the command.
-    public static void Start(string folder, string? reopen = null)
+    private static void Run(string folder, string[] extra)
     {
         // Full paths, and a folder of Windows to start from: with only a name, Windows would first look in the app's own and
         // current folder, where a harmful file with that name could be waiting, for example among downloads.
@@ -181,8 +188,7 @@ public static class SessionStarter
         string powerShell = FindProgram("pwsh.exe") ?? throw new FileNotFoundException("pwsh.exe was not found.");
         var start = new ProcessStartInfo(terminal) { UseShellExecute = false, WorkingDirectory = Environment.SystemDirectory };
         // Windows Terminal reads ";" as the start of its next command, unless it is marked with "\".
-        string[] arguments = ["-w", "new", "new-tab", "-p", "PowerShell", "-d", folder.Replace(";", "\\;"), powerShell.Replace(";", "\\;"), "-NoLogo", "-NoExit", "-Command", "claude"];
-        if (reopen != null) arguments = [.. arguments, "--resume", reopen];
+        string[] arguments = ["-w", "new", "new-tab", "-p", "PowerShell", "-d", folder.Replace(";", "\\;"), powerShell.Replace(";", "\\;"), "-NoLogo", "-NoExit", "-Command", "claude", .. extra];
         foreach (string argument in arguments) start.ArgumentList.Add(argument);
         RemoveClaudeVariables(start.Environment);
         using var process = Process.Start(start);

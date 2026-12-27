@@ -381,6 +381,11 @@ public partial class App : Application
             await GoToDesktop(s);
             return;
         }
+        if (s.TerminalWindow == IntPtr.Zero && s.JobId != "")
+        {
+            await GoToBackground(s);
+            return;
+        }
         if (s.TerminalWindow == IntPtr.Zero)
         {
             Say("This session runs neither in a Windows Terminal window nor in the Claude desktop app, so it can't be shown from here. Please open the program it runs in.");
@@ -390,6 +395,19 @@ public partial class App : Application
         bool found = await Task.Run(() => _terminals.Show(s, sessions));
         if (!found) Say("The terminal window is in front, but the right tab could not be identified. Please pick the tab yourself this time.");
         else if (Settings.Current.CollapseAfterSwitch && _window!.IsVisible) Collapse();
+    }
+
+    // Shows a background session: the tab that already displays it, or otherwise a new terminal window that does.
+    private async Task GoToBackground(SessionInfo s)
+    {
+        if (await Task.Run(() => _terminals.ShowByTitle(s.Name)))
+        {
+            if (Settings.Current.CollapseAfterSwitch && _window!.IsVisible) Collapse();
+            return;
+        }
+        // A folder that was removed meanwhile must not prevent opening the session.
+        OpenTerminal(Directory.Exists(s.Folder) ? s.Folder : Settings.Current.DefaultFolder,
+            folder => SessionStarter.Attach(folder, s.JobId), $"Opening {s.Name}");
     }
 
     // Opens a session in the Claude desktop app.
@@ -421,6 +439,12 @@ public partial class App : Application
             GoTo(running);
             return;
         }
+        OpenTerminal(folder, f => SessionStarter.Start(f, reopen?.Id), reopen != null ? $"Reopening {reopen.Name}" : $"Starting Claude in {folder}");
+    }
+
+    // Opens a new terminal window with "start" and shows "message", or tells the user what stands in the way.
+    private void OpenTerminal(string folder, Action<string> start, string message)
+    {
         if (!Directory.Exists(folder))
         {
             Say($"The folder {folder} does not exist any more. Choose another one, or change the default folder in the settings.");
@@ -433,8 +457,8 @@ public partial class App : Application
         }
         try
         {
-            SessionStarter.Start(folder, reopen?.Id);
-            Say(reopen != null ? $"Reopening {reopen.Name}" : $"Starting Claude in {folder}");
+            start(folder);
+            Say(message);
             if (Settings.Current.CollapseAfterSwitch && _window!.IsVisible) Collapse();
         }
         // Windows Terminal was not found or could not be started.

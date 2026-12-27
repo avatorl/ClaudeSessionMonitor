@@ -63,6 +63,7 @@ public sealed class Row(string key) : INotifyPropertyChanged
         Tip = $"{s.Name}\n{s.Folder}\nStarted {s.StartedUtc.ToLocalTime():g}  ·  process {s.Pid}\n{HostName}. " +
               (s.Host == SessionHost.Desktop ? "Click to open it in the Claude desktop app" + orPress
                : s.TerminalWindow != IntPtr.Zero ? "Click to go to its terminal tab" + orPress
+               : s.JobId != "" ? "Runs in the background. Click to show it in a terminal" + orPress
                : "Not running in a Windows Terminal window");
         Indent = new Thickness(0, 6, 0, 0);
         Changed();

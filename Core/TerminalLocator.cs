@@ -88,21 +88,51 @@ public sealed class TerminalLocator
     public bool Show(SessionInfo session, IReadOnlyList<SessionInfo> sessions)
     {
         IntPtr window = session.TerminalWindow;
-        if (IsIconic(window)) ShowWindow(window, 9 /* restore */);
-        SetForegroundWindow(window);
+        BringForward(window);
         try
         {
             var tabs = TabsOf(window);
             if (Identify(tabs, session, HasOwnName(session, sessions)) is not { } tab) return false;
             _tabOf[session.Pid] = tab.Id;
-            // Selecting a tab that is already selected would move the keyboard from the terminal to the tab's title. The user
-            // could then not answer Claude without clicking into the terminal first.
-            var choice = (SelectionItemPattern)tab.Element.GetCurrentPattern(SelectionItemPattern.Pattern);
-            if (!choice.Current.IsSelected) choice.Select();
+            Select(tab);
             return true;
         }
         // As above, no failure of the accessibility service should be able to stop this app.
         catch (Exception) { return false; }
+    }
+
+    // Brings forward the tab that displays a background session. Such a session has no terminal window of its own, and a
+    // tab can switch from one session to another, so only the title counts, at the moment of the click. All terminal
+    // windows are searched. Returns false if not exactly one tab carries the session's name.
+    public bool ShowByTitle(string name)
+    {
+        try
+        {
+            var matches = new List<(IntPtr Window, Tab Tab)>();
+            for (IntPtr w = IntPtr.Zero; (w = FindWindowEx(IntPtr.Zero, w, TerminalClass, null)) != IntPtr.Zero;)
+                if (ByTitle(TabsOf(w), name) is { } found) matches.Add((w, found));
+            if (matches.Count != 1) return false;
+            BringForward(matches[0].Window);
+            Select(matches[0].Tab);
+            return true;
+        }
+        // As above, no failure of the accessibility service should be able to stop this app.
+        catch (Exception) { return false; }
+    }
+
+    // Restores a minimized window and puts it in front.
+    private static void BringForward(IntPtr window)
+    {
+        if (IsIconic(window)) ShowWindow(window, 9 /* restore */);
+        SetForegroundWindow(window);
+    }
+
+    // Selecting a tab that is already selected would move the keyboard from the terminal to the tab's title. The user
+    // could then not answer Claude without clicking into the terminal first.
+    private static void Select(Tab tab)
+    {
+        var choice = (SelectionItemPattern)tab.Element.GetCurrentPattern(SelectionItemPattern.Pattern);
+        if (!choice.Current.IsSelected) choice.Select();
     }
 
     // Works out which tab a session is in, from the most to the least certain clue.

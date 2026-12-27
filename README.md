@@ -53,7 +53,7 @@ Good to know about the list:
 
 ## Go straight to the right session
 
-Click a session, or press its number (`1` to `9`, and `0` for the tenth), and its Windows Terminal tab comes to the front. A session of the Claude desktop app opens in the desktop app.
+Click a session, or press its number (`1` to `9`, and `0` for the tenth), and its Windows Terminal tab comes to the front. A session of the Claude desktop app opens in the desktop app. A background session (for example one started with `/fork`) runs without a window of its own: the tab that displays it comes to the front, or, if none does, a new terminal window opens and displays it. Closing that window leaves the session running.
 
 When a session needs you, an orange button appears at the top of the window. One click takes you to that session.
 
