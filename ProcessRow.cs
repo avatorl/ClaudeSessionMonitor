@@ -15,6 +15,9 @@ public sealed class ProcessRow : INotifyPropertyChanged
     // The same for the column of file names, which a wide window has. The processes of an expanded program leave it empty,
     // because they all have the file of the line above.
     public string? File => IsPart ? null : Tip;
+    // The tooltip of the name: what the columns would tell that the window has no room for, so the file, what started
+    // the program, or both. Nothing while both columns are there.
+    public string? NameTip { get; private set; }
     // What started the program, for the column that only a very wide window has, and the whole list for its tooltip.
     public string? StartedBy { get; private set; }
     public string? StartedByTip { get; private set; }
@@ -66,7 +69,7 @@ public sealed class ProcessRow : INotifyPropertyChanged
 
     // "fullBar" is the processor use in percent, and "fullMemory" the number of bytes, at which a bar has its full length;
     // the next two are the same for the graphics processor.
-    public void Show(ProcessUse use, double fullBar, double fullMemory, double fullGpu, double fullGpuMemory, bool open = false, System.Windows.Media.ImageSource? icon = null, bool all = false, string? fullName = null, IReadOnlyList<string>? starters = null)
+    public void Show(ProcessUse use, double fullBar, double fullMemory, double fullGpu, double fullGpuMemory, bool open = false, System.Windows.Media.ImageSource? icon = null, bool all = false, string? fullName = null, IReadOnlyList<string>? starters = null, bool fileShown = false, bool starterShown = false)
     {
         bool wasPart = IsPart;
         Use = use;
@@ -90,6 +93,11 @@ public sealed class ProcessRow : INotifyPropertyChanged
         // The most frequent one, and how many others there are. A tooltip only if the line can't show everything.
         string? startedBy = starters is { Count: > 0 } ? starters.Count > 1 ? $"{starters[0]}  +{starters.Count - 1}" : starters[0] : null;
         string? startedByTip = starters is { Count: > 1 } || startedBy?.Length > 25 ? string.Join("\n", starters!) : null;
+        var hidden = new List<string>();
+        if (!fileShown && tip != null) hidden.Add(tip);
+        if (!starterShown && starters is { Count: > 0 })
+            hidden.Add(starters.Count > 1 ? $"Started by:\n{string.Join("\n", starters)}" : $"Started by: {starters[0]}");
+        string? nameTip = hidden.Count > 0 ? string.Join("\n", hidden) : null;
         string cpu = use.Cpu is { } percent ? $"{percent:0.0}" : "–";
         string memory = use.Memory is { } bytes ? $"{bytes / (1024.0 * 1024):N0}" : "–";
         double bar = Math.Round(Longest * Math.Min(1, (use.Cpu ?? 0) / fullBar));
@@ -103,8 +111,8 @@ public sealed class ProcessRow : INotifyPropertyChanged
         bool hung = use.Hung > 0;
         // The line for the small processes together looks like any other process of the program.
         bool small = !use.Combined && ((use.Label != null || (all && use.Processes.Count > 0)) && ProcessMeter.IsSmall(use.Cpu, use.Memory, use.Gpu));
-        if (!looks && (gpu, gpuMemory, gpuBar, gpuMemoryBar) == (Gpu, GpuMemory, GpuBar, GpuMemoryBar) && (tip, startedBy, startedByTip) == (Tip, StartedBy, StartedByTip) && (title, cpu, memory, bar, memoryBar, hung, small) == (Title, Cpu, Memory, Bar, MemoryBar, Hung, IsSmall)) return;
-        (Tip, StartedBy, StartedByTip) = (tip, startedBy, startedByTip);
+        if (!looks && (gpu, gpuMemory, gpuBar, gpuMemoryBar) == (Gpu, GpuMemory, GpuBar, GpuMemoryBar) && (tip, nameTip, startedBy, startedByTip) == (Tip, NameTip, StartedBy, StartedByTip) && (title, cpu, memory, bar, memoryBar, hung, small) == (Title, Cpu, Memory, Bar, MemoryBar, Hung, IsSmall)) return;
+        (Tip, NameTip, StartedBy, StartedByTip) = (tip, nameTip, startedBy, startedByTip);
         (Gpu, GpuMemory, GpuBar, GpuMemoryBar) = (gpu, gpuMemory, gpuBar, gpuMemoryBar);
         (Title, Cpu, Memory, Bar, MemoryBar, Hung, IsSmall) = (title, cpu, memory, bar, memoryBar, hung, small);
         PropertyChanged?.Invoke(this, new(null));

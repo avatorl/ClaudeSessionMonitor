@@ -452,6 +452,14 @@ void TestProcesses()
     Check(ProcessDetails.ListedPathOf(Environment.ProcessId).Equals(Environment.ProcessPath, StringComparison.OrdinalIgnoreCase),
         "the file of a process is found without opening it");
 
+    Check(MyApps.IsInside(@"D:\Apps\one\a.exe", @"d:\apps\") && !MyApps.IsInside(@"D:\AppsOld\a.exe", @"D:\Apps") && !MyApps.IsInside(@"D:\a.exe", ""),
+        "which files lie in the folder of the user's own apps");
+    // Processes 1 and 3 run from elsewhere; 3 was started by 2, which runs from the folder, as with Python's environments.
+    ProcessPart Own(long id, long starter) => new(new(id, 0), 1, 10, false) { Starters = [new(starter, "python")] };
+    var pythons = new ProcessUse("python", 3, 3, 30, 0, []) { Parts = [Own(1, 9), Own(2, 9), Own(3, 2)] };
+    var found = MyApps.Of([pythons], @"D:\Apps", key => key.Id == 2 ? @"D:\Apps\.venv\python.exe" : @"C:\Python\python.exe");
+    Check(found is [{ Count: 2, Cpu: 2, Memory: 20 }] && found[0].Processes.Select(k => k.Id).SequenceEqual([2L, 3]), "only the processes of the user's own apps, with their use");
+
     using var meter = new ProcessMeter();
     meter.Read(TimeSpan.Zero);
     Thread.Sleep(300);

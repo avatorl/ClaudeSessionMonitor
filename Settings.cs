@@ -56,6 +56,7 @@ public sealed class Settings : INotifyPropertyChanged
     private bool _keepSpace, _alwaysOnTop, _showAllFinished, _collapseAfterSwitch;
     private AssistantChoice _assistant;
     private string _defaultFolder = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+    private string _myAppsFolder = "";
     private int? _stripLeft, _stripTop;
     private double? _stripWidth;
     private SavedPlace? _windowPlace;
@@ -97,6 +98,9 @@ public sealed class Settings : INotifyPropertyChanged
 
     // Always offered for new sessions, next to the folders used last.
     public string DefaultFolder { get => _defaultFolder; set => Set(ref _defaultFolder, value ?? _defaultFolder); }
+
+    // The folder with the user's own apps, for the button that lists only those. Empty: there is no such button.
+    public string MyAppsFolder { get => _myAppsFolder; set => Set(ref _myAppsFolder, value ?? ""); }
 
     // Whether Windows starts the app at sign-in. Kept in Windows' own startup list, not in the settings file.
     [JsonIgnore]

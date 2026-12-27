@@ -70,6 +70,7 @@ public partial class MainWindow : Window
         SettingsPanel.DataContext = Settings.Current;
         ShowFilter();
         ShowAssistant();
+        ShowMyApps();
         // Another assistant shows at once in the settings and in the tooltips of the pie charts.
         Settings.Current.PropertyChanged += (_, e) =>
         {
@@ -82,6 +83,15 @@ public partial class MainWindow : Window
             if (_order is Order.Gpu or Order.GpuMemory) _order = Order.Cpu;
             if (!Settings.Current.ShowGpu) ShowGpuPies(null);
             ShowFilter();
+            if (!ShowsProcesses) return;
+            FitColumns();
+            Render();
+        };
+        // The button for the user's own apps comes, goes or follows another folder at once.
+        Settings.Current.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(Settings.MyAppsFolder)) return;
+            ShowMyApps();
             if (!ShowsProcesses) return;
             FitColumns();
             Render();
@@ -291,6 +301,7 @@ public partial class MainWindow : Window
             // It also always opens with only the programs that use much.
             All.IsChecked = false;
             Windowed.IsChecked = false;
+            Mine.IsChecked = false;
             ShowFilter();
             (_totalCpu, _totalMemory) = (null, null);
             // The list always opens slowed, with the hourglass pressed.
@@ -363,17 +374,20 @@ public partial class MainWindow : Window
             var owners = AppWindows.List().Select(w => w.ProcessId).ToHashSet();
             rows = _lastProcesses.Where(p => p.Processes.Any(one => owners.Contains(one.Id))).ToList();
         }
+        // The same for the button of the user's own apps; with both pressed, a program has to be both.
+        if (Mine.IsChecked == true)
+            rows = MyApps.Of(Windowed.IsChecked == true ? rows : _lastProcesses, Settings.Current.MyAppsFolder, _details.FileOf);
         // While something is searched for, every program with that text in its name is listed, however little it uses,
         // and the grey lines are left out, because they are no programs. The pies stay those of the whole PC.
         if (Sought.Length > 0) {
             // Both the file's name and the full name are searched, so the full names of all programs are needed.
             LoadIcons(_lastProcesses);
-            rows = (Windowed.IsChecked == true ? rows : _lastProcesses).Where(p => p.Name.Contains(Sought, StringComparison.OrdinalIgnoreCase)
+            rows = (Windowed.IsChecked == true || Mine.IsChecked == true ? rows : _lastProcesses).Where(p => p.Name.Contains(Sought, StringComparison.OrdinalIgnoreCase)
                 || Shown(p.Name).Contains(Sought, StringComparison.OrdinalIgnoreCase)).ToList();
         }
         ShowRows(rows);
-        // The full names of the starters are needed too, while their column is there.
-        var starters = _starters ? rows.SelectMany(p => p.Parts).Select(part => part.Starters.FirstOrDefault()?.Name).ToHashSet() : [];
+        // The full names of the starters are needed too, for their column or the tooltip of a name.
+        var starters = rows.SelectMany(p => p.Parts).Select(part => part.Starters.FirstOrDefault()?.Name).ToHashSet();
         LoadIcons(rows.Concat(_lastProcesses.Where(p => starters.Contains(p.Name))).Distinct().ToList());
         ShowFrozen();
     }
@@ -434,29 +448,39 @@ public partial class MainWindow : Window
         if (open >= 0) wanted.InsertRange(open + 1, PartLines(wanted[open]));
         while (_processes.Count > wanted.Count) _processes.RemoveAt(_processes.Count - 1);
         while (_processes.Count < wanted.Count) _processes.Add(new ProcessRow());
-        // The Claude sessions by process number, to recognise what they started.
-        var sessions = _snapshot.Sessions.GroupBy(s => (long)s.Pid).ToDictionary(same => same.Key, same => same.First().Name);
+        var sessions = SessionNames();
         for (int i = 0; i < wanted.Count; i++) _processes[i].Show(wanted[i], fullBar, fullMemory, fullGpu, fullGpuMemory, i == open,
             wanted[i] is { Label: null, Processes.Count: > 0 } program ? _icons.Of(program.Name) : null, All.IsChecked == true,
             wanted[i] is { Label: null, Processes.Count: > 0 } named && Shown(named.Name) is var full && full != named.Name ? full : null,
-            _starters ? Starters.Of(wanted[i].Name, wanted[i].Parts, sessions, Shown) : null);
+            Starters.Of(wanted[i].Name, wanted[i].Parts, sessions, Shown), _files, _starters);
         ShowSummary();
     }
 
-    // One line for each process of the expanded program, in the same order as the programs: what it is, the title of its
-    // window if it has one, and its process number.
+    // The names of the Claude sessions by process number, to recognise them and what they started.
+    private Dictionary<long, string> SessionNames() =>
+        _snapshot.Sessions.GroupBy(s => (long)s.Pid).ToDictionary(same => same.Key, same => same.First().Name);
+
+    // One line for each process of the expanded program, in the same order as the programs: the Claude session it is, what
+    // it is, the title of its window if it has one, and its process number.
     private IEnumerable<ProcessUse> PartLines(ProcessUse program)
     {
         var windows = AppWindows.List().ToLookup(w => w.ProcessId, w => w.Title);
         var kinds = program.Parts.Select(part => _details.Kind(part.Key)).ToList();
+        var sessions = SessionNames();
+        bool claude = program.Name.Equals("claude", StringComparison.OrdinalIgnoreCase);
         // The one without a kind, among others that have one, is the program's main process.
         bool marked = kinds.Any(kind => kind != null);
         var lines = program.Parts.Select((part, i) =>
         {
             var titles = windows[part.Key.Id].ToList();
+            // A Claude process is a session itself, or a helper that one of them started.
+            string? session = sessions.GetValueOrDefault(part.Key.Id);
+            if (session == null && claude && part.Starters.FirstOrDefault(s => sessions.ContainsKey(s.Id)) is { } starter)
+                session = $"Started by {sessions[starter.Id]}";
             string label = string.Join("  ·  ", new[]
             {
-                kinds[i] ?? (marked ? "Main process" : null),
+                session,
+                kinds[i] ?? (marked && session == null ? "Main process" : null),
                 titles.Count == 1 ? titles[0] : titles.Count > 1 ? $"{titles.Count} windows" : null,
                 $"PID {part.Key.Id}",
             }.Where(text => text != null));
@@ -595,7 +619,7 @@ public partial class MainWindow : Window
     // only changes what is shown.
     private void WindowClicked(object sender, MouseButtonEventArgs e)
     {
-        if (Paused && e.ChangedButton == MouseButton.Left && !(e.OriginalSource is Visual clicked && (Camera.IsAncestorOf(clicked) || Snail.IsAncestorOf(clicked) || Windowed.IsAncestorOf(clicked) || All.IsAncestorOf(clicked) || SearchField.IsAncestorOf(clicked) || IsRowAction(clicked)))) Resume();
+        if (Paused && e.ChangedButton == MouseButton.Left && !(e.OriginalSource is Visual clicked && (Camera.IsAncestorOf(clicked) || Snail.IsAncestorOf(clicked) || Windowed.IsAncestorOf(clicked) || Mine.IsAncestorOf(clicked) || All.IsAncestorOf(clicked) || SearchField.IsAncestorOf(clicked) || IsRowAction(clicked)))) Resume();
     }
 
     // The arrow and the name of a line in the process list do something of their own, also in a paused list.
@@ -812,12 +836,34 @@ public partial class MainWindow : Window
             : $"Windows did not allow stopping {(failed == keys.Count ? names : $"{failed} of them")}. It may belong to Windows or run as administrator.");
     }
 
-    // The choice between all programs and the busy ones has no effect while only those with a window are listed.
+    // Shows the folder of the user's own apps in the settings, and the button for them only while there is one.
+    private void ShowMyApps()
+    {
+        string folder = Settings.Current.MyAppsFolder;
+        bool set = folder.Length > 0;
+        MyAppsFolderText.Text = set ? folder : "Not set";
+        MyAppsFolderText.Opacity = set ? 1 : 0.5;
+        ClearMyApps.Visibility = set ? Visibility.Visible : Visibility.Collapsed;
+        Mine.Visibility = set ? Visibility.Visible : Visibility.Collapsed;
+        Mine.ToolTip = $"Show only programs that run from {folder}";
+        if (!set) Mine.IsChecked = false;
+    }
+
+    private void MyAppsFolderClicked(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog { Title = "Choose the folder with your own apps", InitialDirectory = Settings.Current.MyAppsFolder };
+        if (dialog.ShowDialog(this) == true) Settings.Current.MyAppsFolder = dialog.FolderName;
+    }
+
+    private void ClearMyAppsClicked(object sender, RoutedEventArgs e) => Settings.Current.MyAppsFolder = "";
+
+    // The choice between all programs and the busy ones has no effect while only those with a window, or only the user's
+    // own apps, are listed.
     private void WindowedChanged(object sender, RoutedEventArgs e)
     {
-        bool windowed = Windowed.IsChecked == true;
-        All.IsEnabled = !windowed;
-        All.Opacity = windowed ? 0.4 : 1;
+        bool narrowed = Windowed.IsChecked == true || Mine.IsChecked == true;
+        All.IsEnabled = !narrowed;
+        All.Opacity = narrowed ? 0.4 : 1;
         // At once, also while the list is paused or waiting.
         Render();
         ShowSummary();
@@ -857,12 +903,22 @@ public partial class MainWindow : Window
     private bool _gpuMemoryCharts;
     // Whether it is even wide enough for the column that tells what started a program.
     private bool _starters;
+    // Whether it is wide enough for the column of file names.
+    private bool _files;
     // Whether the list has processor values, so that the dashed 20% line has a meaning.
     private bool _marked;
 
     // The width at which the process list has room for its charts, more with large text: 16 for each step above the normal
     // size keeps the filter button beside the camera and the names readable.
-    private static double ChartsWidth => 800 + 16 * Math.Max(0, Settings.Current.FontSize - Settings.NormalFont);
+    // The button for the user's own apps, if there is one, needs its room too.
+    private static double ChartsWidth
+    {
+        get
+        {
+            double larger = Math.Max(0, Settings.Current.FontSize - Settings.NormalFont);
+            return 800 + 16 * larger + (Settings.Current.MyAppsFolder.Length > 0 ? 48 + 2 * larger : 0);
+        }
+    }
 
     // Fits the columns of the process list to the width of the window. Narrow: only names and numbers, no charts. Normal:
     // with pie charts and bars, for processor and memory. Wide: also the graphics processor, if the user wants it. Wider still: the file
@@ -914,13 +970,13 @@ public partial class MainWindow : Window
         Set("FileWidth", starters ? least : Math.Min(2 * least, least + Math.Max(0, room - least) / 3));
         Set("StarterWidth", Math.Min(2 * leastStarter, leastStarter + Math.Max(0, beyond) / 3));
         Set("StarterVisibility", starters ? Visibility.Visible : Visibility.Collapsed);
-        Set("FileVisibility", room >= least ? Visibility.Visible : Visibility.Collapsed);
-        Set("FileTip", room < least);
+        bool files = room >= least;
+        Set("FileVisibility", files ? Visibility.Visible : Visibility.Collapsed);
 
-        // The starters are only worked out while their column is there, and the order can depend on the graphics columns, so
+        // The tooltips of the names depend on which columns are there, and the order can depend on the graphics columns, so
         // the lines are drawn again when one of these comes or goes.
-        bool other = (starters, gpu, gpuMemory) != (_starters, _gpuCharts, _gpuMemoryCharts);
-        (_starters, _gpuCharts, _gpuMemoryCharts) = (starters, gpu, gpuMemory);
+        bool other = (files, starters, gpu, gpuMemory) != (_files, _starters, _gpuCharts, _gpuMemoryCharts);
+        (_files, _starters, _gpuCharts, _gpuMemoryCharts) = (files, starters, gpu, gpuMemory);
         ShowMark();
         ShowSummary();
         if (other && ShowsProcesses) Render();
@@ -1028,6 +1084,7 @@ public partial class MainWindow : Window
         Summary.Text = DateTime.UtcNow < _messageUntil ? _message
             : ShowsProcesses && Paused ? "Paused. Press Esc or click to continue."
             : ShowsProcesses && Sought.Length > 0 ? (_processes.Count > 0 ? "Press Esc to show the whole list again." : $"No program's name contains \"{Sought}\".")
+            : ShowsProcesses && Mine.IsChecked == true ? (_processes.Count == 0 ? "None of your apps is running. " : "Only your own apps. ") + (_charts ? "The pies show the whole PC." : WholePc)
             : ShowsProcesses && Windowed.IsChecked == true ? "Only programs with a window. " + (_charts ? "The pies show the whole PC." : WholePc)
             : ShowsProcesses && !_charts ? WholePc
             // Programs share graphics memory, and the GPU has parts that work side by side, so those lines have no fixed sum.

@@ -196,7 +196,7 @@
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition /></Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
-                            <RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition />
+                            <RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition />
                         </Grid.RowDefinitions>
                         <TextBlock Style="{StaticResource Label}" Text="Colours" />
                         <DockPanel Grid.Column="1">
@@ -260,7 +260,13 @@
                         <!-- A button that opens a list, in the style of the app's other menus. The code writes the choice on it. -->
                         <TextBlock Grid.Row="8" Style="{StaticResource Label}" Text="Assistant" />
                         <Button x:Name="AssistantList" Grid.Row="8" Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Center" Style="{StaticResource PlainButton}" AutomationProperties.Name="Assistant" Click="AssistantClicked" ToolTip="Whom to ask when you right-click a process or a pie chart. None hides those items." />
-                        <WrapPanel Grid.Row="9" Grid.ColumnSpan="2" Margin="0,6,0,0">
+                        <TextBlock Grid.Row="9" Style="{StaticResource Label}" Text="My apps folder" />
+                        <DockPanel Grid.Row="9" Grid.Column="1" VerticalAlignment="Center" ToolTip="The folder with your own apps. The process list then gets a button that shows only the programs running from it.">
+                            <Button DockPanel.Dock="Right" Content="Change" Style="{StaticResource PlainButton}" AutomationProperties.Name="Change my apps folder" Click="MyAppsFolderClicked" />
+                            <Button x:Name="ClearMyApps" DockPanel.Dock="Right" Content="Clear" Style="{StaticResource PlainButton}" AutomationProperties.Name="Clear my apps folder" Click="ClearMyAppsClicked" />
+                            <TextBlock x:Name="MyAppsFolderText" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,12,0" />
+                        </DockPanel>
+                        <WrapPanel Grid.Row="10" Grid.ColumnSpan="2" Margin="0,6,0,0">
                             <CheckBox Content="Start with Windows" IsChecked="{Binding StartWithWindows}" ToolTip="Opens as the small strip when you sign in" />
                             <CheckBox Content="Always on top" IsChecked="{Binding AlwaysOnTop}" />
                             <CheckBox Content="Keep space for the strip" IsChecked="{Binding KeepSpace}" ToolTip="Maximized and new windows start below the strip instead of behind it" />
@@ -438,6 +444,9 @@
                                 <Path Data="M3,2.5 H15 A1.5,1.5 0 0 1 16.5,4 V14 A1.5,1.5 0 0 1 15,15.5 H3 A1.5,1.5 0 0 1 1.5,14 V4 A1.5,1.5 0 0 1 3,2.5 Z M1.5,6.5 H16.5"
                                       Width="18" Height="18" Stroke="{DynamicResource Text}" StrokeThickness="1.3" />
                             </ToggleButton>
+                            <!-- Lists only the programs that run from the folder of the user's own apps. Only there while one is set. -->
+                            <ToggleButton x:Name="Mine" Style="{StaticResource PressButton}" Margin="4,0,0,0" Visibility="Collapsed" Content="&#xE77B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                          Checked="WindowedChanged" Unchecked="WindowedChanged" AutomationProperties.Name="Only my apps" />
                         </StackPanel>
                             <!-- Not pressed: only the programs that use much. Pressed: all of them. Its text says which is shown. -->
                             <ToggleButton x:Name="All" Margin="16,0,0,0" VerticalAlignment="Top" Focusable="False" Cursor="Hand" FontSize="{DynamicResource SizeSmall}"
@@ -652,10 +661,10 @@
                                             <!-- What started the program: a Claude session or another program. Only there in a very wide window. -->
                                             <TextBlock DockPanel.Dock="Right" Text="{Binding StartedBy}" ToolTip="{Binding StartedByTip}" Width="{DynamicResource StarterWidth}" Visibility="{DynamicResource StarterVisibility}" Margin="12,0,0,0"
                                                        Opacity="0.7" FontSize="{DynamicResource SizeSmall}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                            <!-- The program's file, a little paler than its name. Only there in a wide window; the name then needs no tooltip. -->
+                                            <!-- The program's file, a little paler than its name. Only there in a wide window. -->
                                             <TextBlock DockPanel.Dock="Right" Text="{Binding File}" Width="{DynamicResource FileWidth}" Visibility="{DynamicResource FileVisibility}" Margin="12,0,0,0"
                                                        Opacity="0.7" FontSize="{DynamicResource SizeSmall}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                            <TextBlock Tag="RowAction" Text="{Binding Title}" ToolTip="{Binding Tip}" ToolTipService.IsEnabled="{DynamicResource FileTip}" TextTrimming="CharacterEllipsis" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                            <TextBlock Tag="RowAction" Text="{Binding Title}" ToolTip="{Binding NameTip}" TextTrimming="CharacterEllipsis" HorizontalAlignment="Left" VerticalAlignment="Center"
                                                        MouseLeftButtonUp="NameClicked">
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock">

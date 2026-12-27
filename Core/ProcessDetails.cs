@@ -10,8 +10,21 @@ public sealed class ProcessDetails
     // What was found out about each process. A process never changes its command, so it is asked only once.
     private readonly Dictionary<ProcessKey, string?> _kinds = [];
 
+    private readonly Dictionary<ProcessKey, string> _files = [];
+
     // Forgets everything, when the process list closes.
-    public void Clear() => _kinds.Clear();
+    public void Clear()
+    {
+        _kinds.Clear();
+        _files.Clear();
+    }
+
+    // The file a process runs from, asked only once; empty if Windows doesn't tell.
+    public string FileOf(ProcessKey key)
+    {
+        if (!_files.TryGetValue(key, out string? file)) _files[key] = file = PathOf(key.Id);
+        return file;
+    }
 
     // The kind of a process, or nothing if its command doesn't tell or Windows doesn't allow reading it.
     public string? Kind(ProcessKey key)
