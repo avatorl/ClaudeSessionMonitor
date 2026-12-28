@@ -23,6 +23,10 @@ public sealed class ProcessRow : INotifyPropertyChanged
     public string? StartedByTip { get; private set; }
     public string Cpu { get; private set; } = "";
     public string Memory { get; private set; } = "";
+    // What a screen reader says for the line.
+    public string Spoken => $"{Title}, processor {Cpu} percent, memory {Memory} megabytes{(Gone ? ", closed" : "")}";
+    // Windows' list gives this to screen readers as the name of the whole line.
+    public override string ToString() => Spoken;
     // The lengths of the processor and memory bars, in the units of MainWindow.xaml.
     public double Bar { get; private set; }
     public double MemoryBar { get; private set; }

@@ -1,6 +1,6 @@
-// Adds up how many tokens Claude used in the last 30 days, from Claude Code's logs: in total, by model, by session and
-// by day. Logs can be gigabytes together, so each file is read once, and after that only what was added to it. What was
-// read is kept in memory only.
+// Adds up how many tokens Claude used in the last days, in total, by model, by session and by day. The numbers come from
+// Claude Code's logs and are kept by UsageStore. Logs can be gigabytes together, so only those written since the last
+// time are read, each once, and after that only what was added to it.
 using System.IO;
 using System.Text.Json;
 
@@ -19,20 +19,22 @@ public readonly record struct Tokens(long Input, long Output, long CacheWrite, l
         new(Math.Max(a.Input, b.Input), Math.Max(a.Output, b.Output), Math.Max(a.CacheWrite, b.CacheWrite), Math.Max(a.CacheRead, b.CacheRead));
 }
 
-public sealed record ModelUse(string Model, Tokens Tokens);
+// "Days" holds the use on each of the days shown.
+public sealed record ModelUse(string Model, Tokens Tokens, IReadOnlyList<Tokens> Days);
 // "WorkedIn" names the project folders whose files the session worked on most, at most three.
 public sealed record SessionUse(string Id, string Title, string Folder, Tokens Tokens, IReadOnlyList<string> WorkedIn);
 public sealed record DayUse(DateOnly Day, Tokens Tokens);
 
-// The result: models and sessions with the biggest first, and every one of the 30 days, also those without any use.
+// The result: models and sessions with the biggest first, and every one of the days, also those without any use.
 // "Cost" holds the same in millionths of a dollar in place of tokens, and "Unpriced" the models whose use it leaves out
-// because their price is not known.
+// because their price is not known. "Missing" holds what was used of those, in tokens, so that an amount that is not known
+// can be told from one that is zero.
 public sealed record Statistics(Tokens Total, IReadOnlyList<ModelUse> Models, IReadOnlyList<SessionUse> Sessions, IReadOnlyList<DayUse> Days,
-    Statistics? Cost = null, IReadOnlyList<string>? Unpriced = null);
+    Statistics? Cost = null, IReadOnlyList<string>? Unpriced = null, Statistics? Missing = null);
 
-public sealed class UsageStats(string claudeFolder)
+// "storeFolder" is the app's own folder for the numbers it keeps.
+public sealed class UsageStats(string claudeFolder, string storeFolder)
 {
-    public const int DaysShown = 30;
     private const string TemporaryFolders = "Temporary and app folders";
 
     // "Write1h" is the part of the cache writes that is kept for an hour, which has its own price.
@@ -52,6 +54,10 @@ public sealed class UsageStats(string claudeFolder)
     private readonly Dictionary<string, Log> _logs = new(StringComparer.OrdinalIgnoreCase);
     // Each model's name is kept only once, not once per message.
     private readonly Dictionary<string, string> _models = [];
+    private UsageStore? _store;
+
+    // The first day with any use that is known.
+    public DateOnly? FirstDay => _store?.FirstDay;
 
     // The project folder that a folder belongs to: the drive and the first two folders, such as
     // "D:\GITHUB\MyApp". Folders under AppData are made by programs for a short time, so they are one group.
@@ -64,14 +70,14 @@ public sealed class UsageStats(string claudeFolder)
         return parts.Length == 1 ? parts[0] + "\\" : string.Join('\\', parts.Take(3));
     }
 
-    // Reads what is new in the logs and adds everything up. "today" is the last of the days shown.
-    // Takes seconds the first time, so it must not run on the window's thread, and only one call may run at a time.
-    public Statistics Read(DateOnly today, IReadOnlyDictionary<string, ModelPrice>? prices = null, CancellationToken stop = default)
+    // Reads what is new in the logs into the store, and saves it when that is due. Takes seconds the first time, so it must
+    // not run on the window's thread, and only one call may run at a time. Returns what went wrong with saving, or null.
+    public string? Collect(DateOnly today, CancellationToken stop = default)
     {
-        var first = today.AddDays(1 - DaysShown);
-        // A log not written since before the first day can't hold anything from the days shown. A day is added to spare,
-        // for time zones.
-        var since = first.AddDays(-1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Local).ToUniversalTime();
+        _store ??= new(storeFolder);
+        // A log not written since the last complete day can't hold anything new. A day is added to spare, for time zones.
+        var since = _store.Collected?.AddDays(-1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Local).ToUniversalTime() ?? DateTime.MinValue;
+        bool complete = true;
 
         var projects = new DirectoryInfo(Path.Combine(claudeFolder, "projects"));
         var found = new List<(FileInfo File, string Session)>();
@@ -98,15 +104,42 @@ public sealed class UsageStats(string claudeFolder)
         {
             stop.ThrowIfCancellationRequested();
             if (!_logs.TryGetValue(file.FullName, out var log)) _logs[file.FullName] = log = new() { Session = session };
-            // A file that is busy or gone by now is tried again next time.
             try { Update(file, log, stop); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            // Gone since the list was made, so there is nothing to wait for.
+            catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { }
+            // A file that is busy is tried again next time. Until then its day does not count as complete.
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { complete = false; }
         }
-        return Sum(ordered.Select(f => _logs[f.File.FullName]), first, today, prices);
+        var (rows, about) = Rows(ordered.Select(f => _logs[f.File.FullName]), today);
+        _store.Merge(rows, about, today, complete);
+        try { _store.SaveIfDue(today); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return e.Message; }
+        return null;
     }
 
-    // Adds up the messages of the days shown. A message counts once, however many logs and lines repeat it.
-    private static Statistics Sum(IEnumerable<Log> logs, DateOnly first, DateOnly today, IReadOnlyDictionary<string, ModelPrice>? prices)
+    // Forgets what was read, to free memory. The next call starts from the saved files.
+    public void Forget()
+    {
+        _logs.Clear();
+        _models.Clear();
+        _store = null;
+    }
+
+    // Adds up what is in the store for this many days, the last of which is "today". Once counted in tokens, and once in money.
+    public Statistics Summarize(DateOnly today, int days, IReadOnlyDictionary<string, ModelPrice>? prices = null)
+    {
+        var first = today.AddDays(1 - days);
+        var rows = _store?.Between(first, today).ToList() ?? [];
+        var tokens = Group(rows, first, days, r => r.Tokens);
+        var cost = Group(rows, first, days, r => prices != null && prices.TryGetValue(r.Model, out var price) ? price.Cost(r) : default);
+        var unpriced = tokens.Models.Select(m => m.Model).Where(m => prices == null || !prices.ContainsKey(m)).ToList();
+        var missing = Group(rows, first, days, r => prices != null && prices.ContainsKey(r.Model) ? default : r.Tokens);
+        return tokens with { Cost = cost, Unpriced = unpriced, Missing = missing };
+    }
+
+    // Adds up the messages by day, session, model and size, with what is known about the sessions. A message counts once,
+    // however many logs and lines repeat it.
+    private static (List<UseRow> Rows, Dictionary<string, SessionAbout> About) Rows(IEnumerable<Log> logs, DateOnly today)
     {
         var messages = new Dictionary<string, (Message Message, string Session)>();
         var about = new Dictionary<string, (string Given, string MadeUp, string Folder)>();
@@ -119,46 +152,50 @@ public sealed class UsageStats(string claudeFolder)
             if (!worked.TryGetValue(log.Session, out var places)) worked[log.Session] = places = new(StringComparer.OrdinalIgnoreCase);
             foreach (var (place, times) in log.Worked) places[place] = places.GetValueOrDefault(place) + times;
             foreach (var (id, message) in log.Messages)
-                if (message.Day >= first && message.Day <= today)
+                if (message.Day <= today)
                     messages[id] = messages.TryGetValue(id, out var known)
                         ? (known.Message with { Tokens = Tokens.Largest(known.Message.Tokens, message.Tokens), Write1h = Math.Max(known.Message.Write1h, message.Write1h) }, known.Session)
                         : (message, log.Session);
         }
 
-        // Once counted in tokens, and once in money.
-        var tokens = Group(messages.Values, about, worked, first, m => m.Tokens);
-        var cost = Group(messages.Values, about, worked, first,
-            m => prices != null && prices.TryGetValue(m.Model, out var price) ? price.Cost(m.Tokens, m.Write1h) : default);
-        var unpriced = tokens.Models.Select(m => m.Model).Where(m => prices == null || !prices.ContainsKey(m)).ToList();
-        return tokens with { Cost = cost, Unpriced = unpriced };
+        var rows = messages.Values
+            .GroupBy(m => (m.Message.Day, m.Session, m.Message.Model, Over: SizeOf(m.Message.Tokens)))
+            .Select(g =>
+            {
+                var sum = g.Aggregate(new Tokens(), (sum, one) => sum + one.Message.Tokens);
+                // The part kept for an hour can't be more than the whole.
+                long write1h = g.Sum(m => Math.Clamp(m.Message.Write1h, 0, m.Message.Tokens.CacheWrite));
+                return new UseRow(g.Key.Day, g.Key.Session, g.Key.Model, g.Key.Over, g.Count(), sum.Input, sum.Output, sum.CacheWrite - write1h, write1h, sum.CacheRead);
+            }).ToList();
+        return (rows, about.ToDictionary(a => a.Key, a => new SessionAbout(a.Value.Given != "" ? a.Value.Given : a.Value.MadeUp, a.Value.Folder,
+            worked[a.Key].OrderByDescending(w => w.Value).ThenBy(w => w.Key, StringComparer.Ordinal).Take(3).Select(w => w.Key).ToList())));
+
+        // The largest of the sizes that the text sent with a message exceeded, or 0.
+        static long SizeOf(Tokens t) => UsageStore.Sizes.LastOrDefault(size => t.Input + t.CacheWrite + t.CacheRead > size);
     }
 
-    // Adds up one amount per message by model, session and day.
-    private static Statistics Group(IEnumerable<(Message Message, string Session)> messages,
-        Dictionary<string, (string Given, string MadeUp, string Folder)> about, Dictionary<string, Dictionary<string, int>> worked,
-        DateOnly first, Func<Message, Tokens> amount)
+    // Adds up one amount per row by model, session and day.
+    private Statistics Group(List<UseRow> rows, DateOnly first, int count, Func<UseRow, Tokens> amount)
     {
         var total = new Tokens();
-        var models = new Dictionary<string, Tokens>();
+        var models = new Dictionary<string, Tokens[]>();
         var sessions = new Dictionary<string, Tokens>();
-        var days = new Tokens[DaysShown];
-        foreach (var (message, session) in messages)
+        var days = new Tokens[count];
+        foreach (var row in rows)
         {
-            var one = amount(message);
+            var one = amount(row);
             total += one;
-            models[message.Model] = models.GetValueOrDefault(message.Model) + one;
-            sessions[session] = sessions.GetValueOrDefault(session) + one;
-            days[message.Day.DayNumber - first.DayNumber] += one;
+            sessions[row.Session] = sessions.GetValueOrDefault(row.Session) + one;
+            int day = row.Day.DayNumber - first.DayNumber;
+            days[day] += one;
+            if (!models.TryGetValue(row.Model, out var daily)) models[row.Model] = daily = new Tokens[count];
+            daily[day] += one;
         }
 
         return new(total,
-            models.Select(m => new ModelUse(m.Key, m.Value)).OrderByDescending(m => m.Tokens.Total).ToList(),
-            sessions.Select(s =>
-            {
-                var (given, madeUp, folder) = about[s.Key];
-                var places = worked[s.Key].OrderByDescending(w => w.Value).Take(3).Select(w => w.Key).ToList();
-                return new SessionUse(s.Key, given != "" ? given : madeUp, folder, s.Value, places);
-            }).OrderByDescending(s => s.Tokens.Total).ToList(),
+            models.Select(m => new ModelUse(m.Key, m.Value.Aggregate(new Tokens(), (sum, one) => sum + one), m.Value)).OrderByDescending(m => m.Tokens.Total).ToList(),
+            sessions.Select(s => _store!.About(s.Key) is var about ? new SessionUse(s.Key, about.Title, about.Folder, s.Value, about.WorkedIn) : null!)
+                .OrderByDescending(s => s.Tokens.Total).ToList(),
             days.Select((tokens, i) => new DayUse(first.AddDays(i), tokens)).ToList());
     }
 

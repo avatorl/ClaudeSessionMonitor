@@ -1,4 +1,4 @@
-// The user's choices, and the one small file they are kept in. This is the only file the app ever writes.
+// The user's choices, and the small file they are kept in.
 using System.ComponentModel;
 using System.IO;
 using System.Runtime.CompilerServices;
@@ -17,17 +17,6 @@ public enum ShortcutChoice { CtrlAltHome, CtrlShiftF12, Off }
 // Where the full window was, in screen pixels. For a maximized window this is the place it goes back to.
 public sealed record SavedPlace(int Left, int Top, int Width, int Height, bool Maximized);
 
-// Reads and writes the chosen assistant by name. A name this version does not offer, such as one that has since been
-// removed, becomes Claude.ai; without this the whole settings file would count as damaged.
-public sealed class AssistantReader : JsonConverter<AssistantChoice>
-{
-    public override AssistantChoice Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-        reader.TokenType == JsonTokenType.String && Enum.TryParse(reader.GetString(), out AssistantChoice choice) ? choice : AssistantChoice.Claude;
-
-    public override void Write(Utf8JsonWriter writer, AssistantChoice value, JsonSerializerOptions options) =>
-        writer.WriteStringValue(value.ToString());
-}
-
 public sealed class Settings : INotifyPropertyChanged
 {
     // The limits of the sliders in the settings panel; MainWindow.xaml uses them too. The sliders only accept numbers of the
@@ -44,8 +33,16 @@ public sealed class Settings : INotifyPropertyChanged
     // A plain-language message if the settings could not be loaded or saved.
     [JsonIgnore] public string? Problem { get; private set; }
 
-    // True while the settings file could not be read and has not been replaced yet.
-    [JsonIgnore] public bool FileIsUnread { get; private set; }
+    // True while the settings file can't be opened. It is then never replaced.
+    [JsonIgnore] public bool FileIsBusy { get; private set; }
+    // True while the user's own choices may still be in the file but are not known here: it is busy, or damaged and not
+    // replaced yet.
+    [JsonIgnore] public bool FileIsUnread => FileIsBusy || _damaged;
+    // True while the last try to save did not work.
+    [JsonIgnore] public bool IsUnsaved { get; private set; }
+    private bool _damaged;
+    // The settings that changed since the file was read.
+    private readonly HashSet<string> _changed = [];
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -58,6 +55,7 @@ public sealed class Settings : INotifyPropertyChanged
     private string _defaultFolder = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     private string _myAppsFolder = "";
     private bool _aiAssistance;
+    private string _categoryHints = "";
     private Dictionary<string, Core.ModelPrice>? _prices;
     private DateTime? _pricesFetched;
     private int? _stripLeft, _stripTop;
@@ -101,12 +99,14 @@ public sealed class Settings : INotifyPropertyChanged
     [JsonPropertyName("AiCategories")]
     public bool AiAssistance { get => _aiAssistance; set => Set(ref _aiAssistance, value); }
 
+    // The user's own wishes for the session categories, sent to Claude along with the titles. Empty unless written.
+    public string CategoryHints { get => _categoryHints; set => Set(ref _categoryHints, value ?? ""); }
+
     // The model prices as Claude last read them, and when; empty until the user first asks for the cost.
     public Dictionary<string, Core.ModelPrice>? Prices { get => _prices; set => Set(ref _prices, value); }
     public DateTime? PricesFetched { get => _pricesFetched; set => Set(ref _pricesFetched, value); }
 
     // Whom the "What ...?" items on a right click ask; "None" hides them.
-    [JsonConverter(typeof(AssistantReader))]
     public AssistantChoice Assistant { get => _assistant; set => Set(ref _assistant, Enum.IsDefined(value) ? value : AssistantChoice.Claude); }
 
     // Always offered for new sessions, next to the folders used last.
@@ -141,42 +141,62 @@ public sealed class Settings : INotifyPropertyChanged
     public SavedPlace? WindowPlace { get => _windowPlace; set => Set(ref _windowPlace, value); }
 
     // Loads the saved choices. Without a readable file the normal settings are used.
-    public static void Load()
+    public static void Load() => Current.Read(attempts: 5);
+
+    // Reads the file into these settings, each by itself: one that this version does not know, for example a theme of a later
+    // version, only becomes the normal one and takes no other along. Returns whether the file could be opened. If not, call
+    // this again later: what the user changed meanwhile stays, and the rest is taken over from the file.
+    public bool Read(int attempts = 1)
     {
+        string? text;
+        try { text = OwnFile.Read(FilePath, attempts); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            FileIsBusy = true;
+            // Once a change waits to be saved, that is what the user should know.
+            if (!IsUnsaved) Problem = $"Your saved settings can't be read right now, because another program is using the file or Windows does not allow it. The normal settings are used until then. The app keeps trying. ({FilePath})";
+            return false;
+        }
+        FileIsBusy = false;
+        Problem = null;
         try
         {
-            if (File.Exists(FilePath)) Current = JsonSerializer.Deserialize<Settings>(ReadPatiently(), Format) ?? new();
+            // The places that the app itself noted meanwhile don't count as the user's choice.
+            if (text != null) OwnFile.Fill(this, text, Format, skip: name => _changed.Contains(name) && !IsPlace(name));
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        catch (JsonException)
         {
-            Current = new() { FileIsUnread = true, Problem = $"Your saved settings could not be read, so the normal ones are used. Changing any setting saves a new file. ({FilePath})" };
+            _damaged = true;
+            Problem = $"The file with your settings is damaged, so the normal ones are used. When you change a setting, the damaged file is first copied to {Path.GetFileName(FilePath)}.damaged. ({FilePath})";
         }
+        _changed.Clear();
+        return true;
     }
 
-    // Reads the settings file. Another program, such as a virus scanner, may be using it for a moment, especially right
-    // after signing in to Windows. So it is tried up to five times within half a second.
-    private static string ReadPatiently()
-    {
-        for (int attempt = 1; ; attempt++)
-            try { return File.ReadAllText(FilePath); }
-            catch (Exception e) when (attempt < 5 && e is (IOException or UnauthorizedAccessException)) { Thread.Sleep(100); }
-    }
+    // Whether a setting only says where a window is, which the app also notes by itself.
+    public static bool IsPlace(string? name) => name is nameof(StripLeft) or nameof(StripTop) or nameof(StripWidth) or nameof(WindowPlace);
 
-    // WARNING: replaces the app's own settings file. The path is fixed and belongs to this app only, so no other
-    // file can be hit. The new text is written next to it first, so a crash halfway cannot damage the old one.
+    // WARNING: replaces the app's own settings file. The path is fixed and belongs to this app only, so no other file can be
+    // hit. It is only done once the old file has been read, or has been copied because it is damaged.
     public void Save()
     {
+        IsUnsaved = true;
+        if (FileIsBusy && !Read(attempts: 5))
+        {
+            Problem = $"Your change is not saved yet, because another program is using the settings file or Windows does not allow opening it. The app keeps trying. ({FilePath})";
+            return;
+        }
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath + ".new", JsonSerializer.Serialize(this, Format));
-            File.Move(FilePath + ".new", FilePath, overwrite: true);
+            if (_damaged) OwnFile.KeepDamaged(FilePath);
+            OwnFile.Write(FilePath, JsonSerializer.Serialize(this, Format));
             Problem = null;
-            FileIsUnread = false;
+            _damaged = IsUnsaved = false;
+            _changed.Clear();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            Problem = $"Your settings could not be saved, so they will be lost when you exit. Check that you can write to {Path.GetDirectoryName(FilePath)}.";
+            Problem = $"Your settings could not be saved, so they will be lost when you exit. Check that you can write to {Path.GetDirectoryName(FilePath)}. (Details: {e.Message})";
         }
     }
 
@@ -185,6 +205,7 @@ public sealed class Settings : INotifyPropertyChanged
     {
         if (EqualityComparer<T>.Default.Equals(old, value)) return;
         store(value);
+        _changed.Add(name);
         PropertyChanged?.Invoke(this, new(name));
     }
 
@@ -193,6 +214,7 @@ public sealed class Settings : INotifyPropertyChanged
     {
         if (EqualityComparer<T>.Default.Equals(field, value)) return;
         field = value;
+        _changed.Add(name);
         PropertyChanged?.Invoke(this, new(name));
     }
 }

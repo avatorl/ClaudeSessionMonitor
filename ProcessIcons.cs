@@ -19,6 +19,9 @@ public sealed class ProcessIcons
     // Program name -> the description in its file, for those that have one.
     private readonly Dictionary<string, string> _fullNames = new(StringComparer.OrdinalIgnoreCase);
 
+    // Programs whose file could not be found, with the processes that were tried. A process may simply have ended too soon.
+    private readonly Dictionary<string, HashSet<ProcessKey>> _notFound = new(StringComparer.OrdinalIgnoreCase);
+
     // The full name of a program, or nothing if its file has none or it has not been read yet.
     public string? FullNameOf(string name) => _fullNames.GetValueOrDefault(name);
 
@@ -29,13 +32,21 @@ public sealed class ProcessIcons
     // a while, so it runs separately.
     public async Task<bool> Load(IEnumerable<ProcessUse> programs)
     {
-        var missing = programs.Where(p => !_icons.ContainsKey(p.Name)).ToList();
+        // A program whose file was not found is tried again once it has a new process.
+        var missing = programs.Where(p => !_icons.ContainsKey(p.Name) || _notFound.TryGetValue(p.Name, out var tried) && !p.Processes.All(tried.Contains)).ToList();
         if (missing.Count == 0) return false;
-        foreach (var program in missing) _icons[program.Name] = null;
+        foreach (var program in missing)
+        {
+            _icons[program.Name] = null;
+            // Until the answer is there, so that nothing is read twice at a time.
+            _notFound[program.Name] = [.. program.Processes];
+        }
         var found = await Task.Run(() => missing.Select(p => (p.Name, File: Read(p.Processes))).ToList());
         foreach (var (name, file) in found)
         {
             _icons[name] = file.Icon;
+            // Found, so also a file without an icon need not be read again.
+            if (file.Found) _notFound.Remove(name);
             // A description that only repeats the file's name adds nothing.
             if (file.FullName.Length > 0 && !file.FullName.Equals(name, StringComparison.OrdinalIgnoreCase)
                 && !file.FullName.Equals(name + ".exe", StringComparison.OrdinalIgnoreCase)) _fullNames[name] = file.FullName;
@@ -44,14 +55,14 @@ public sealed class ProcessIcons
     }
 
     // The first icon and the description in the file of one of the program's processes.
-    private static (ImageSource? Icon, string FullName) Read(IReadOnlyList<ProcessKey> processes)
+    private static (bool Found, ImageSource? Icon, string FullName) Read(IReadOnlyList<ProcessKey> processes)
     {
         // A process can have ended meanwhile; a few others of the same program are then tried.
         string path = processes.Take(4).Select(p => ProcessDetails.PathOf(p.Id)).FirstOrDefault(file => file != "") ?? "";
         // 32 dots wide is shown at 16, which stays sharp on screens with larger scaling. This reads the file directly,
         // without loading parts of Explorer into the app.
-        if (path == "") return (null, "");
-        return (IconIn(path), DescriptionOf(path));
+        if (path == "") return (false, null, "");
+        return (true, IconIn(path), DescriptionOf(path));
     }
 
     // The description that Task Manager shows too, or an empty text if the file has none or can't be read.

@@ -58,12 +58,13 @@ public sealed class ProcessMeter : IDisposable
 
     // Processor time used so far by each process, at the last look.
     private Dictionary<(long Id, long Started), long> _times = [];
-    private readonly Dictionary<string, DateTime> _lastAbove = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Moment> _lastAbove = new(StringComparer.OrdinalIgnoreCase);
+    // When the last look was: by the normal clock, to compare with the start times of processes, and by the one that only
+    // runs forward, to measure how long ago it was.
     private long _lookedAt;
-    // For averaging the memory between two results: the sum of the looks in between, and how many there were.
-    private readonly Dictionary<string, long> _memorySum = new(StringComparer.OrdinalIgnoreCase);
-    private int _samples;
-    // The same for each single process, with the number of looks it was there.
+    private Moment _looked;
+    // For averaging the memory between two results: for each process the sum of the looks in between, and at how many of
+    // them it was there.
     private readonly Dictionary<ProcessKey, (long Sum, int Count)> _partMemory = [];
     // The window can ask to forget while a look runs elsewhere; this keeps the two apart.
     private readonly Lock _busy = new();
@@ -82,9 +83,7 @@ public sealed class ProcessMeter : IDisposable
 
     private void Forget()
     {
-        _memorySum.Clear();
         _partMemory.Clear();
-        _samples = 0;
         _times.Clear();
         _lastAbove.Clear();
         _lookedAt = 0;
@@ -109,14 +108,16 @@ public sealed class ProcessMeter : IDisposable
     {
         if (!Ask()) return [];
         long now = DateTime.UtcNow.Ticks;
+        var moment = Moment.Now;
+        long passed = (moment - _looked).Ticks;
         // A little early is fine: the looks don't come at exact seconds.
         // With a waiting time, the very first look only starts the measuring, so that every result is a full average.
         bool first = _lookedAt == 0;
-        bool report = first ? every == TimeSpan.Zero : now - _lookedAt >= every.Ticks - TimeSpan.TicksPerSecond / 2;
+        bool report = first ? every == TimeSpan.Zero : passed >= every.Ticks - TimeSpan.TicksPerSecond / 2;
         // The processor time all processors together had since the last look, in the same unit as the times below.
-        double available = _lookedAt == 0 ? 0 : (double)(now - _lookedAt) * Environment.ProcessorCount;
+        double available = _lookedAt == 0 ? 0 : (double)passed * Environment.ProcessorCount;
         var times = new Dictionary<(long, long), long>();
-        var programs = new Dictionary<string, (List<ProcessKey> Processes, long Time, long Memory, int Hung)>(StringComparer.OrdinalIgnoreCase);
+        var programs = new Dictionary<string, (List<ProcessKey> Processes, long Time, int Hung)>(StringComparer.OrdinalIgnoreCase);
         // Each process by itself: its program, the processor time it used since the last look, and its memory now.
         var single = new List<(string Name, ProcessKey Key, long Used, long Memory, bool Hung)>();
         var hung = HungProcesses();
@@ -143,18 +144,17 @@ public sealed class ProcessMeter : IDisposable
                 else if (_lookedAt != 0 && key.Item2 > 0 && DateTime.FromFileTimeUtc(key.Item2).Ticks >= _lookedAt) used = total;
                 // The memory only this process uses, as Task Manager shows it.
                 long memory = Marshal.ReadInt64(entry, 8);
-                if (!programs.TryGetValue(name, out var sum)) sum = (new(), 0, 0, 0);
+                if (!programs.TryGetValue(name, out var sum)) sum = (new(), 0, 0);
                 sum.Processes.Add(new(id, Marshal.ReadInt64(entry, 32)));
                 all[id] = (name, key.Item2, Marshal.ReadInt64(entry, 88));
                 single.Add((name, new(id, key.Item2), used, memory, hung.Contains(id)));
-                programs[name] = (sum.Processes, sum.Time + used, sum.Memory + memory, sum.Hung + (hung.Contains(id) ? 1 : 0));
+                programs[name] = (sum.Processes, sum.Time + used, sum.Hung + (hung.Contains(id) ? 1 : 0));
             }
             int next = Marshal.ReadInt32(entry);
             if (next == 0) break;
             entry += next;
         }
         Alive = programs.Values.SelectMany(p => p.Processes).ToHashSet();
-        _samples++;
         if (!ReadGpu) CloseGpu();
         else _gpu ??= new();
         if (!report)
@@ -162,8 +162,7 @@ public sealed class ProcessMeter : IDisposable
             // Windows itself averages the graphics use between two looks, so in between nothing needs to be read.
             if (_gpu is { Started: false }) _gpu.Start();
             // Only the memory is added up. The processor times stay those of the last result, or of the first look.
-            if (first) (_times, _lookedAt) = (times, now);
-            foreach (var (name, sum) in programs) _memorySum[name] = _memorySum.GetValueOrDefault(name) + sum.Memory;
+            if (first) (_times, _lookedAt, _looked) = (times, now, moment);
             foreach (var one in single)
             {
                 var (memory, looks) = _partMemory.GetValueOrDefault(one.Key);
@@ -171,8 +170,6 @@ public sealed class ProcessMeter : IDisposable
             }
             return null;
         }
-        foreach (var (name, sum) in programs.ToList())
-            programs[name] = sum with { Memory = (_memorySum.GetValueOrDefault(name) + sum.Memory) / _samples };
         // The graphics use since the last result, and the graphics memory as it is now.
         var gpu = _gpu?.Read();
         Gpu = gpu?.Totals;
@@ -188,23 +185,20 @@ public sealed class ProcessMeter : IDisposable
                 Gpu = gpu is { } known ? known.Processes.GetValueOrDefault(one.Key.Id, GpuShare.None) : null,
             };
         }, StringComparer.OrdinalIgnoreCase);
-        _memorySum.Clear();
         _partMemory.Clear();
-        _samples = 0;
-        _times = times;
-        _lookedAt = now;
+        (_times, _lookedAt, _looked) = (times, now, moment);
 
-        var time = new DateTime(now, DateTimeKind.Utc);
         var shown = new List<ProcessUse>();
         foreach (var (name, sum) in programs)
         {
             double? cpu = available > 0 ? Math.Min(100, sum.Time * 100 / available) : null;
-            long memory = sum.Memory;
             var own = parts[name].ToList();
+            // The program is the sum of its processes, so that the lines of an expanded program add up.
+            long memory = own.Sum(part => part.Memory);
             var use = new ProcessUse(name, sum.Processes.Count, cpu, memory, sum.Hung, sum.Processes) { Parts = own }.WithGpu(own);
-            if (cpu > LeastCpu || memory > LeastMemory || use.Gpu > LeastCpu) _lastAbove[name] = time;
+            if (cpu > LeastCpu || memory > LeastMemory || use.Gpu > LeastCpu) _lastAbove[name] = moment;
             // A program that does not respond is always listed, however little it uses.
-            bool listed = sum.Hung > 0 || (_lastAbove.TryGetValue(name, out var above) && time - above <= Linger);
+            bool listed = sum.Hung > 0 || (_lastAbove.TryGetValue(name, out var above) && moment - above <= Linger);
             shown.Add(use with { Listed = listed });
         }
         return shown;

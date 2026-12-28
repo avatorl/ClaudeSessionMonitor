@@ -39,14 +39,14 @@
         <DockPanel>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                 <!-- Middle part: a click opens the statistics. -->
-                <Border x:Name="StatisticsPart" Style="{StaticResource Part}" ToolTip="Click for the token statistics" AutomationProperties.Name="Statistics">
+                <Border x:Name="StatisticsPart" Style="{StaticResource Part}" ToolTip="Click for Claude Usage: tokens and cost" AutomationProperties.Name="Claude Usage">
                     <StackPanel Orientation="Horizontal">
                         <Border Width="1" Background="{DynamicResource Line}" Margin="0,7,0,7" />
                         <TextBlock Text="&#xE9D2;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{DynamicResource SizeSmall}" VerticalAlignment="Center" Margin="14,0,14,0" />
                     </StackPanel>
                 </Border>
                 <!-- Right part: a click opens the list of processes. -->
-                <Border x:Name="UsagePart" Style="{StaticResource Part}" Padding="8,0,0,0" ToolTip="Click for the list of processes">
+                <Border x:Name="UsagePart" Typography.NumeralAlignment="Tabular" Style="{StaticResource Part}" Padding="8,0,0,0" ToolTip="Click for the list of processes">
                     <StackPanel Orientation="Horizontal">
                         <Border Width="1" Background="{DynamicResource Line}" Margin="0,7,8,7" />
                         <StackPanel x:Name="Cpu" Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,14,0" Visibility="Collapsed" ToolTip="Processor use of the whole PC">
@@ -92,7 +92,7 @@
             <!-- Left part: a click opens the list of sessions. -->
             <Border Style="{StaticResource Part}" Padding="14,0,0,0">
             <DockPanel>
-            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Typography.NumeralAlignment="Tabular">
                 <!-- A robot tells this strip from the one of the user's other app. It has no colour, because colour means status. -->
                 <TextBlock Text="&#xE99A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{DynamicResource SizeTitle}" VerticalAlignment="Center" ToolTip="Claude Session Monitor" />
                 <Border Width="1" Background="{DynamicResource Line}" Margin="12,7,12,7" />

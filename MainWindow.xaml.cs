@@ -21,7 +21,7 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<Row> _rows = [];
     private Snapshot _snapshot = Snapshot.Empty;
     private string _message = "";
-    private DateTime _messageUntil;
+    private Moment _messageUntil;
     // Where the app itself put the window. While it is still there, the user has not moved it.
     private Area? _putAt;
     // Set when the monitors changed while the window was open: Windows may have moved it, so its place is not the user's choice.
@@ -49,7 +49,7 @@ public partial class MainWindow : Window
         System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.NumericOrdering);
     // When the values in the list were taken, and when the camera button was pressed. It releases itself after a minute;
     // the hourglass stays as it is until the user changes it.
-    private DateTime _refreshed, _pressedAt;
+    private Moment _refreshed, _pressedAt;
     // Whether the hourglass was pressed before the camera took over, so that it comes back afterwards.
     private bool _slowBeforePause;
     // Whether the values shown are those of one second, as in the first 10 seconds.
@@ -65,6 +65,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        ShowWays();
+        ((FrameworkElement)Bottom.Parent).SizeChanged += BottomSizeChanged;
         List.ItemsSource = _rows;
         ProcessList.ItemsSource = _processes;
         Statistics.RunningNames = () => _snapshot.Sessions.GroupBy(s => s.SessionId).ToDictionary(g => g.Key, g => g.First().Name);
@@ -107,8 +109,12 @@ public partial class MainWindow : Window
         // The version comes from the project file, through the app itself.
         VersionLink.Content = $"Version {typeof(App).Assembly.GetName().Version?.ToString(3)}";
         // Press the choice buttons that match the saved settings.
-        foreach (RadioButton b in ThemeChoices.Children) b.IsChecked = (string)b.Tag == Settings.Current.Theme.ToString();
-        foreach (RadioButton b in ShortcutChoices.Children) b.IsChecked = (string)b.Tag == Settings.Current.Shortcut.ToString();
+        ShowChoices();
+        // The settings file can be busy at the start and then be read later.
+        Settings.Current.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(Settings.Theme) or nameof(Settings.Shortcut)) ShowChoices();
+        };
         SourceInitialized += (_, _) =>
         {
             var source = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)!;
@@ -118,6 +124,13 @@ public partial class MainWindow : Window
             source.AddHook(RememberAfterMove);
             Theme.ApplyGlass(this);
         };
+    }
+
+    // Presses the choice buttons in the settings that match what is chosen.
+    private void ShowChoices()
+    {
+        foreach (RadioButton b in ThemeChoices.Children) b.IsChecked = (string)b.Tag == Settings.Current.Theme.ToString();
+        foreach (RadioButton b in ShortcutChoices.Children) b.IsChecked = (string)b.Tag == Settings.Current.Shortcut.ToString();
     }
 
     private static App App => (App)Application.Current;
@@ -298,6 +311,7 @@ public partial class MainWindow : Window
             // Among the processes, the pies show the processor and memory use.
             Usage.Visibility = sessions;
             Heading.Text = value ? "Processes" : "Claude Session Monitor";
+            ShowWays();
             LetListRun();
             // It also always opens with only the programs that use much.
             All.IsChecked = false;
@@ -339,17 +353,20 @@ public partial class MainWindow : Window
             if (_showsStatistics == value) return;
             _showsStatistics = value;
             Statistics.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+            ToStatistics.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
+            ShowWays();
             if (ShowsProcesses) return;
             var sessions = value ? Visibility.Collapsed : Visibility.Visible;
-            List.Visibility = NewSession.Visibility = Reopen.Visibility = Usage.Visibility = sessions;
+            // The processor and memory use stay, as the way to the processes.
+            List.Visibility = NewSession.Visibility = Reopen.Visibility = sessions;
             Back.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
-            Heading.Text = value ? "Statistics" : "Claude Session Monitor";
+            Heading.Text = value ? "Claude Usage" : "Claude Session Monitor";
             Refresh();
         }
     }
 
     // Shows the newest look at the processes, the biggest first. Rows are reused so that scrolling stays put.
-    public void ShowProcesses(List<ProcessUse> processes, bool sortOnly = false, bool quick = false, DateTime? taken = null, int seconds = 1)
+    public void ShowProcesses(List<ProcessUse> processes, bool sortOnly = false, bool quick = false, Moment? taken = null, int seconds = 1)
     {
         // A list that is still empty takes the first values even while paused, so that there is something to look at.
         if (!ShowsProcesses || (Paused && _processes.Count > 0)) return;
@@ -359,7 +376,7 @@ public partial class MainWindow : Window
         // Sorting by another column shows the same values again, so their age stays.
         if (!sortOnly)
         {
-            (_refreshed, _quickValues) = (taken ?? DateTime.UtcNow, quick);
+            (_refreshed, _quickValues) = (taken ?? Moment.Now, quick);
             // Says above the processor column how long the values are an average of.
             CpuSpan.Text = $"{seconds}s avg";
         }
@@ -439,7 +456,12 @@ public partial class MainWindow : Window
     }
 
     // The cross in the search field: shows the whole list again.
-    private void ClearSearchClicked(object sender, RoutedEventArgs e) => Search.Text = "";
+    private void ClearSearchClicked(object sender, RoutedEventArgs e)
+    {
+        // The button goes away with the text, so the keyboard returns to the field.
+        if (ClearSearch.IsKeyboardFocused) Search.Focus();
+        Search.Text = "";
+    }
 
     private void ShowRows(List<ProcessUse> processes)
     {
@@ -468,6 +490,8 @@ public partial class MainWindow : Window
         // The expanded program's processes follow its own line. They are not part of what fills the bars or adds up.
         int open = wanted.FindIndex(p => p.Name == _open && p.Count > 1 && p.Parts.Count > 0);
         if (open >= 0) wanted.InsertRange(open + 1, PartLines(wanted[open]));
+        // If the line with the keyboard goes, the last one gets it.
+        int focused = Keyboard.FocusedElement is ProcessLine { DataContext: ProcessRow row } ? _processes.IndexOf(row) : -1;
         while (_processes.Count > wanted.Count) _processes.RemoveAt(_processes.Count - 1);
         while (_processes.Count < wanted.Count) _processes.Add(new ProcessRow());
         var sessions = SessionNames();
@@ -475,6 +499,7 @@ public partial class MainWindow : Window
             wanted[i] is { Label: null, Processes.Count: > 0 } program ? _icons.Of(program.Name) : null, All.IsChecked == true,
             wanted[i] is { Label: null, Processes.Count: > 0 } named && Shown(named.Name) is var full && full != named.Name ? full : null,
             Starters.Of(wanted[i].Name, wanted[i].Parts, sessions, Shown), _files, _starters);
+        if (focused >= _processes.Count) FocusLine(_processes.Count - 1);
         ShowSummary();
     }
 
@@ -538,11 +563,85 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    // A click on a name brings that program's window to the front; with several windows, each click shows the next one.
-    private async void NameClicked(object sender, MouseButtonEventArgs e)
+    // The process list with the keyboard: up and down (also a page, or to the start or end), right and left to expand and
+    // close a program, and Enter to show its window.
+    private void ProcessKeyPressed(object sender, KeyEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: ProcessRow { Gone: false, Use: { Processes.Count: > 0 } use } }) return;
+        if (Keyboard.FocusedElement is not ProcessLine { DataContext: ProcessRow { Use: { } use } row } line) return;
+        int at = _processes.IndexOf(row), page = Math.Max(1, (int)(ProcessList.ActualHeight / Math.Max(1, line.ActualHeight)) - 1);
+        if (Keyboard.Modifiers != ModifierKeys.None) return;
+        if (e.Key == Key.Down) FocusLine(at + 1);
+        else if (e.Key == Key.Up) FocusLine(at - 1);
+        else if (e.Key == Key.PageDown) FocusLine(at + page);
+        else if (e.Key == Key.PageUp) FocusLine(at - page);
+        else if (e.Key == Key.Home) FocusLine(0);
+        else if (e.Key == Key.End) FocusLine(_processes.Count - 1);
+        else if (e.Key == Key.Enter) ShowWindowOf(row);
+        else if (e.Key == Key.Right)
+        {
+            if (row.Arrow.Length > 0 && _open != use.Name)
+            {
+                _open = use.Name;
+                Render();
+            }
+        }
+        // Also from one of the processes of the expanded program, back to the program's own line.
+        else if (e.Key == Key.Left)
+        {
+            if (_open == use.Name)
+            {
+                int program = _processes.ToList().FindIndex(r => r.Use?.Name == use.Name && !r.IsPart);
+                _open = null;
+                Render();
+                FocusLine(program);
+            }
+        }
+        else return;
         e.Handled = true;
+    }
+
+    // The menu key, or Shift+F10, offers for the line with the keyboard what a right click offers. The mouse gets here too, but
+    // with a place inside the line, and has its own method (ProcessRightClicked).
+    private void ProcessMenuAsked(object sender, ContextMenuEventArgs e)
+    {
+        if (e.CursorLeft >= 0 || sender is not ProcessLine { DataContext: ProcessRow row } line) return;
+        e.Handled = true;
+        var items = LineMenu(row);
+        if (items.Count > 0) new ContextMenu { PlacementTarget = line, Placement = PlacementMode.Bottom, ItemsSource = items }.IsOpen = true;
+    }
+
+    // Gives the keyboard to a line of the process list, and scrolls there if needed. Only the lines in view exist.
+    private void FocusLine(int index)
+    {
+        if (_processes.Count == 0) return;
+        index = Math.Clamp(index, 0, _processes.Count - 1);
+        (Inside<VirtualizingStackPanel>(ProcessList))?.BringIndexIntoViewPublic(index);
+        ProcessList.UpdateLayout();
+        if (ProcessList.ItemContainerGenerator.ContainerFromIndex(index) is { } place) Inside<ProcessLine>(place)?.Focus();
+
+        // The first part of this kind within another.
+        static T? Inside<T>(DependencyObject whole) where T : class
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(whole); i++)
+            {
+                var part = VisualTreeHelper.GetChild(whole, i);
+                if (part as T is { } found || (found = Inside<T>(part)) != null) return found;
+            }
+            return null;
+        }
+    }
+
+    // A click on a name brings that program's window to the front; with several windows, each click shows the next one.
+    private void NameClicked(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: ProcessRow { Gone: false, Use.Processes.Count: > 0 } row }) return;
+        e.Handled = true;
+        ShowWindowOf(row);
+    }
+
+    private async void ShowWindowOf(ProcessRow row)
+    {
+        if (row is not { Gone: false, Use: { Processes.Count: > 0 } use }) return;
         var ids = use.Processes.Select(p => p.Id).ToHashSet();
         var windows = AppWindows.List().Where(w => ids.Contains(w.ProcessId)).ToList();
         if (windows.Count == 0)
@@ -585,7 +684,7 @@ public partial class MainWindow : Window
     {
         if (Paused)
         {
-            _pressedAt = DateTime.UtcNow;
+            _pressedAt = Moment.Now;
             _slowBeforePause = Slow;
             Snail.IsChecked = false;
         }
@@ -610,7 +709,7 @@ public partial class MainWindow : Window
     // Called about once a second: releases the camera after a minute, and counts the age of the values up.
     public void Tick()
     {
-        if (Paused && DateTime.UtcNow - _pressedAt >= LongestPress) Resume();
+        if (Paused && Moment.Now - _pressedAt >= LongestPress) Resume();
         ShowAge();
     }
 
@@ -618,7 +717,7 @@ public partial class MainWindow : Window
     {
         Age.Visibility = Paused || Slow ? Visibility.Visible : Visibility.Collapsed;
         if (Age.Visibility != Visibility.Visible) return;
-        var now = DateTime.UtcNow;
+        var now = Moment.Now;
         if (_refreshed == default)
         {
             Age.Text = "Measuring";
@@ -655,8 +754,18 @@ public partial class MainWindow : Window
     // A right click on a line of the process list opens the menu that fits the line.
     private void ProcessRightClicked(object sender, MouseButtonEventArgs e)
     {
-        if (sender is not FrameworkElement { DataContext: ProcessRow { Use: { } use } line } row) return;
+        if (sender is not FrameworkElement { DataContext: ProcessRow line } row) return;
+        var items = LineMenu(line);
+        if (items.Count == 0) return;
+        OpenMenuAtMouse(row, items);
+        e.Handled = true;
+    }
+
+    // What the menu of a line offers; nothing if there is nothing to do with it.
+    private List<MenuItem> LineMenu(ProcessRow line)
+    {
         List<MenuItem> items = [];
+        if (line.Use is not { } use) return items;
         // "SMALL PROCESSES", for all programs together or within one: the same as clicking "click to see all".
         if (use.Combined || use.Name == ProcessMeter.Others)
             items.Add(MenuEntry("Show all processes", "", () => All.IsChecked = true));
@@ -668,9 +777,7 @@ public partial class MainWindow : Window
         // A closed program has nothing left to stop or to ask about.
         else if (!line.Gone && use.Processes.Count > 0)
             items = ProgramMenu(use);
-        if (items.Count == 0) return;
-        OpenMenuAtMouse(row, items);
-        e.Handled = true;
+        return items;
     }
 
     // The menu of one program, or of one process of an expanded program: ask about it, or stop it.
@@ -914,6 +1021,7 @@ public partial class MainWindow : Window
     }
 
     private void UsageClicked(object sender, RoutedEventArgs e) => App.ShowProcesses();
+    private void ToStatisticsClicked(object sender, RoutedEventArgs e) => App.ShowStatistics();
 
     private void ProcessesResized(object sender, SizeChangedEventArgs e) => FitColumns();
 
@@ -1099,13 +1207,65 @@ public partial class MainWindow : Window
     private bool IsShown(AgentInfo a) =>
         Settings.Current.ShowAllFinished || a.IsRecent(DateTime.UtcNow, TimeSpan.FromMinutes(Settings.Current.KeepEndedMinutes));
 
-    // Fills the bottom line: a recent message or problem if there is one, otherwise the totals.
+    // Which way the buttons to the other views point. The views stand in a row, as it were: from the usage the sessions are to
+    // the left and the processes to the right, and from the processes the usage is to the left and the sessions to the right.
+    private void ShowWays()
+    {
+        ToStatistics.Content = ShowsProcesses ? "←  Claude Usage" : "Claude Usage  →";
+        Back.Content = ShowsProcesses ? "Claude Sessions  →" : "←  Claude Sessions";
+        // The totals belong to the sessions. The other views have a text in their place, which can take all the room there is.
+        bool sessions = !ShowsProcesses && !ShowsStatistics;
+        Counts.Visibility = sessions ? Visibility.Visible : Visibility.Collapsed;
+        Grid.SetRow(Summary, sessions ? 0 : 2);
+        Grid.SetColumnSpan(Summary, sessions ? 5 : 3);
+        // Once the new texts have their sizes.
+        Dispatcher.BeginInvoke(FitBottom, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private void BottomSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.WidthChanged) FitBottom();
+    }
+
+    // Puts the buttons for closed and new sessions beside the totals, or on a line of their own above them if the window is
+    // too narrow for that. If it is still too narrow, the way to the usage goes to that line as well, at its right end.
+    private void FitBottom()
+    {
+        // The widths are those of the last layout; when one changes, this runs again. The margins set below are left out and
+        // counted as they are side by side, or the two arrangements could keep swapping at a width between them.
+        static double Width(FrameworkElement part) =>
+            part.Visibility == Visibility.Visible ? part.DesiredSize.Width - part.Margin.Left - part.Margin.Right : 0;
+        double buttons = Width(SessionButtons) + 4, needed = Width(Counts) + buttons + Width(Ways) + 12 + Usage.DesiredSize.Width;
+        // The room comes from what the bottom stands in: its own width would grow with what doesn't fit. Before the window has a
+        // width, there is assumed to be room.
+        double room = ((FrameworkElement)Bottom.Parent).ActualWidth - Bottom.Margin.Left - Bottom.Margin.Right;
+        bool wide = room <= 0 || needed <= room;
+        Grid.SetRow(SessionButtons, wide ? 2 : 1);
+        Grid.SetColumn(SessionButtons, wide ? 1 : 0);
+        Grid.SetColumnSpan(SessionButtons, wide ? 1 : 5);
+        bool tight = Counts.Visibility == Visibility.Visible && !wide && needed - buttons > room;
+        Grid.SetRow(Ways, tight ? 1 : 2);
+        Grid.SetColumn(Ways, tight ? 2 : 3);
+        Grid.SetColumnSpan(Ways, tight ? 3 : 1);
+        Ways.HorizontalAlignment = HorizontalAlignment.Right;
+        Ways.Margin = tight ? new(12, 0, 0, 4) : new(12, 0, 0, -4);
+        // The buttons have some empty room around their text, which is taken back at the left and bottom to line up with the rest.
+        SessionButtons.Margin = wide ? new(4, 0, 0, -4) : new(-6, 0, 0, 4);
+    }
+
+    // Fills the bottom: the totals in two lines, and a recent message or problem, or what the other views have to say.
     private void ShowSummary()
     {
         var t = _snapshot.Totals;
         int all = _snapshot.Sessions.Count;
-        Summary.Text = DateTime.UtcNow < _messageUntil ? _message
-            : ShowsStatistics ? "From Claude Code's logs on this PC. It deletes old logs after some weeks."
+        SessionCount.Text = Count(all, "session");
+        AgentCount.Text = $"{Count(t.Agents, "agent")} running";
+        WorkingCount.Text = $"{t.Working} working";
+        NeedsYouCount.Text = $"{t.NeedsYou} {(t.NeedsYou == 1 ? "needs" : "need")} you";
+        StoppedCount.Text = $"{t.Stopped} stopped";
+        StoppedCount.Visibility = t.Stopped > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Summary.Text = Moment.Now < _messageUntil ? _message
+            : ShowsStatistics ? "From Claude Code's logs on this PC. The numbers are kept, also after it deletes its logs."
             : ShowsProcesses && Paused ? "Paused. Press Esc or click to continue."
             : ShowsProcesses && Sought.Length > 0 ? (_processes.Count > 0 ? "Press Esc to show the whole list again." : $"No program's name contains \"{Sought}\".")
             : ShowsProcesses && Mine.IsChecked == true ? (_processes.Count == 0 ? "None of your apps is running. " : "Only your own apps. ") + (_charts ? "The pies show the whole PC." : WholePc)
@@ -1114,15 +1274,9 @@ public partial class MainWindow : Window
             // Programs share graphics memory, and the GPU has parts that work side by side, so those lines have no fixed sum.
             : ShowsProcesses && _gpuCharts ? "CPU and RAM rows add up to the used part of the pies (+/- rounding). GPU rows don't, because programs share it."
             : ShowsProcesses ? "Rows add up to the used part of the pies (+/- rounding)."
-            : _snapshot.Problem != null && all > 0 ? _snapshot.Problem
-            : string.Join("  ·  ", new[]
-            {
-                Count(all, "session"),
-                $"{t.Working} working",
-                $"{t.NeedsYou} {(t.NeedsYou == 1 ? "needs" : "need")} you",
-                t.Stopped > 0 ? $"{t.Stopped} stopped" : "",
-                $"{Count(t.Agents, "agent")} running",
-            }.Where(part => part != ""));
+            : _snapshot.Problem != null && all > 0 ? _snapshot.Problem : "";
+        // Without a text, no empty line stays above the totals.
+        Summary.Visibility = Summary.Text == "" ? Visibility.Collapsed : Visibility.Visible;
     }
 
     // The use of the whole PC in words, for a window too narrow for the pies.
@@ -1202,7 +1356,7 @@ public partial class MainWindow : Window
     public void Say(string message)
     {
         _message = message;
-        _messageUntil = DateTime.UtcNow.AddSeconds(8);
+        _messageUntil = Moment.Now + TimeSpan.FromSeconds(8);
         ShowSummary();
     }
 
@@ -1244,8 +1398,18 @@ public partial class MainWindow : Window
     }
 
     // Shows a menu next to a button: above it for those in the bottom line, below it in the settings.
-    private static void OpenMenu(Button button, IEnumerable<MenuItem> entries, PlacementMode side = PlacementMode.Top) =>
-        new ContextMenu { PlacementTarget = button, Placement = side, ItemsSource = entries.ToList() }.IsOpen = true;
+    private static void OpenMenu(Button button, IEnumerable<MenuItem> entries, PlacementMode side = PlacementMode.Top)
+    {
+        var menu = new ContextMenu { PlacementTarget = button, Placement = side, ItemsSource = entries.ToList() };
+        // Above a button, both start at the left. On many PCs Windows would line up their right ends instead, and as these
+        // buttons stand at the left of the window, a wide menu would then reach far out of it.
+        if (side == PlacementMode.Top)
+        {
+            menu.Placement = PlacementMode.Custom;
+            menu.CustomPopupPlacementCallback = (size, _, _) => [new(new(0, -size.Height), PopupPrimaryAxis.Horizontal)];
+        }
+        menu.IsOpen = true;
+    }
 
     // Opens a menu where the mouse is, for a right click.
     private static void OpenMenuAtMouse(UIElement target, List<MenuItem> entries) =>
@@ -1309,8 +1473,8 @@ public partial class MainWindow : Window
         if (ctrl && (e.Key is Key.OemPlus or Key.Add)) Settings.Current.FontSize++;
         else if (ctrl && (e.Key is Key.OemMinus or Key.Subtract)) Settings.Current.FontSize--;
         else if (ctrl && number == 0) Settings.Current.FontSize = Settings.NormalFont;
-        // While typing in the search field, the keys belong to the text. Esc is the exception; see below.
-        else if (Search.IsKeyboardFocused && e.Key != Key.Escape) return;
+        // While typing in a text field, the keys belong to the text. Esc is the exception; see below.
+        else if (Keyboard.FocusedElement is System.Windows.Controls.TextBox && e.Key != Key.Escape) return;
         // Keys that act on the session list do nothing while the processes are shown.
         else if ((ShowsProcesses || ShowsStatistics) && e.Key == Key.Back) BackClicked(sender, e);
         else if ((ShowsProcesses || ShowsStatistics) && e.Key is not (Key.Escape or Key.A)) return;

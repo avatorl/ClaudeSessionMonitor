@@ -33,7 +33,7 @@ public partial class StripWindow : Window
     public StripBand? Band { get; set; }
 
     private string _message = "";
-    private DateTime _messageUntil;
+    private Moment _messageUntil;
     // Everything visible at the last drawing, to notice whether anything changed.
     private object? _shown;
     private long _appearedAt;
@@ -70,7 +70,7 @@ public partial class StripWindow : Window
         // if it is the only one working; with more, naming one would be arbitrary, so the text says how many there are.
         var attention = ((App)Application.Current).Attention();
         var working = _snapshot.Sessions.Where(s => s.State == SessionState.Working).ToList();
-        bool message = DateTime.UtcNow < _messageUntil;
+        bool message = Moment.Now < _messageUntil;
         bool alert = attention.Count > 0 && !message;
         bool alertIsError = alert && attention[0].State == SessionState.Stopped;
         string text = message ? _message
@@ -137,7 +137,7 @@ public partial class StripWindow : Window
     public void Say(string message)
     {
         _message = message;
-        _messageUntil = DateTime.UtcNow.AddSeconds(8);
+        _messageUntil = Moment.Now + TimeSpan.FromSeconds(8);
         if (IsVisible) Refresh();
     }
 

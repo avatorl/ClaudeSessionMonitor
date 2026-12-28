@@ -74,12 +74,12 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <!-- A button that looks like text. It is blue only while the mouse is on it. It never takes the keyboard focus,
-             so a click leaves the keyboard in the list; the N and R keys do the same as the two buttons.
+        <!-- A button that looks like text. It is blue only while the mouse is on it. The Tab key reaches it, but a click leaves
+             the keyboard in the list (KeyFocus.cs); the N and R keys do the same as the two buttons.
              The transparent background makes the space around the letters clickable too. -->
         <Style x:Key="TextButton" TargetType="Button">
             <Setter Property="FontSize" Value="{DynamicResource SizeSmall}" />
-            <Setter Property="Focusable" Value="False" />
+            <Setter Property="local:KeyFocus.On" Value="True" /><Setter Property="FocusVisualStyle" Value="{StaticResource KeyRing}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -98,7 +98,7 @@
         <!-- A button with an icon that stays pressed, and blue, until it is clicked again. -->
         <Style x:Key="PressButton" TargetType="ToggleButton">
             <Setter Property="Foreground" Value="{DynamicResource Text}" /><Setter Property="FontSize" Value="{DynamicResource SizeTitle}" />
-            <Setter Property="Focusable" Value="False" /><Setter Property="Cursor" Value="Hand" />
+            <Setter Property="local:KeyFocus.On" Value="True" /><Setter Property="FocusVisualStyle" Value="{StaticResource KeyRing}" /><Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ToggleButton">
@@ -194,9 +194,10 @@
             <ScrollViewer x:Name="SettingsPanel" DockPanel.Dock="Top" Visibility="Collapsed" MaxHeight="492" VerticalScrollBarVisibility="Auto">
                 <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="18,12,18,10">
                     <Grid>
+                        <Grid.Resources><BooleanToVisibilityConverter x:Key="Shown" /></Grid.Resources>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition /></Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
-                            <RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition />
+                            <RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition Height="Auto" /><RowDefinition />
                         </Grid.RowDefinitions>
                         <TextBlock Style="{StaticResource Label}" Text="Colours" />
                         <DockPanel Grid.Column="1">
@@ -266,12 +267,32 @@
                             <Button x:Name="ClearMyApps" DockPanel.Dock="Right" Content="Clear" Style="{StaticResource PlainButton}" AutomationProperties.Name="Clear my apps folder" Click="ClearMyAppsClicked" />
                             <TextBlock x:Name="MyAppsFolderText" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,12,0" />
                         </DockPanel>
-                        <WrapPanel Grid.Row="10" Grid.ColumnSpan="2" Margin="0,6,0,0">
+                        <!-- Only with AI assistance: what the user wants of the session categories. The grey example goes away on typing. -->
+                        <TextBlock x:Name="HintsLabel" Visibility="{Binding AiAssistance, Converter={StaticResource Shown}}" Grid.Row="10" Style="{StaticResource Label}" Text="Category wishes" />
+                        <Grid x:Name="HintsField" Visibility="{Binding AiAssistance, Converter={StaticResource Shown}}" Grid.Row="10" Grid.Column="1" Margin="0,6,0,4"
+                              ToolTip="Your own wishes for naming and grouping sessions. They are sent to Claude with the titles. Then click Recategorize all in Claude Usage.">
+                            <TextBox x:Name="Hints" Text="{Binding CategoryHints, UpdateSourceTrigger=PropertyChanged, Delay=700}" AcceptsReturn="True" TextWrapping="Wrap"
+                                     MinLines="2" MaxLines="6" VerticalScrollBarVisibility="Auto" Padding="4,3" MaxLength="2000"
+                                     Background="Transparent" BorderBrush="{DynamicResource Line}" Foreground="{DynamicResource Text}" CaretBrush="{DynamicResource Text}"
+                                     FontSize="{DynamicResource SizeSmall}" AutomationProperties.Name="Category wishes" />
+                            <TextBlock IsHitTestVisible="False" Margin="8,4,8,4" TextWrapping="Wrap" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}"
+                                       Text="For example: Put everything about cooking, whatever the dish, into &quot;Recipes&quot;. Call work on my website &quot;Website&quot;.">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Text, ElementName=Hints}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                        <WrapPanel Grid.Row="11" Grid.ColumnSpan="2" Margin="0,6,0,0">
                             <CheckBox Content="Start with Windows" IsChecked="{Binding StartWithWindows}" ToolTip="Opens as the small strip when you sign in" />
                             <CheckBox Content="Always on top" IsChecked="{Binding AlwaysOnTop}" />
                             <CheckBox Content="Keep space for the strip" IsChecked="{Binding KeepSpace}" ToolTip="Maximized and new windows start below the strip instead of behind it" />
                             <CheckBox Content="Show GPU use" IsChecked="{Binding ShowGpu}" ToolTip="Adds the graphics processor and its memory to the process list when the window is wide enough. While this is off, they are not measured." />
-                            <CheckBox Content="AI assistance in statistics" IsChecked="{Binding AiAssistance}" ToolTip="Lets the statistics ask Claude Haiku to group your sessions and to look up model prices, to show cost in dollars. Grouping sends session titles and folder names to Anthropic. It counts against your plan." />
+                            <CheckBox Content="AI assistance in Claude Usage" IsChecked="{Binding AiAssistance}" ToolTip="Lets the Claude Usage view ask Claude Haiku to group your sessions and to look up model prices, to show cost in dollars. Grouping sends session titles and folder names to Anthropic. It counts against your plan." />
                             <CheckBox Content="Collapse after switching to a session" IsChecked="{Binding CollapseAfterSwitch}" />
                             <CheckBox Content="Show all ended agents" IsChecked="{Binding ShowAllFinished}" ToolTip="Keeps ended agents in the list for as long as their session is open" />
                         </WrapPanel>
@@ -296,11 +317,19 @@
                     </ControlTemplate>
                 </Button.Template>
             </Button>
-            <!-- Bottom line: totals or a message on the left, the buttons for new and closed sessions and the processor and memory use on the right. -->
-            <DockPanel DockPanel.Dock="Bottom" Margin="18,8,18,12">
+            <!-- The bottom, from left to right: the totals in two lines, the buttons for closed and new sessions, the way to the other
+                 views, and the processor and memory use. A message stands above it, or in place of the totals in the other views. In a
+                 narrow window the two session buttons get a line of their own (FitBottom). -->
+            <Grid x:Name="Bottom" DockPanel.Dock="Bottom" Margin="18,8,18,12">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
                 <!-- Processor and memory use stand above each other, because a narrow window has no room for both side by side. -->
                 <!-- A click shows the processes, as the same numbers in the strip do. It lights up under the mouse. -->
-                <Button x:Name="Usage" Foreground="{DynamicResource Text}" DockPanel.Dock="Right" VerticalAlignment="Bottom" Margin="10,0,-6,-4" Cursor="Hand" Focusable="False" Click="UsageClicked"
+                <Button x:Name="Usage" Grid.Row="2" Grid.Column="4" SizeChanged="BottomSizeChanged" Foreground="{DynamicResource Text}" VerticalAlignment="Bottom" Margin="10,0,-6,-4" Cursor="Hand" local:KeyFocus.On="True" FocusVisualStyle="{StaticResource KeyRing}" Typography.NumeralAlignment="Tabular" Click="UsageClicked"
                         ToolTip="Click for the list of processes" AutomationProperties.Name="Processes">
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
@@ -331,17 +360,39 @@
                         </StackPanel>
                     </StackPanel>
                 </Button>
-                <Button x:Name="NewSession" DockPanel.Dock="Right" VerticalAlignment="Bottom" Margin="4,0,0,-4" Cursor="Hand" Click="NewSessionClicked"
-                        ToolTip="Start Claude in a new Windows Terminal window (N)" AutomationProperties.Name="New session"
-                        Content="+  New session" Style="{StaticResource TextButton}" />
-                <Button x:Name="Reopen" DockPanel.Dock="Right" VerticalAlignment="Bottom" Margin="16,0,0,-4" Cursor="Hand" Click="ReopenClicked"
-                        ToolTip="Open a closed session again in a new Windows Terminal window (R)" AutomationProperties.Name="Reopen session"
-                        Content="↺  Reopen session" Style="{StaticResource TextButton}" />
-                <!-- Only there while the processes or the statistics are shown, in place of the two buttons above. -->
-                <Button x:Name="Back" DockPanel.Dock="Right" VerticalAlignment="Bottom" Margin="16,0,0,-4" Cursor="Hand" Click="BackClicked" Visibility="Collapsed"
-                        ToolTip="Show the Claude sessions again (Backspace)" Content="←  Claude Sessions" Style="{StaticResource TextButton}" />
-                <TextBlock x:Name="Summary" VerticalAlignment="Bottom" Foreground="{DynamicResource Muted}" FontSize="{DynamicResource SizeSmall}" TextWrapping="Wrap" />
-            </DockPanel>
+                <!-- What the sessions and agents are doing. The number of stopped ones is only there if there are any. -->
+                <Grid x:Name="Counts" Grid.Row="2" VerticalAlignment="Bottom" SizeChanged="BottomSizeChanged">
+                    <Grid.Resources>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="FontSize" Value="{DynamicResource SizeSmall}" /><Setter Property="Foreground" Value="{DynamicResource Muted}" />
+                            <Setter Property="Margin" Value="0,0,16,0" />
+                        </Style>
+                    </Grid.Resources>
+                    <Grid.RowDefinitions><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="SessionCount" /><TextBlock x:Name="AgentCount" Grid.Row="1" />
+                    <TextBlock x:Name="WorkingCount" Grid.Column="1" /><TextBlock x:Name="NeedsYouCount" Grid.Column="1" Grid.Row="1" />
+                    <TextBlock x:Name="StoppedCount" Grid.Column="2" />
+                </Grid>
+                <StackPanel x:Name="SessionButtons" SizeChanged="BottomSizeChanged" Orientation="Horizontal" VerticalAlignment="Bottom" HorizontalAlignment="Left">
+                    <Button x:Name="Reopen" Cursor="Hand" Click="ReopenClicked"
+                            ToolTip="Open a closed session again in a new Windows Terminal window (R)" AutomationProperties.Name="Reopen session"
+                            Content="↺  Reopen session" Style="{StaticResource TextButton}" />
+                    <Button x:Name="NewSession" Margin="4,0,0,0" Cursor="Hand" Click="NewSessionClicked"
+                            ToolTip="Start Claude in a new Windows Terminal window (N)" AutomationProperties.Name="New session"
+                            Content="+  New session" Style="{StaticResource TextButton}" />
+                </StackPanel>
+                <!-- The way to the other views. The arrows are set by ShowWays: which way they point depends on the view. -->
+                <StackPanel x:Name="Ways" SizeChanged="BottomSizeChanged" Grid.Row="2" Grid.Column="3" Margin="12,0,0,-4" Orientation="Horizontal" VerticalAlignment="Bottom">
+                    <Button x:Name="ToStatistics" Cursor="Hand" Click="ToStatisticsClicked"
+                            ToolTip="Show the tokens Claude used and what they would cost" AutomationProperties.Name="Claude Usage" Style="{StaticResource TextButton}" />
+                    <Button x:Name="Back" Margin="4,0,0,0" Cursor="Hand" Click="BackClicked" Visibility="Collapsed"
+                            ToolTip="Show the Claude sessions again (Backspace)" AutomationProperties.Name="Claude Sessions" Style="{StaticResource TextButton}" />
+                </StackPanel>
+                <TextBlock x:Name="Summary" Grid.ColumnSpan="5" VerticalAlignment="Bottom" Foreground="{DynamicResource Muted}" FontSize="{DynamicResource SizeSmall}" TextWrapping="Wrap" />
+            </Grid>
             <Grid>
                 <!-- One row per session or agent; Row.cs supplies the values. While the list is empty, the text below it shows. -->
                 <ListBox x:Name="List" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource Text}" Padding="6,4"
@@ -399,7 +450,7 @@
                                     </TextBlock.Style>
                                 </TextBlock>
                                 <TextBlock Grid.Column="4" Text="{Binding Status}" Foreground="{Binding Ink}" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" Margin="14,0,0,0" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="5" Text="{Binding Time}" Foreground="{DynamicResource Muted}" FontSize="{DynamicResource SizeSmall}" Margin="16,0,0,0" TextAlignment="Right" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="5" Text="{Binding Time}" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource Muted}" FontSize="{DynamicResource SizeSmall}" Margin="16,0,0,0" TextAlignment="Right" VerticalAlignment="Center" />
                                 <TextBlock Grid.Row="1" Grid.Column="3" Grid.ColumnSpan="3" Text="{Binding Detail}" Visibility="{Binding DetailVisibility}"
                                            Foreground="{DynamicResource Muted}" FontSize="{DynamicResource SizeSmall}" TextTrimming="CharacterEllipsis" />
                             </Grid>
@@ -408,12 +459,12 @@
                 </ListBox>
                 <TextBlock x:Name="Empty" Margin="30" TextAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"
                            Text="Looking for Claude sessions" />
-                <!-- The token statistics, opened from the strip. -->
-                <local:StatisticsView x:Name="Statistics" Visibility="Collapsed" />
+                <!-- The token statistics, called "Claude Usage" on screen. -->
+                <local:StatisticsView x:Name="Statistics" Margin="0,0,0,14" Visibility="Collapsed" />
                 <!-- The programs that use much of the processor or memory. A click on a column's name sorts by it. -->
-                <DockPanel x:Name="Processes" Visibility="Collapsed" Grid.IsSharedSizeScope="True" SizeChanged="ProcessesResized">
+                <DockPanel x:Name="Processes" Visibility="Collapsed" Grid.IsSharedSizeScope="True" SizeChanged="ProcessesResized" Typography.NumeralAlignment="Tabular">
                     <!-- Only there while something does not respond: one click, and after a question those processes are stopped. -->
-                    <Button x:Name="StopFrozen" DockPanel.Dock="Top" Visibility="Collapsed" Margin="12,10,12,0" Click="StopFrozenClicked" Cursor="Hand" Focusable="False">
+                    <Button x:Name="StopFrozen" DockPanel.Dock="Top" Visibility="Collapsed" Margin="12,10,12,0" Click="StopFrozenClicked" Cursor="Hand" local:KeyFocus.On="True" FocusVisualStyle="{StaticResource KeyRing}">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
                                 <Border x:Name="Back" Background="{DynamicResource Hung}" BorderBrush="Transparent" BorderThickness="1" CornerRadius="6" Padding="14,8">
@@ -452,7 +503,7 @@
                                           Checked="WindowedChanged" Unchecked="WindowedChanged" AutomationProperties.Name="Only my apps" />
                         </StackPanel>
                             <!-- Not pressed: only the programs that use much. Pressed: all of them. Its text says which is shown. -->
-                            <ToggleButton x:Name="All" Margin="16,0,0,0" VerticalAlignment="Top" Focusable="False" Cursor="Hand" FontSize="{DynamicResource SizeSmall}"
+                            <ToggleButton x:Name="All" Margin="16,0,0,0" VerticalAlignment="Top" local:KeyFocus.On="True" FocusVisualStyle="{StaticResource KeyRing}" Cursor="Hand" FontSize="{DynamicResource SizeSmall}"
                                           Foreground="{DynamicResource Text}" Checked="AllChanged" Unchecked="AllChanged" AutomationProperties.Name="All processes">
                                 <ToggleButton.Template>
                                     <ControlTemplate TargetType="ToggleButton">
@@ -552,7 +603,7 @@
                         <Border x:Name="SearchField" VerticalAlignment="Center" Margin="14,2,0,2" Width="{DynamicResource SearchWidth}" CornerRadius="4" Background="#40000000">
                             <DockPanel>
                                 <!-- Empties the field with the mouse. Only there while something is typed. -->
-                                <Button x:Name="ClearSearch" DockPanel.Dock="Right" Visibility="Collapsed" Focusable="False" Cursor="Hand" Click="ClearSearchClicked"
+                                <Button x:Name="ClearSearch" DockPanel.Dock="Right" Visibility="Collapsed" local:KeyFocus.On="True" FocusVisualStyle="{StaticResource KeyRing}" Cursor="Hand" Click="ClearSearchClicked"
                                         ToolTip="Clear the search (Esc)" AutomationProperties.Name="Clear the search">
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
@@ -597,7 +648,8 @@
                     <Grid VerticalAlignment="Top">
                         <!-- Only the rows in view are built, and they are used again while scrolling. With a row for every
                              program, typing in the search field took up to a second per letter. -->
-                        <ItemsControl x:Name="ProcessList" Padding="24,0,24,0" VirtualizingPanel.IsVirtualizing="True"
+                        <!-- The Tab key goes to one line, and the arrow keys to the others. -->
+                        <ItemsControl x:Name="ProcessList" PreviewKeyDown="ProcessKeyPressed" Focusable="False" KeyboardNavigation.TabNavigation="Once" AutomationProperties.Name="Processes" Padding="24,0,24,0" VirtualizingPanel.IsVirtualizing="True"
                                       VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
@@ -632,7 +684,7 @@
                                                 </Style.Triggers>
                                             </Style>
                                         </Border.Style>
-                                    <Grid MouseRightButtonUp="ProcessRightClicked">
+                                    <local:ProcessLine Focusable="True" FocusVisualStyle="{StaticResource KeyRing}" AutomationProperties.Name="{Binding Spoken}" MouseRightButtonUp="ProcessRightClicked" ContextMenuOpening="ProcessMenuAsked">
                                         <Grid.Style>
                                             <Style TargetType="Grid">
                                                 <Setter Property="Background" Value="Transparent" />
@@ -730,7 +782,7 @@
                                             </Border.Style>
                                         </Border>
                                         <TextBlock Grid.Column="4" Text="{Binding GpuMemory}" Width="80" Margin="{DynamicResource GpuMemoryMargin}" Visibility="{DynamicResource GpuMemoryVisibility}" TextAlignment="Right" HorizontalAlignment="Left" VerticalAlignment="Center" />
-                                    </Grid>
+                                    </local:ProcessLine>
                                     </Border>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>

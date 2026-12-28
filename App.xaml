@@ -5,6 +5,14 @@
              xmlns:system="clr-namespace:System;assembly=System.Runtime"
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
+        <!-- The frame around the button or line that has the keyboard. Windows shows it only if it was reached with the keys. -->
+        <Style x:Key="KeyRing">
+            <Setter Property="Control.Template">
+                <Setter.Value>
+                    <ControlTemplate><Rectangle Stroke="{DynamicResource Text}" StrokeThickness="1.5" RadiusX="5" RadiusY="5" /></ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <!-- The tooltips of the strip and the window, rounded and in the app's colours. World, ChromeMedia and Claude
              Session Monitor use the same style: change all three together. Long texts continue on the next line. -->
         <Style TargetType="ToolTip">

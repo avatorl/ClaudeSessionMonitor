@@ -1,7 +1,8 @@
-<!-- The statistics of the last 30 days: the tokens in total, by model, by session and by day. -->
+<!-- "Claude Usage" on screen, the statistics of the last 7, 30 or 90 days: the tokens in total, by model, by session and by day. -->
 <UserControl x:Class="ClaudeSessionMonitor.StatisticsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:ClaudeSessionMonitor">
     <UserControl.Resources>
         <Style x:Key="Section" TargetType="TextBlock">
             <Setter Property="FontSize" Value="{DynamicResource SizeTitle}" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Margin" Value="0,22,0,2" />
@@ -13,7 +14,8 @@
         </Style>
         <!-- A card for one kind of tokens. Pressed means that the numbers below include that kind. -->
         <Style x:Key="Card" TargetType="ToggleButton">
-            <Setter Property="Margin" Value="0,6,8,0" /><Setter Property="Foreground" Value="{DynamicResource Text}" /><Setter Property="Cursor" Value="Hand" /><Setter Property="Focusable" Value="False" />
+            <Setter Property="Margin" Value="0,0,8,0" /><Setter Property="Foreground" Value="{DynamicResource Text}" /><Setter Property="Cursor" Value="Hand" />
+            <Setter Property="local:KeyFocus.On" Value="True" /><Setter Property="FocusVisualStyle" Value="{StaticResource KeyRing}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ToggleButton">
@@ -31,32 +33,53 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- A line of a chart that can be opened. It looks like the other lines, but it is a button. The frame for the keyboard
+             stands a little outside, or it would cover the number at the end. -->
+        <Style x:Key="LineRing">
+            <Setter Property="Control.Template">
+                <Setter.Value>
+                    <ControlTemplate><Rectangle Stroke="{DynamicResource Text}" StrokeThickness="1.5" RadiusX="5" RadiusY="5" Margin="-7,0" /></ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="OpenableLine" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand" /><Setter Property="local:KeyFocus.On" Value="True" /><Setter Property="FocusVisualStyle" Value="{StaticResource LineRing}" />
+            <Setter Property="Template">
+                <Setter.Value><ControlTemplate TargetType="Button"><ContentPresenter /></ControlTemplate></Setter.Value>
+            </Setter>
+        </Style>
     </UserControl.Resources>
     <Grid>
         <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" Focusable="False">
-            <StackPanel x:Name="Page" Margin="18,12,18,8" Visibility="Collapsed">
-                <!-- The total and, beside it, a card for each of the four kinds of tokens. A click on a card leaves its kind out of the
-                     total and all the charts, or takes it in again. In a narrow window the cards move below the total. -->
-                <!-- Only there with AI assistance: the numbers as tokens or as dollars. -->
-                <StackPanel x:Name="Units" Margin="0,0,0,10">
+            <StackPanel x:Name="Page" Margin="18,12,18,24" Visibility="Collapsed" Typography.NumeralAlignment="Tabular">
+                <!-- How many days are shown (the code adds the buttons), and beside it the unit. -->
+                <!-- The unit is only there with AI assistance: the numbers as tokens or as dollars, and which prices the dollars are based on. -->
+                <StackPanel Margin="0,0,0,16">
                     <WrapPanel>
-                        <ToggleButton x:Name="AsTokens" Style="{StaticResource Card}" Margin="0,0,8,0" Content="Tokens" Click="TokensClicked" />
-                        <ToggleButton x:Name="AsCost" Style="{StaticResource Card}" Margin="0,0,16,0" Content="$ Cost" Click="CostClicked" />
+                        <StackPanel x:Name="PeriodButtons" Orientation="Horizontal" Margin="0,0,20,6" />
+                        <StackPanel x:Name="Units" Orientation="Horizontal" Margin="0,0,0,6">
+                        <ToggleButton x:Name="AsTokens" Style="{StaticResource Card}" Content="Tokens" Click="TokensClicked" />
+                        <ToggleButton x:Name="AsCost" Style="{StaticResource Card}" Content="$ Cost" Click="CostClicked" />
+                        </StackPanel>
                     </WrapPanel>
-                    <TextBlock x:Name="PriceNote" Margin="0,4,0,0" TextWrapping="Wrap" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" />
+                    <TextBlock x:Name="PeriodNote" Margin="0,6,0,0" TextWrapping="Wrap" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" />
+                    <TextBlock x:Name="PriceNote" Margin="0,6,0,0" TextWrapping="Wrap" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" />
                 </StackPanel>
-                <WrapPanel>
-                    <StackPanel Margin="0,0,44,0">
-                        <TextBlock x:Name="Caption" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" />
-                        <TextBlock x:Name="Total" FontSize="30" FontWeight="SemiBold" />
-                    </StackPanel>
-                    <WrapPanel x:Name="Kinds" VerticalAlignment="Bottom" Margin="0,0,0,5" />
-                </WrapPanel>
+                <!-- The total and, beside it, a card for each of the four kinds of tokens. A click on a card leaves its kind out of the
+                     total and all the charts, or takes it in again. In the dollar view each model's prices stand below the cards.
+                     The code fills it, because in a narrow window the parts stand below each other. -->
+                <Grid x:Name="Top" HorizontalAlignment="Left" />
+                <TextBlock x:Name="PriceUnits" Margin="0,8,0,0" TextWrapping="Wrap" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" />
                 <TextBlock x:Name="ModelsHeading" Style="{StaticResource Section}" />
                 <TextBlock x:Name="ModelsNote" Style="{StaticResource Subtitle}" />
                 <StackPanel x:Name="Models" />
                 <TextBlock x:Name="SessionsHeading" Style="{StaticResource Section}" />
                 <TextBlock x:Name="SessionsNote" Style="{StaticResource Subtitle}" />
+                <!-- Only there if there are categories: the sessions grouped by them, or all in one list. -->
+                <WrapPanel x:Name="Grouping" Margin="0,2,0,10">
+                    <ToggleButton x:Name="ByCategory" Style="{StaticResource Card}" Content="By category and session" Click="ByCategoryClicked" />
+                    <ToggleButton x:Name="BySession" Style="{StaticResource Card}" Content="By session" Click="BySessionClicked" />
+                </WrapPanel>
                 <!-- Only there while categories are allowed. It says beforehand what a click sends and costs. -->
                 <StackPanel x:Name="CategorizePanel" Margin="0,0,0,8">
                     <WrapPanel>
@@ -69,10 +92,11 @@
                 <StackPanel x:Name="Sessions" />
                 <TextBlock x:Name="ChartHeading" Style="{StaticResource Section}" />
                 <TextBlock x:Name="ChartNote" Style="{StaticResource Subtitle}" />
-                <!-- The line chart is drawn by the code, at the width there is. -->
-                <Canvas x:Name="Chart" Height="190" Background="Transparent" SizeChanged="ChartResized" MouseMove="ChartPointed" MouseLeave="ChartLeft" />
-                <!-- Only in the dollar view. -->
-                <TextBlock x:Name="Footnote" Margin="0,14,0,0" TextWrapping="Wrap" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" />
+                <!-- The line charts are drawn by LineChart, at the width there is. -->
+                <Canvas x:Name="Chart" Height="190" Background="Transparent" />
+                <TextBlock x:Name="ModelDaysHeading" Style="{StaticResource Section}" />
+                <TextBlock x:Name="ModelDaysNote" Style="{StaticResource Subtitle}" />
+                <Canvas x:Name="ModelDays" Height="380" Background="Transparent" />
             </StackPanel>
         </ScrollViewer>
         <!-- Only there while there is nothing to show yet. -->

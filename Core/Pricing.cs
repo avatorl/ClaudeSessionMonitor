@@ -19,6 +19,11 @@ public sealed record ModelPrice(double Input, double Output, double Write5m, dou
             (long)Math.Round((t.CacheWrite - write1h) * p.Write5m + write1h * p.Write1h), (long)Math.Round(t.CacheRead * p.Read));
     }
 
+    // The same for several messages added up. Whether they were long is known from the size they exceeded, which is exact as
+    // long as the price changes at one of UsageStore.Sizes.
+    public Tokens Cost(UseRow row) =>
+        (Over > 0 && Above != null && row.Over >= Over ? Above : this with { Over = 0 }).Cost(row.Tokens, row.Write1h);
+
     // Whether all prices are numbers that could be real.
     public bool IsSensible => new[] { Input, Output, Write5m, Write1h, Read }.All(n => n > 0 && n < 1000) && (Above == null || Above.IsSensible);
 }

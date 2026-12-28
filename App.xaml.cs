@@ -39,17 +39,32 @@ public partial class App : Application
     private bool _pieStarted;
     // Until the first 10-second average is there, the list shows the values of one second. These measure them once;
     // _quickAt is when they began, _quickShown says that they are in the list, and _averaged that an average was there.
-    private DateTime _quickAt;
+    private Moment _quickAt;
     private bool _quickShown;
     private readonly ProcessMeter _quick = new();
     private readonly CpuMeter _quickCpu = new();
     private bool _averaged;
     // While the strip or the sessions are shown, the processes are looked at every 10 seconds, so that their list can
     // open with an average straight away. This is the latest result and when the last look was.
-    private (List<ProcessUse> Processes, int? Cpu, int? Memory, GpuTotals? Gpu, DateTime At, int Seconds)? _latest;
-    private DateTime _measuredAt;
+    private (List<ProcessUse> Processes, int? Cpu, int? Memory, GpuTotals? Gpu, Moment At, int Seconds)? _latest;
+    private Moment _measuredAt;
     private static readonly TimeSpan BackgroundPace = TimeSpan.FromSeconds(10);
     private EventWaitHandle? _showSignal;
+    private RegisteredWaitHandle? _showWait;
+    // Unexpected errors: where they are noted, when the latest ones were, and whether the app is ending because of them.
+    private static readonly ErrorLog Errors = new(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ClaudeSessionMonitor", "errors.log"));
+    private const int MostErrors = 10;
+    private readonly Queue<Moment> _errors = [];
+    private bool _ending;
+    // What the user was told about each part of the watching, and when, so that nothing is repeated every second.
+    private readonly Dictionary<string, (string Message, Moment At)> _told = [];
+    private static readonly TimeSpan TellAgain = TimeSpan.FromMinutes(10);
+    // A message from while neither view was open, shown when one opens soon after.
+    private (string Text, Moment At)? _unread;
+    // While the PC is locked nobody sees the app, so it looks only once a minute. The signal ends such a wait at once.
+    private bool _locked;
+    private readonly SemaphoreSlim _unlocked = new(0, 1);
     private Forms.NotifyIcon? _tray;
     private MainWindow? _window;
     private StripWindow? _strip;
@@ -65,7 +80,14 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        WatchForErrors();
+        try { Start(e.Args); }
+        catch (Exception problem) { EndAfterFailedStart(problem); }
+    }
 
+    // Everything the start consists of.
+    private void Start(string[] arguments)
+    {
         // Only one copy runs at a time. A second start just asks the first one to show its window.
         bool first;
         try { _showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, InstanceName, out first); }
@@ -84,14 +106,8 @@ public partial class App : Application
             Shutdown();
             return;
         }
-        // A mistake in one click or key press must not end the app. Explain it and carry on.
-        DispatcherUnhandledException += (_, problem) =>
-        {
-            problem.Handled = true;
-            Say($"Something went wrong, but the app keeps running. If it happens again, exit and restart it. (Details: {problem.Exception.Message})");
-        };
         // Show the window whenever a second start gives the signal (see above). -1 means: wait without a time limit.
-        ThreadPool.RegisterWaitForSingleObject(_showSignal, (_, _) => Dispatcher.BeginInvoke(ShowWindow), null, -1, false);
+        _showWait = ThreadPool.RegisterWaitForSingleObject(_showSignal, (_, _) => Dispatcher.BeginInvoke(ShowWindow), null, -1, false);
 
         Settings.Load();
         Theme.Apply();
@@ -115,13 +131,14 @@ public partial class App : Application
         SystemEvents.UserPreferenceChanged += WindowsLookChanged;
         SystemEvents.DisplaySettingsChanged += MonitorsChanged;
         SystemEvents.TimeChanged += ClockChanged;
+        SystemEvents.SessionSwitch += LockChanged;
         // Windows reports the shortcuts to a window, so the full window must exist and pass them on, even while it is hidden.
         HwndSource.FromHwnd(new WindowInteropHelper(_window).EnsureHandle())!.AddHook(OnWindowMessage);
         RegisterShortcut();
         CreateTray();
         UpdateIcon(Snapshot.Empty);
         // At sign-in a full window would be in the way, so then the app opens as the strip.
-        if (e.Args.Contains(Autostart.Argument))
+        if (arguments.Contains(Autostart.Argument))
         {
             Collapse();
             // Once everything else is done, get the full window ready, so that it opens at once when clicked.
@@ -130,6 +147,60 @@ public partial class App : Application
         else ShowWindow();
         if (Settings.Current.Problem is { } problem) Say(problem);
         _ = WatchAsync();
+    }
+
+    // Decides what happens after an unexpected error, wherever in the app it occurs. Each one is noted in the error log.
+    private void WatchForErrors()
+    {
+        // In a click, a key press or the drawing. That must not end the app: explain it and carry on, unless errors keep coming.
+        DispatcherUnhandledException += (_, problem) =>
+        {
+            problem.Handled = true;
+            Errors.Note("Working in the window", problem.Exception);
+            if (_ending) return;
+            var now = Moment.Now;
+            _errors.Enqueue(now);
+            while (now - _errors.Peek() > TimeSpan.FromMinutes(1)) _errors.Dequeue();
+            if (_errors.Count > MostErrors)
+                End($"Claude Session Monitor keeps running into errors, so it closes now. Please start it again. Your Claude sessions are not affected.\n\nDetails: {problem.Exception.Message}\nMore is in {LogPlace}");
+            else Say($"Something went wrong, but the app keeps running. If it happens again, exit and restart it. (Details: {problem.Exception.Message})");
+        };
+        // In work beside the window whose result nobody waited for. It has no consequences, but should not go unnoticed.
+        TaskScheduler.UnobservedTaskException += (_, problem) =>
+        {
+            Errors.Note("Working in the background", problem.Exception);
+            problem.SetObserved();
+        };
+        // Anywhere else. .NET ends the app right after this, so the user is told why it disappears.
+        AppDomain.CurrentDomain.UnhandledException += (_, problem) =>
+        {
+            var error = problem.ExceptionObject as Exception ?? new InvalidOperationException("Unknown error");
+            Errors.Note("Ending because of an error", error);
+            if (!_ending) MessageBox.Show($"Claude Session Monitor has to close because of an error. Please start it again. Your Claude sessions are not affected.\n\nDetails: {error.Message}\nMore is in {LogPlace}", "Claude Session Monitor");
+        };
+    }
+
+    // The error log as the user can type it in Explorer.
+    private const string LogPlace = @"%APPDATA%\ClaudeSessionMonitor\errors.log";
+
+    // The app could not start completely. Half an app would be worse than none: without a window or icon it could not even
+    // be closed, and it would keep every later start from working.
+    private void EndAfterFailedStart(Exception problem)
+    {
+        Errors.Note("Starting", problem);
+        End($"Claude Session Monitor could not start. Please try again. If that doesn't help, restart Windows or install the app again.\n\nDetails: {problem.Message}\nMore is in {LogPlace}");
+    }
+
+    // Tells the user why and ends the app.
+    private void End(string message)
+    {
+        _ending = true;
+        _stop.Cancel();
+        // From now on another copy may start, also while the message is still open. Both have to go for that.
+        _showWait?.Unregister(null);
+        _showSignal?.Dispose();
+        MessageBox.Show(message, "Claude Session Monitor");
+        Shutdown(1);
     }
 
     // Looks at the PC every second, away from the window's own thread so the window never freezes.
@@ -141,38 +212,82 @@ public partial class App : Application
         var learning = Task.CompletedTask;
         while (!_stop.IsCancellationRequested)
         {
-            // Whatever goes wrong in one round must not end the watching; the next round starts afresh.
-            try
+            // The sessions come first, because they are what the app is for. Whatever goes wrong in one part must neither end
+            // the watching nor stop the other parts; the next round starts afresh.
+            await Try("The sessions could not be updated just now.", async () =>
             {
-                (var snapshot, _hasSounds) = await Task.Run(() => (reader.Read(), sounds.PluginIsOn()), _stop.Token);
+                var snapshot = await Task.Run(reader.Read, _stop.Token);
                 if (_stop.IsCancellationRequested) return;
                 _snapshot = snapshot;
                 // Forget seen errors that are over, so that the same trouble tomorrow is pointed out again.
                 _seenErrors.IntersectWith(snapshot.Sessions.Where(s => s.State == SessionState.Stopped).Select(ErrorKey));
-                // Every second while the process list is open, every 10 seconds behind the strip or the sessions, and not
-                // at all while the app is only next to the clock.
-                if (_window!.IsVisible && _window.ShowsProcesses) await ReadProcessesAsync();
-                else if (_window.IsVisible || _strip!.IsVisible) await MeasureInBackgroundAsync();
-                else ForgetProcesses();
-                if (_stop.IsCancellationRequested) return;
                 _window!.Tick();
                 _window.Show(snapshot);
                 _strip!.Show(snapshot);
                 UpdateIcon(snapshot);
-                UpdateUsage();
-                ShowSound();
                 // Separate from the rest, so that a terminal that does not answer cannot delay the list.
                 if (learning.IsCompleted) learning = Task.Run(() => _terminals.LearnTabs(snapshot.Sessions));
-            }
-            catch (Exception e) when (e is not OperationCanceledException)
+            });
+            // Every second while the process list is open, every 10 seconds behind the strip or the sessions, and not at all
+            // while the app is only next to the clock or the PC is locked.
+            await Try("The processes could not be updated just now.", async () =>
             {
-                Say($"The sessions could not be updated just now. Trying again. (Details: {e.Message})");
-            }
+                if (_locked) ForgetProcesses();
+                else if (_window!.IsVisible && _window.ShowsProcesses) await ReadProcessesAsync();
+                else if (_window.IsVisible || _strip!.IsVisible) await MeasureInBackgroundAsync();
+                else ForgetProcesses();
+            });
+            await Try("The processor and memory use could not be updated just now.", () => { UpdateUsage(); return Task.CompletedTask; });
+            await Try("The sound setting could not be read just now.", async () =>
+            {
+                _hasSounds = await Task.Run(sounds.PluginIsOn, _stop.Token);
+                ShowSound();
+            });
+            await Try("Your token use or settings could not be saved just now.", () =>
+            {
+                // The settings file was in use by another program before; perhaps it is free now.
+                if (Settings.Current.FileIsBusy && Settings.Current.Read())
+                {
+                    _save!.Start();
+                    if (_strip!.IsVisible) _strip.StayInPlace();
+                }
+                _window!.Statistics.CollectDaily();
+                return Task.CompletedTask;
+            });
             bool visible = _window!.IsVisible || _strip!.IsVisible;
-            try { await Task.Delay(visible ? 1000 : 3000, _stop.Token); }
+            // The locked PC is still looked at now and then, in case Windows does not report the unlocking.
+            try { await _unlocked.WaitAsync(_locked ? 60_000 : visible ? 1000 : 3000, _stop.Token); }
             catch (OperationCanceledException) { return; }
         }
     }
+
+    // Does one part of a round. An error is noted, and the user is told, but only if it is new or has gone on for long.
+    private async Task Try(string failed, Func<Task> part)
+    {
+        if (_stop.IsCancellationRequested) return;
+        try { await part(); }
+        catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
+        catch (Exception e)
+        {
+            Errors.Note(failed, e);
+            string message = $"{failed} Trying again. (Details: {e.Message})";
+            if (_told.TryGetValue(failed, out var last) && last.Message == message && Moment.Now - last.At < TellAgain) return;
+            _told[failed] = (message, Moment.Now);
+            Say(message);
+        }
+    }
+
+    // Windows reports that the PC was locked or unlocked.
+    private void LockChanged(object sender, SessionSwitchEventArgs e) => Dispatcher.BeginInvoke(() =>
+    {
+        if (e.Reason == SessionSwitchReason.SessionLock) _locked = true;
+        else if (e.Reason is SessionSwitchReason.SessionUnlock)
+        {
+            _locked = false;
+            // Look at once.
+            if (_unlocked.CurrentCount == 0) _unlocked.Release();
+        }
+    });
 
     // Looks at the processes away from the window's thread and hands them to the list. Only one look runs at a time, because the meter compares with its previous one.
     private async Task ReadProcessesAsync()
@@ -194,7 +309,7 @@ public partial class App : Application
                 _pieStarted = true;
                 // With the hourglass pressed the list must not keep changing, so these values are taken only once. The second
                 // look comes about a second after the first: over a shorter time the processor use would be a poor guess.
-                if (_averaged || _quickShown || DateTime.UtcNow - _quickAt < TimeSpan.FromSeconds(0.9)) return;
+                if (_averaged || _quickShown || Moment.Now - _quickAt < TimeSpan.FromSeconds(0.9)) return;
                 var now = await Task.Run(() => _quick.Read(TimeSpan.Zero));
                 CountFrozen(now!);
                 _window.MarkClosed(_processes.Alive);
@@ -202,7 +317,7 @@ public partial class App : Application
                 _window.ShowPies(_quickCpu.Measure(), MemoryMeter.Measure(), _quick.Gpu);
                 // The very first look has no processor use yet.
                 _quickShown = now!.Any(p => p.Cpu != null);
-                if (!_quickShown) _quickAt = DateTime.UtcNow;
+                if (!_quickShown) _quickAt = Moment.Now;
                 return;
             }
             _pieStarted = true;
@@ -217,7 +332,7 @@ public partial class App : Application
             int seconds = every > TimeSpan.Zero ? (int)every.TotalSeconds : 1;
             _window.ShowProcesses(found, seconds: seconds);
             _window.ShowPies(pieCpu, pieMemory, _processes.Gpu);
-            _measuredAt = DateTime.UtcNow;
+            _measuredAt = Moment.Now;
             _latest = (found, pieCpu, pieMemory, _processes.Gpu, _measuredAt, seconds);
         }
         finally { _readingProcesses = false; }
@@ -227,13 +342,13 @@ public partial class App : Application
     private async Task MeasureInBackgroundAsync()
     {
         // A little early is fine: the loop doesn't come round at exact seconds.
-        if (_readingProcesses || DateTime.UtcNow - _measuredAt < BackgroundPace - TimeSpan.FromSeconds(0.5)) return;
+        if (_readingProcesses || Moment.Now - _measuredAt < BackgroundPace - TimeSpan.FromSeconds(0.5)) return;
         _readingProcesses = true;
         try
         {
             var found = (await Task.Run(() => _processes.Read(TimeSpan.Zero)))!;
             CountFrozen(found);
-            _measuredAt = DateTime.UtcNow;
+            _measuredAt = Moment.Now;
             int? pieCpu = _pieCpu.Measure();
             (_pieMemory, _pieSamples, _pieStarted) = (0, 0, true);
             // The very first look only starts the measuring: it has no processor use yet.
@@ -272,14 +387,14 @@ public partial class App : Application
     // Nothing is asked for while no view is open to show it in.
     private void UpdateUsage()
     {
-        bool visible = _window!.IsVisible || _strip!.IsVisible;
+        bool visible = !_locked && (_window!.IsVisible || _strip!.IsVisible);
         if (!visible) _cpu.Reset();
         int? cpu = visible ? _cpu.Measure() : null;
         int? memory = visible ? MemoryMeter.Measure() : null;
 
         var shownCpu = Describe(cpu);
         var shownMemory = Describe(memory);
-        _window.ShowUsage(shownCpu, shownMemory);
+        _window!.ShowUsage(shownCpu, shownMemory);
         _strip!.ShowUsage(shownCpu, shownMemory);
 
         // A dash means that there is no value yet.
@@ -336,10 +451,11 @@ public partial class App : Application
         _window.Refresh();
         _window.Activate();
         _window.FocusList();
+        TellUnread();
         // A first look right away, so that the list isn't empty for a second.
         if (!processes) return;
         // The latest result from behind the strip is shown at once, if it is still fresh.
-        if (_latest is { } latest && DateTime.UtcNow - latest.At < BackgroundPace + TimeSpan.FromSeconds(2))
+        if (_latest is { } latest && Moment.Now - latest.At < BackgroundPace + TimeSpan.FromSeconds(2))
         {
             _window.ShowProcesses(latest.Processes, taken: latest.At, seconds: latest.Seconds);
             _window.ShowPies(latest.Cpu, latest.Memory, latest.Gpu);
@@ -354,6 +470,7 @@ public partial class App : Application
         if (_strip!.IsVisible) return;
         _strip.ShowOnMonitorOf(_window!);
         _window!.Conceal();
+        TellUnread();
     }
 
     // The shortcut: collapse if the window is in use, otherwise bring it up from the strip, tray or background.
@@ -513,11 +630,20 @@ public partial class App : Application
         }
     }
 
-    // Shows a message for a few seconds in whichever view is open.
+    // Shows a message for a few seconds in whichever view is open. If none is, it waits for one.
     public void Say(string message)
     {
-        _window!.Say(message);
-        _strip!.Say(message);
+        // An error can come before the views exist.
+        _unread = _window?.IsVisible == true || _strip?.IsVisible == true ? null : (message, Moment.Now);
+        _window?.Say(message);
+        _strip?.Say(message);
+    }
+
+    // Shows a message that came while no view was open. After some minutes it would only confuse.
+    private void TellUnread()
+    {
+        if (_unread is { } message && Moment.Now - message.At < TimeSpan.FromMinutes(5)) Say(message.Text);
+        _unread = null;
     }
 
     // Writes the settings file, and tells the user if that fails.
@@ -539,8 +665,7 @@ public partial class App : Application
         }
         // If the settings file could not be read, the user's own choices may still be in it. The app noting where its windows
         // are is no reason to replace it then; only a choice the user makes now is.
-        if (Settings.Current.FileIsUnread
-            && e.PropertyName is (nameof(Settings.StripLeft) or nameof(Settings.StripTop) or nameof(Settings.StripWidth) or nameof(Settings.WindowPlace))) return;
+        if (Settings.Current.FileIsUnread && Settings.IsPlace(e.PropertyName)) return;
         _save!.Stop();
         _save.Start();
         switch (e.PropertyName)
@@ -679,10 +804,11 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _stop.Cancel();
-        if (_save?.IsEnabled == true) Settings.Current.Save();
+        if (_save?.IsEnabled == true || Settings.Current.IsUnsaved) Settings.Current.Save();
         SystemEvents.UserPreferenceChanged -= WindowsLookChanged;
         SystemEvents.DisplaySettingsChanged -= MonitorsChanged;
         SystemEvents.TimeChanged -= ClockChanged;
+        SystemEvents.SessionSwitch -= LockChanged;
         // Without this the icon would stay next to the clock until the mouse passes over it.
         _tray?.Dispose();
         // Give the space at the top of the screen back.

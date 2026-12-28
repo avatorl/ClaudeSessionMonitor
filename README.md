@@ -4,13 +4,13 @@
 
 Do you have Claude Code sessions scattered across multiple screens and terminal windows? It is easy to lose track of them. You think a session is still busy, but it finished its task a while ago or has been waiting for your approval behind another window all along.
 
-Claude Session Monitor is a small, free and open-source app for Windows 11. It shows every Claude Code session running on your PC, and the helpers ("subagents") each one has started, in a single list that is updated every second. It includes sessions in Windows Terminal and in the Claude desktop app. When your PC gets slow, the same window also shows [which programs are using it](#see-what-is-using-your-pc).
+Claude Session Monitor is a small, free and open-source app for Windows 11. It shows every Claude Code session running on your PC, and the helpers ("subagents") each one has started, in a single list that is updated every second. It includes sessions in Windows Terminal and in the Claude desktop app. When your PC gets slow, the same window also shows [which programs are using it](#see-what-is-using-your-pc), and it can show [how many tokens you used](#see-how-many-tokens-you-use) and what they would cost.
 
 ![Claude Session Monitor collapsed to a narrow strip and expanded to a full window with four sessions and their subagents](images/collapsed-expanded.png)
 
 *Collapsed to a strip or expanded to the full window. All pictures on this page show made-up sessions.*
 
-**On this page:** [Install](#install) · [What every session is doing](#see-what-every-session-is-doing) · [Go to a session](#go-straight-to-the-right-session) · [The strip](#collapse-it-to-a-thin-strip) · [Processes](#see-what-is-using-your-pc) · [Token statistics](#see-how-many-tokens-you-use) · [The tray icon](#check-the-tray-icon) · [Errors and limits](#notice-errors-and-usage-limits) · [New and closed sessions](#start-new-sessions-and-reopen-closed-ones) · [Sounds](#turn-session-sounds-on-and-off) · [Settings](#make-it-fit-your-desktop) · [Keyboard](#keyboard) · [Privacy](#private-and-lightweight) · [Problems](#if-something-doesnt-work) · [Technical details](#technical-details)
+**On this page:** [Install](#install) · [What every session is doing](#see-what-every-session-is-doing) · [Go to a session](#go-straight-to-the-right-session) · [The strip](#collapse-it-to-a-thin-strip) · [Processes](#see-what-is-using-your-pc) · [Claude Usage](#see-how-many-tokens-you-use) · [The tray icon](#check-the-tray-icon) · [Errors and limits](#notice-errors-and-usage-limits) · [New and closed sessions](#start-new-sessions-and-reopen-closed-ones) · [Sounds](#turn-session-sounds-on-and-off) · [Settings](#make-it-fit-your-desktop) · [Keyboard](#keyboard) · [Privacy](#private-and-lightweight) · [Problems](#if-something-doesnt-work) · [Technical details](#technical-details)
 
 ## Install
 
@@ -22,7 +22,7 @@ Windows may show "Windows protected your PC", because the file is not signed wit
 
 You need Windows 11 (version 22H2 or newer) and Claude Code, running in Windows Terminal or in the **Code** tab of the Claude desktop app. Starting or reopening sessions from the app also needs [PowerShell 7](https://aka.ms/powershell).
 
-**To update**, right-click the round icon next to the clock, choose **Exit** and replace the file with the new one. Your settings are kept. **To remove the app**, untick **Start with Windows** in the settings, exit the app and delete the file.
+**To update**, right-click the round icon next to the clock, choose **Exit** and replace the file with the new one. Your settings are kept. **To remove the app**, untick **Start with Windows** in the settings, exit the app and delete the file. To remove what it saved as well, delete the folder `%APPDATA%\ClaudeSessionMonitor`.
 
 ## See what every session is doing
 
@@ -63,7 +63,7 @@ You don't even have to open the monitor first: from any program, `Ctrl+Alt+End` 
 
 A full window is not something you want on your screen all day. Press `Esc`, click the title bar or click `^`, and the window collapses to a narrow strip at the top of the screen. A small robot at its left end marks it as this app's strip. The strip still shows how many sessions are in each state, and the same button appears when one of them needs you.
 
-![The collapsed strip with labels: sessions that need you, working sessions, idle sessions, running subagents, a button to go to the session, CPU and memory usage](images/strip-explained.png)
+![The collapsed strip with labels: sessions that need you, working sessions, idle sessions, running subagents, a button to go to the session, Claude usage, CPU and memory usage](images/strip-explained.png)
 
 *What each part of the strip means*
 
@@ -87,19 +87,19 @@ The dots have the same colours as in the full window, and the number next to eac
 
 The strip never changes its width by itself: when more dots appear, the text gets shorter. To make the strip wider or narrower, drag its left or right edge.
 
-The strip has up to four buttons, which light up under the mouse. The **left part** opens the sessions, the **chart** opens the [token statistics](#see-how-many-tokens-you-use), **CPU and RAM** open the [list of processes](#see-what-is-using-your-pc), and the loudspeaker switches the [sounds](#turn-session-sounds-on-and-off).
+The strip has up to four buttons, which light up under the mouse. The **left part** opens the sessions, the **chart** opens [Claude Usage](#see-how-many-tokens-you-use), **CPU and RAM** open the [list of processes](#see-what-is-using-your-pc), and the loudspeaker switches the [sounds](#turn-session-sounds-on-and-off).
 
 Click the strip to expand it again, or drag it to another place or monitor. `Ctrl+Alt+Home` switches between the window and the strip from any program. The window and the strip each reopen where you last left them.
 
 ## See what is using your PC
 
-Click **CPU** or **RAM** in the strip, or **Processes →** above those numbers in the window. You get a short list of what is busy right now, without opening Task Manager. **← Claude Sessions** takes you back.
+Click **CPU** or **RAM** in the strip, or **Processes →** above those numbers in the window. You get a short list of what is busy right now, without opening Task Manager. At the bottom, **Claude Sessions →** takes you back to the sessions, and **← Claude Usage** opens [Claude Usage](#see-how-many-tokens-you-use).
 
 ![The process list with pie charts of CPU and memory use, the buttons for averaging, pausing and programs with a window, a search field, and programs with their icons and their CPU and memory use as numbers and bars. Chrome is expanded into its processes](images/processes.png)
 
 *Made-up programs*
 
-- **Each program has its icon and full name**, such as **Desktop Window Manager** for `dwm.exe`, both taken from the program's file. Point at a name to see the file's name and what started it, or make the window wider: a **File** column then appears, and in a very wide one **Started by**: the Claude session behind the program, or else the program that started it. It is empty if that one has closed since, and for processes that the program started itself. In a narrow window the pie charts and bars are hidden, and the CPU and RAM columns show only numbers. Search finds either. A program whose file has no icon gets an outline of a window instead, and one without a description keeps its file name.
+- **Each program has its icon and full name**, such as **Desktop Window Manager** for `dwm.exe`, both taken from the program's file. Point at a name to see the file's name and what started it, or [make the window wider](#more-columns-in-a-wide-window) to see both as columns. In a narrow window the pie charts and bars are hidden, and the CPU and RAM columns show only numbers. Search finds a program by either name. A program whose file has no icon gets an outline of a window instead, and one without a description keeps its file name.
 - **The two pie charts** show how much of the whole PC's processor and memory is in use, the memory also in gigabytes.
 - **Only the programs that use much are listed:** more than 1% of the processor or more than 100 MB of memory. All processes of one program are added up, and their number is shown in brackets. Click the text above the table to see every program, and again to go back. While every program is listed, those under both limits are in darker grey (paler in light colours).
 - **A program with several processes** has an arrow in front of its name. Click it to see each process with its own CPU and memory use, its process number (PID), the name of the Claude session it is or, for a helper of Claude Code, was started by, and, where Windows tells, what it is: for Chrome, Edge and programs built like them, a tab or page, an extension, the graphics process and so on. A process that uses less than 1% of the processor and less than 100 MB of memory is in darker grey (paler in light colours). While only the busy programs are listed, the processes under both limits share one line, such as **SMALL PROCESSES (18)**; a process that does not respond always has its own line. Only one program is open at a time. Chrome does not tell which tab a process belongs to; its own task manager (`Shift+Esc`) does.
@@ -107,13 +107,12 @@ Click **CPU** or **RAM** in the strip, or **Processes →** above those numbers 
 - **The window button**, beside the camera, lists only programs with an open or minimized window, however little they use. Programs that only have an icon next to the clock are left out, and command-line programs appear as the terminal they run in.
 - **SMALL PROCESSES** adds up all the smaller programs; right-click it and choose **Show all processes** to list them. **OTHER: NOT TIED TO A PROCESS** is what belongs to no program: Windows itself, memory that programs share, and similar. Together, the rows add up to the used part of the pies, apart from rounding. Right-click **OTHER: NOT TIED TO A PROCESS** and choose **What is this?** to ask your assistant about it.
 - **What counts as small** can be changed in the settings (**Small process: CPU** and **RAM**). Which programs are listed follows at the next refresh.
-- **Click a column heading** to sort by name, processor use or memory use. The dashed line marks 20% of the processor.
+- **Click a column heading** to sort by name or by any of the numbers. The dashed line marks 20% of the processor.
 - **Only your own apps:** set **My apps folder** in the settings to the folder where your apps are, and a button with a person appears above the list. It shows only the programs that run from that folder, however little they use. A script run by a program installed elsewhere, such as `node`, is not included.
 - **Search by name** in the field at the top of the table. The cross in it, or `Esc`, shows the whole list again.
 - **A frozen program**, one that does not respond, is red, and is listed however little it uses.
 - **A red dot with a number** in the strip, after **RAM**, says how many processes are frozen. It can take about 10 seconds to appear. Click it to open the list.
 - **Stop frozen processes:** while something is frozen, a red button above the list names it. After a question it stops only the frozen processes, not the others of the same program. Unsaved work in them is lost.
-- **GPU use** (off by default): tick **Show GPU use** in the settings and make the window wide, from about 1000 pixels for **GPU** and 1200 for **GPU RAM**. More pies and columns then show how busy the graphics processor is and how much memory it uses. The GPU rows don't add up to their pies, because programs share graphics memory, and a GPU has parts, such as for 3D and video, that work side by side. As in Task Manager, the busiest part counts. On a PC without a graphics card, **GPU RAM** is the normal RAM that the built-in graphics borrow. While the setting is off, the app doesn't read any of this.
 - **Above the CPU column**, **1s avg** or **10s avg** says over how long the values are averaged.
 - **The hourglass**, pressed when the list opens, shows the average of the last 10 seconds and refreshes every 10 seconds. Release it to refresh every second.
 - **The camera** pauses the list for up to a minute, so you can read it in peace. Click or press `Esc` to continue. Programs and processes that close before the list is refreshed, also between the hourglass's refreshes, turn grey and their names are struck through.
@@ -123,21 +122,65 @@ Click **CPU** or **RAM** in the strip, or **Processes →** above those numbers 
 - **Only some frozen:** if some of a program's processes are frozen and others still work, the menu also offers to stop just the frozen ones. Afterwards the app says how many others are still running; they may have moved into **SMALL PROCESSES**.
 - **To stop a program**, right-click it and choose **Stop**. In an opened program, this stops only the process you right-click. The app asks first, because unsaved work in that program is lost. It refuses to stop processes that Windows can't run without, and it can't stop programs that need administrator rights.
 
+### More columns in a wide window
+
+Make the window wider, and more columns appear by themselves. For the two **GPU** columns, first tick **Show GPU use** in the settings; it is off by default.
+
+![A wide process list with four pie charts and four columns with bars: CPU, RAM, GPU and GPU RAM. A Python script uses most of the graphics processor and its memory](images/processes-gpu.png)
+
+*CPU, RAM, GPU and GPU RAM. Made-up programs*
+
+| Column | Appears from about | What it shows |
+|---|---|---|
+| **GPU** | 1000 pixels | How busy the graphics processor is, with a pie chart for the whole PC |
+| **GPU RAM** | 1200 pixels | How much graphics memory is in use, also with a pie chart |
+| **File** | 1400 pixels, or 1000 without GPU | The name of the program's file |
+| **Started by** | 1650 pixels, or 1250 without GPU | The Claude session behind the program, or else the program that started it |
+
+These widths are for the normal text size and a Windows scaling of 100%. Larger text or scaling needs more room, and so does the button for your own apps.
+
+![The process list in a very wide window with all columns: Process, File, Started by, CPU, RAM, GPU and GPU RAM. Two programs were started by Claude sessions: Build the sales dashboard and Add search to the web shop](images/processes-wide.png)
+
+*All columns, in a very wide window. Click the picture to enlarge it. Made-up programs*
+
+- **Started by** answers the question where a program came from. In the picture, the Claude session "Build the sales dashboard" runs the Python script that keeps the graphics processor busy. The column is empty if the starter has closed since, and for processes that the program started itself.
+- **The GPU rows don't add up to their pies**, because programs share graphics memory, and a GPU has parts, such as for 3D and video, that work side by side. As in Task Manager, the busiest part counts.
+- **On a PC without a graphics card**, **GPU RAM** is the normal RAM that the built-in graphics borrow.
+- **With GPU use shown**, a program is also listed if it uses more than 1% of the graphics processor, even if it needs little else. While the setting is off, the app doesn't read any of this.
+
 ## See how many tokens you use
 
-Click the **chart** in the strip, between the sessions and CPU. The window shows the tokens Claude Code used on this PC in the last 30 days:
+Click the **chart** in the strip, between the sessions and CPU, or **Claude Usage →** at the bottom of the window. It shows the tokens (the pieces of text Claude reads and writes) that Claude Code used on this PC in the last 7, 30 or 90 days:
 
-- **The total**, and beside it a card for each of the four kinds that add up to it: **Input**, **Output**, **Cache write** (text stored for reuse) and **Cache read** (stored text used again). Cache reads are usually most of the total, and cost much less than the other kinds.
-- **Colours:** every bar is made of up to four pieces, one per kind, in the colours of the squares on the cards.
-- **Filter by kind:** click a card to leave its kind out of the total and all the charts, and click it again to include it. When the app starts, all are on except **Cache read** (grey), and at least one stays on.
-- **By model**, with the number of models.
-- **By session**, with the number of sessions. Subagents count for their session.
-- **Categories** (off by default): tick **AI assistance in statistics** in the settings (this needs the command-line Claude Code, `claude.exe`; the app says so if it can't find it), then click **Categorize** and Claude Haiku sorts the sessions by the project they worked on, such as *Claude Session Monitor app development*, also if they were started in a folder that holds many projects. The view then shows a bar per category; click one to see its sessions: the 15 that used most, and the rest added up in one line. New sessions wait under **Not categorized yet** until you click the button again. A session keeps the category it got; nothing is refreshed by itself. **Recategorize all** asks about all sessions again and replaces the categories. While the setting is off, the sessions are listed by their own names.
-- **By day**, as a line chart. Every chart has a title and a line under it that says what is shown. With one kind chosen the line has that kind's colour, with several it is white (dark in light colours).
+![The Claude Usage view: buttons for 7, 30 and 90 days and for tokens or dollars, the total, a card for each kind of tokens, bars for each model and for each category of sessions, a line chart by day and one by model and day](images/statistics.png)
 
-Point at a bar or at the chart to see the chosen kinds. **← Claude Sessions** takes you back.
+*Tokens by model, by category and session, and by day. Categories and the switch to dollars appear with AI assistance*
 
-The numbers come from the logs Claude Code keeps on your PC. It deletes old logs after some weeks (30 days unless you changed it), and what is deleted is not counted. The first time after the app starts, reading the logs can take some seconds or longer. With AI assistance on, a **Tokens / $ Cost** switch appears. Each time you choose **$ Cost**, Claude Haiku reads the current prices from [Anthropic's pricing page](https://platform.claude.com/docs/en/about-claude/pricing). The dollars are an estimate at today's API list prices, also for earlier use: on a subscription plan you don't pay them, and extras such as fast mode or web searches are not counted.
+- **7 days**, **30 days** or **90 days** at the top choose the period of all the numbers and charts. The app starts with 30 days.
+- **The total**, and beside it a card for each of the four kinds of tokens: **Input**, **Output**, **Cache write** (text stored for reuse) and **Cache read** (stored text used again).
+- **Choose what is counted:** click a card to leave its kind out of the total and all the charts, and click it again to include it. When the app starts, all are on except **Cache read**, which is usually by far the largest number but costs much less per token. At least one stays on.
+- **By model** and **by session**, as bars in the colours of the cards. The line under the title names the kinds shown, in the same colours. A model you stopped using, or started using during these days, says so behind its name. Subagents count for their session. The 15 sessions that used most are listed, and the rest are added up in one line.
+- **By day**, as a line chart. With one kind chosen, the line has that kind's colour. The shaded end is today, which isn't over yet, so the line usually seems to fall there.
+- **By model and day**, with a line for each model: Haiku is dotted, Sonnet dashed, Opus solid and Fable thick. The newest version you used of each is blue, older ones are white (black in light colours). A dotted vertical line marks where a newer version replaced an older one.
+
+Point at a bar or at the lines of a chart for the exact numbers. **← Claude Sessions** at the bottom takes you back, and **Processes** beside it, with the CPU and RAM use, opens the [list of processes](#see-what-is-using-your-pc).
+
+The numbers come from the logs Claude Code keeps on your PC. It deletes old logs after some weeks (30 days unless you changed it), so once a day the app saves the numbers in files of its own, one for each month, also if you don't open this view. They stay there for good. What Claude Code had deleted before the app first saved the numbers is not counted, so at first the longer periods may be partly empty; the view then says on which day the numbers start. The very first time, reading all the logs can take some seconds or longer.
+
+### Let Claude group the sessions and work out the cost
+
+This is off until you tick **AI assistance in Claude Usage** in the settings. It uses your own Claude Code and counts against your plan. It needs the command-line version, `claude.exe`; the app tells you if it can't find it. Claude is asked only when you click one of these:
+
+- **Categorize** lets Claude Haiku sort the sessions by the project they worked on, such as *Web shop development*, even if they were started in a folder that holds many projects. The view then shows a bar per category; click one to see its sessions, or switch to **By session** to see all sessions in one list. New sessions wait under **Not categorized yet** until you click again. A session keeps its category until you click **Recategorize all**.
+- **$ Cost** shows dollars instead of tokens, and a table with the prices of each model below the cards. Amounts are in whole dollars; **<$1** means less than one:
+
+![The same view in dollars: a note about the prices, the estimated cost in total, a table with the prices of each model, and the same charts](images/statistics-cost.png)
+
+*The same sessions in dollars*
+
+**To name or group things your way**, write it in **Category wishes** in the settings, for example: *Put everything about cooking, whatever the dish, into "Recipes"*. Then click **Recategorize all**.
+
+**About the dollars:** Claude Haiku reads the prices from [Anthropic's pricing page](https://platform.claude.com/docs/en/about-claude/pricing) the first time you click **$ Cost** each day, and again if you have used a model that has no price yet. They are an estimate at that day's API list prices, also for earlier use. **–** instead of an amount, or a gap in a line, means that the price isn't known, not that it was free. On a subscription plan you don't pay them. Extras such as fast mode or web searches are not counted. **Cache read** is left out until you click its card.
 
 ## Check the tray icon
 
@@ -199,7 +242,7 @@ To install the plugin, type these commands in Claude Code. The last one turns th
 
 Click the gear to open the settings. Every change is applied and saved at once.
 
-![The settings panel with colours, text size, glass, shortcuts, default folder and other options](images/settings.png)
+![The settings panel with colours, text size, glass, shortcuts, default folder, category wishes and other options](images/settings.png)
 
 | Setting | What it does |
 |---|---|
@@ -209,12 +252,15 @@ Click the gear to open the settings. Every change is applied and saved at once.
 | **Shortcuts** | Which two [keyboard shortcuts](#keyboard) work in any program, or none |
 | **Default folder** | The folder that is always offered for a new session |
 | **Keep ended agents** | How many minutes a subagent stays in the list after it has ended |
+| **Small process: CPU** and **RAM** | Below both of these limits, a program counts as small in the [process list](#see-what-is-using-your-pc) |
+| **Assistant** | Whom the **What …?** items in the process list ask: Claude.ai, ChatGPT, Google or None |
 | **Start with Windows** | Opens the app as the strip when you sign in. You can also switch this off in Task Manager under **Startup apps**. If you move the app to another folder, tick it again |
 | **Keep space for the strip** | Reserves a band at the top of the strip's monitor, so that maximized and new windows start below the strip instead of behind it. If the strip of my ChromeMedia app is on the same monitor with the same setting, both strips share one band. With or without this setting, the two strips never cover each other. The band stays while the full window is open, and goes when you close the window with `X` |
 | **Always on top** | Keeps the window in front of other windows |
 | **My apps folder** | The folder with your own apps, for the button that lists only those. **Clear** removes the button |
-| **AI assistance in statistics** | Lets the [token statistics](#see-how-many-tokens-you-use) ask Claude to group your sessions and to look up model prices. While it is off, nothing is sent |
-| **Show GPU use** | Adds the graphics processor and its memory to the [process list](#see-what-is-using-your-pc) in a wide window. While it is off, they are not measured |
+| **AI assistance in Claude Usage** | Lets [Claude Usage](#see-how-many-tokens-you-use) ask Claude to group your sessions and to look up model prices. While it is off, nothing is sent |
+| **Show GPU use** | Adds the graphics processor and its memory to the [process list](#see-what-is-using-your-pc) in a [wide window](#more-columns-in-a-wide-window). While it is off, they are not measured |
+| **Category wishes** | Your own wishes for naming and grouping sessions in Claude Usage. Shown with AI assistance |
 | **Collapse after switching to a session** | Collapses the window to the strip when you go to a session |
 | **Show all ended agents** | Keeps ended subagents in the list for as long as their session is open |
 
@@ -237,7 +283,12 @@ The version number is in the top right corner of the settings. Click it to open 
 | `N` | Start a new session (while the window is in use) |
 | `R` | Reopen a closed session (while the window is in use) |
 | `Esc` | Continue a paused process list, empty the search field, close the settings, or collapse to the strip |
-| `Backspace` | Go from the process list back to the sessions |
+| `Backspace` | Go from the process list or Claude Usage back to the sessions |
+| `Tab` | Go to the next button, card or list. A frame shows where the keyboard is |
+| `↑` `↓`, `Page Up` `Page Down`, `Home` `End` | In the process list, go to another line |
+| `→` and `←` | In the process list, show a program's single processes, and hide them again |
+| `Enter` | Go to the chosen session, bring the chosen program's window to the front, or open a category |
+| Menu key or `Shift+F10` | In the process list, the same menu as a right click |
 | `Ctrl` and `+`, `-` or `0` | Larger, smaller or normal text |
 
 The two shortcuts for any program can be changed to `Ctrl+Shift+F12` and `Ctrl+Shift+F11`, or switched off.
@@ -245,7 +296,7 @@ The two shortcuts for any program can be changed to `Ctrl+Shift+F12` and `Ctrl+S
 ## Private and lightweight
 
 - **It only reads.** The app looks at the files that Claude Code already keeps on your PC. It never changes them, and it doesn't affect your running sessions. The only thing it can stop is a program that you choose to stop in the [process list](#see-what-is-using-your-pc), after you confirm.
-- **It sends nothing over the network by itself.** Your sessions stay on your PC. If you click **Categorize** in the token statistics, the titles of your sessions, and the names of the folders they started in and worked in, go to Anthropic. **$ Cost** sends the model names and reads one page of platform.claude.com. Only when you click a **What …?** item in the process list does it open your browser with a question that names the programs and their CPU and memory use. Set **Assistant** to **None** to remove those items.
+- **It sends nothing over the network by itself.** Your sessions stay on your PC. If you click **Categorize** or **Recategorize all** in Claude Usage, the titles of your sessions, the names of the folders they started in and worked in, and your **Category wishes** go to Anthropic. **$ Cost** sends the model names and reads one page of platform.claude.com, once a day and again when a new model appears. Only when you click a **What …?** item in the process list does it open your browser with a question that names the programs and their CPU and memory use. Set **Assistant** to **None** to remove those items.
 - **It doesn't use up your Claude limits by itself.** Only **Categorize**, **Recategorize all** and **$ Cost** ask Claude, through your own Claude Code.
 - **It is made to run all day,** with low processor and memory use.
 
@@ -263,6 +314,9 @@ What the app stores on your PC is listed under [Technical details](#what-the-app
 | A program in the process list won't stop | It runs with administrator rights, or Windows needs it. Use Task Manager if you have to |
 | The strip covers something | Drag it aside, or right-click the round icon and choose **Show window**, then close the window with `X` |
 
+| The app says that something went wrong, or closes with a message | Start it again if it closed. The details are in `errors.log`, see [What the app stores on your PC](#what-the-app-stores-on-your-pc) |
+| The app says that a file with your settings or categories is damaged | It goes on without them. Before it saves new ones, it copies the damaged file to one with `.damaged` at the end of its name |
+
 If you find another problem or have an idea for a new feature, please [open an issue](../../issues).
 
 ## Limitations
@@ -275,14 +329,17 @@ If you find another problem or have an idea for a new feature, please [open an i
 
 ### How it works
 
-While Claude Code runs, it keeps notes on your PC: which sessions are open, and what each one does. Once a second this app looks at those notes (in the `.claude` folder of your user folder) and shows what it finds. It opens them for reading only. When you click a session of the desktop app, it asks Windows to open that app's own link to the session (`claude://…`).
+While Claude Code runs, it keeps notes on your PC: which sessions are open, and what each one does. Once a second this app looks at those notes (in the `.claude` folder of your user folder) and shows what it finds. Once a day, and while Claude Usage is open, it also adds up the token numbers in the conversation logs. It opens all of these files for reading only. When you click a session of the desktop app, it asks Windows to open that app's own link to the session (`claude://…`).
 
-The app is written in C# with .NET 10 and WPF, and uses no other packages. For the process list it asks Windows which programs are running and how much processor time and memory each has used. While the strip or the sessions are shown, it does that every 10 seconds, so that the list has values as soon as you open it. Nothing of this is measured while the app is only an icon in the tray. When the app starts as the strip, it prepares the full window out of sight, so that the first click opens it quickly.
+The app is written in C# with .NET 10 and WPF, and uses no other packages. For the process list it asks Windows which programs are running and how much processor time and memory each has used. While the strip or the sessions are shown, it does that every 10 seconds, so that the list has values as soon as you open it. Nothing of this is measured while the app is only an icon in the tray or the PC is locked. While it is locked, the app also looks for sessions only once a minute. When the app starts as the strip, it prepares the full window out of sight, so that the first click opens it quickly.
 
 ### What the app stores on your PC
 
-- **Its settings**, with the positions and sizes of the window and the strip, in `%APPDATA%\ClaudeSessionMonitor\settings.json`. Apart from the next one, this is the only file the app itself writes. You can delete it while the app is closed to go back to the normal settings.
+- **Its settings**, with the positions and sizes of the window and the strip, your **Category wishes** and the model prices it last read, in `%APPDATA%\ClaudeSessionMonitor\settings.json`. You can delete it while the app is closed to go back to the normal settings.
 - **The categories of your sessions**, only after you click **Categorize**, in `%APPDATA%\ClaudeSessionMonitor\categories.json`.
+- **Your token use**, in `%APPDATA%\ClaudeSessionMonitor\usage`, one file for each month, such as `2026-12.json`: for each day, session and model the number of messages and tokens, with the session's title, the folder it started in and the names of the project folders it worked on. Nothing you or Claude wrote is in there, though a title can hint at it. The app never deletes these files. If you delete the whole folder, it is filled again from the logs that still exist.
+- **An error log**, only if an unexpected error occurs, in `%APPDATA%\ClaudeSessionMonitor\errors.log`: when it was and the technical details, which can contain the names of files and folders. It holds nothing you or Claude wrote, stays below about 200 KB and is never sent anywhere. You can delete it at any time.
+- **A copy of a damaged settings, category or usage file**, with `.damaged` at the end of its name, so that nothing in it is lost for good.
 - **An entry in your Windows startup list**, only if you tick **Start with Windows**. Unticking removes it again.
 - **The sound setting of the `sound-and-toast` plugin**, the Windows user variable `CLI_SOUND`, only if you click the sound button.
 - **A few helper files of .NET** in `%TEMP%\.net`, which .NET unpacks the first time the downloaded app starts.

@@ -14,7 +14,7 @@ public sealed class TerminalLocator
     private readonly Dictionary<int, List<int>> _ancestors = [];
     // Process number of a session -> Id of its tab. Used from several threads at once.
     private readonly ConcurrentDictionary<int, string> _tabOf = [];
-    private DateTime _learnAgainAt;
+    private Moment _learnAgainAt;
     private TimeSpan _learnPause;
     private HashSet<int> _notLearned = [];
 
@@ -61,10 +61,10 @@ public sealed class TerminalLocator
         if (unknown.Count == 0) return;
         // A session that was not there before is tried at once.
         if (!unknown.All(s => _notLearned.Contains(s.Pid))) _learnPause = TimeSpan.Zero;
-        else if (DateTime.UtcNow < _learnAgainAt) return;
+        else if (Moment.Now < _learnAgainAt) return;
         _notLearned = unknown.Select(s => s.Pid).ToHashSet();
         _learnPause = _learnPause == TimeSpan.Zero ? TimeSpan.FromSeconds(5) : TimeSpan.FromSeconds(Math.Min(60, _learnPause.TotalSeconds * 2));
-        _learnAgainAt = DateTime.UtcNow + _learnPause;
+        _learnAgainAt = Moment.Now + _learnPause;
         foreach (var inWindow in unknown.GroupBy(s => s.TerminalWindow))
         {
             try

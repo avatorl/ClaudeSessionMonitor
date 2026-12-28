@@ -26,7 +26,7 @@ public sealed class ClaudeReader(string claudeFolder, Func<IReadOnlyList<int>, I
     private readonly Dictionary<string, (DateTime LogWritten, StopError? Error)> _ended = [];
     // Session id -> the project folder that holds its log, or when to look for that folder again.
     private readonly Dictionary<string, string> _projectOf = [];
-    private readonly Dictionary<string, DateTime> _searchAgainAt = [];
+    private readonly Dictionary<string, Moment> _searchAgainAt = [];
     // Session file -> what it said when it could last be read, and how often reading has failed since.
     private readonly Dictionary<string, (SessionInfo? Session, int Failures)> _lastGood = [];
 
@@ -279,7 +279,7 @@ public sealed class ClaudeReader(string claudeFolder, Func<IReadOnlyList<int>, I
         // Claude Code moves the log if the user changes the session's folder with /cd, so check that it is still there.
         if (_projectOf.TryGetValue(sessionId, out string? known) && File.Exists(Path.Combine(known, sessionId + ".jsonl"))) return known;
         // A new session has no log until its first prompt. Don't search all project folders every second until then.
-        if (_searchAgainAt.TryGetValue(sessionId, out var again) && DateTime.UtcNow < again) return known;
+        if (_searchAgainAt.TryGetValue(sessionId, out var again) && Moment.Now < again) return known;
         string projects = Path.Combine(claudeFolder, "projects");
         if (!Directory.Exists(projects)) return known;
         string? found = Directory.EnumerateDirectories(projects)
@@ -287,7 +287,7 @@ public sealed class ClaudeReader(string claudeFolder, Func<IReadOnlyList<int>, I
             .MaxBy(p => File.GetLastWriteTimeUtc(Path.Combine(p, sessionId + ".jsonl")));
         if (found == null)
         {
-            _searchAgainAt[sessionId] = DateTime.UtcNow.AddSeconds(3);
+            _searchAgainAt[sessionId] = Moment.Now + TimeSpan.FromSeconds(3);
             return known;
         }
         if (known != null) ForgetFiles(known, sessionId);
