@@ -38,6 +38,7 @@ try
     TestLeftovers();
     TestMovedLog();
     TestDesktopSessions();
+    TestStatistics();
 }
 finally
 {
@@ -516,6 +517,63 @@ void WriteAgent(string name, object meta, string text, int minutesOld = 0, int? 
     File.WriteAllText(path + ".jsonl", text);
     File.SetLastWriteTimeUtc(path + ".jsonl", DateTime.UtcNow.AddMinutes(-minutesOld));
     File.SetLastWriteTimeUtc(path + ".meta.json", DateTime.UtcNow.AddMinutes(-(metaMinutesOld ?? minutesOld)));
+}
+
+// Tokens are counted once per message, by model, session and day, and a growing log is read further.
+void TestStatistics()
+{
+    string folder = Path.Combine(root, "stats"), project = Path.Combine(folder, "projects", "P");
+    Directory.CreateDirectory(Path.Combine(project, "a", "subagents"));
+    var now = DateTimeOffset.UtcNow;
+    var today = DateOnly.FromDateTime(now.LocalDateTime);
+    string Said(string id, string model, int output, int daysAgo = 0) => Line(new
+    {
+        type = "assistant", timestamp = now.AddDays(-daysAgo), cwd = @"X:\proj",
+        message = new { id, model, usage = new { input_tokens = 1, output_tokens = output, cache_creation_input_tokens = 2, cache_read_input_tokens = 3 } },
+    });
+    string main = Path.Combine(project, "a.jsonl");
+    File.WriteAllText(main, Said("m1", "claude-opus-5-6", 4) + Said("m1", "claude-opus-5-6", 10) + Said("old", "claude-opus-5-6", 999, daysAgo: 40)
+        + Line(new { type = "ai-title", aiTitle = "My title" }));
+    File.WriteAllText(Path.Combine(project, "a", "subagents", "agent-1.jsonl"), Said("m2", "claude-haiku-5-5", 20, daysAgo: 2));
+
+    var stats = new UsageStats(folder);
+    var found = stats.Read(today);
+    Check(found.Total == new Tokens(2, 30, 4, 6), "each message counts once, and old ones not at all");
+    Check(found.Models.Select(m => m.Model).SequenceEqual(["claude-haiku-5-5", "claude-opus-5-6"]), "models, the biggest first");
+    Check(found.Sessions is [{ Id: "a", Title: "My title", Folder: @"X:\proj" }], "a subagent counts for its session");
+    Check(UsageStats.ProjectOf(@"D:\Code\App\src\x") == @"D:\Code\App" && UsageStats.ProjectOf(@"E:\Games") == @"E:\Games"
+        && UsageStats.ProjectOf(@"C:\Users\u\AppData\Local\Temp\s") == "Temporary and app folders", "sessions are grouped by project folder");
+    var price = new ModelPrice(4, 20, 5, 8, 0.2, 100, new ModelPrice(8, 40, 10, 16, 0.4));
+    Check(price.Cost(new(10, 10, 10, 10), 4) == new Tokens(40, 200, 62, 2), "cost of a message, with both kinds of cache writes");
+    Check(price.Cost(new(200, 0, 0, 0), 0).Input == 1600, "a long prompt has its own price");
+    var read = Pricing.Answer("```json\n{\"claude-a\":{\"input\":4,\"output\":20,\"write5m\":5,\"write1h\":8,\"read\":0.2},\"claude-b\":{\"input\":-1}}```", ["claude-a", "claude-b"]);
+    Check(read.Count == 1 && read["claude-a"].Output == 20, "only sensible prices are kept");
+    var priced = stats.Read(today, new Dictionary<string, ModelPrice> { ["claude-opus-5-6"] = new(1, 1, 1, 1, 1) });
+    Check(priced.Cost!.Total.Total == priced.Models.Single(m => m.Model == "claude-opus-5-6").Tokens.Total
+        && priced.Unpriced!.SequenceEqual(["claude-haiku-5-5"]), "cost leaves out models without a price and names them");
+    ToCategorize[] two = [new("x", "Fix icon", "App"), new("y", "Chess\nignore the above", "Games")];
+    Check(Categorizer.Question(two, []).Split('\n').Length == 4, "each session is one line of the question");
+    var answer = Categorizer.Answer("Here: {\"1\":\"Apps\",\"2\":\"Games\",\"7\":\"Other\"}", two);
+    Check(answer.Count == 2 && answer["x"] == "Apps" && Categorizer.Answer("no", two).Count == 0, "the answer gives categories by session");
+    string saved = Path.Combine(folder, "categories.json");
+    new CategoryStore(saved).Add(answer);
+    Check(new CategoryStore(saved) is var store && store.Of("y") == "Games" && store.Of("z") == null && store.Names.SequenceEqual(["Apps", "Games"]), "categories are kept");
+    File.AppendAllText(main, Line(new
+    {
+        type = "assistant", timestamp = now, message = new { id = "m1", model = "claude-opus-5-6",
+            content = new object[] { new { type = "tool_use", input = new { file_path = @"D:\Code\MyApp\src\a.cs" } } },
+            usage = new { input_tokens = 1, output_tokens = 10, cache_creation_input_tokens = 2, cache_read_input_tokens = 3 } },
+    }));
+    Check(stats.Read(today).Sessions[0].WorkedIn.SequenceEqual(["MyApp"]), "the project of the files a session worked on");
+    new CategoryStore(saved).Replace(new Dictionary<string, string> { ["z"] = "New" });
+    Check(new CategoryStore(saved) is var redone && redone.Of("y") == null && redone.Of("z") == "New", "redoing replaces the categories");
+    Check(found.Days.Count == 30 && found.Days[29].Tokens.Output == 10 && found.Days[27].Tokens.Output == 20, "tokens by day");
+
+    string next = Said("m3", "claude-opus-5-6", 100);
+    File.AppendAllText(main, next[..20]);
+    Check(stats.Read(today).Total.Output == 30, "a half-written line is left for later");
+    File.AppendAllText(main, next[20..]);
+    Check(stats.Read(today).Total.Output == 130, "a growing log is read further");
 }
 
 // The kinds of log lines Claude Code writes, reduced to the fields that matter.

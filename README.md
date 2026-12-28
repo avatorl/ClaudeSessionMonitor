@@ -10,7 +10,7 @@ Claude Session Monitor is a small, free and open-source app for Windows 11. It s
 
 *Collapsed to a strip or expanded to the full window. All pictures on this page show made-up sessions.*
 
-**On this page:** [Install](#install) · [What every session is doing](#see-what-every-session-is-doing) · [Go to a session](#go-straight-to-the-right-session) · [The strip](#collapse-it-to-a-thin-strip) · [Processes](#see-what-is-using-your-pc) · [The tray icon](#check-the-tray-icon) · [Errors and limits](#notice-errors-and-usage-limits) · [New and closed sessions](#start-new-sessions-and-reopen-closed-ones) · [Sounds](#turn-session-sounds-on-and-off) · [Settings](#make-it-fit-your-desktop) · [Keyboard](#keyboard) · [Privacy](#private-and-lightweight) · [Problems](#if-something-doesnt-work) · [Technical details](#technical-details)
+**On this page:** [Install](#install) · [What every session is doing](#see-what-every-session-is-doing) · [Go to a session](#go-straight-to-the-right-session) · [The strip](#collapse-it-to-a-thin-strip) · [Processes](#see-what-is-using-your-pc) · [Token statistics](#see-how-many-tokens-you-use) · [The tray icon](#check-the-tray-icon) · [Errors and limits](#notice-errors-and-usage-limits) · [New and closed sessions](#start-new-sessions-and-reopen-closed-ones) · [Sounds](#turn-session-sounds-on-and-off) · [Settings](#make-it-fit-your-desktop) · [Keyboard](#keyboard) · [Privacy](#private-and-lightweight) · [Problems](#if-something-doesnt-work) · [Technical details](#technical-details)
 
 ## Install
 
@@ -87,7 +87,7 @@ The dots have the same colours as in the full window, and the number next to eac
 
 The strip never changes its width by itself: when more dots appear, the text gets shorter. To make the strip wider or narrower, drag its left or right edge.
 
-The strip has up to three buttons, which light up under the mouse. The **left part** opens the sessions, **CPU and RAM** open the [list of processes](#see-what-is-using-your-pc), and the loudspeaker switches the [sounds](#turn-session-sounds-on-and-off).
+The strip has up to four buttons, which light up under the mouse. The **left part** opens the sessions, the **chart** opens the [token statistics](#see-how-many-tokens-you-use), **CPU and RAM** open the [list of processes](#see-what-is-using-your-pc), and the loudspeaker switches the [sounds](#turn-session-sounds-on-and-off).
 
 Click the strip to expand it again, or drag it to another place or monitor. `Ctrl+Alt+Home` switches between the window and the strip from any program. The window and the strip each reopen where you last left them.
 
@@ -122,6 +122,22 @@ Click **CPU** or **RAM** in the strip, or **Processes →** above those numbers 
 - **Assistant** in the settings chooses whom these three **What …?** items ask: **Claude.ai** (the default), **ChatGPT**, **Google** (its AI Mode, which is not offered everywhere) or **None**, which hides them.
 - **Only some frozen:** if some of a program's processes are frozen and others still work, the menu also offers to stop just the frozen ones. Afterwards the app says how many others are still running; they may have moved into **SMALL PROCESSES**.
 - **To stop a program**, right-click it and choose **Stop**. In an opened program, this stops only the process you right-click. The app asks first, because unsaved work in that program is lost. It refuses to stop processes that Windows can't run without, and it can't stop programs that need administrator rights.
+
+## See how many tokens you use
+
+Click the **chart** in the strip, between the sessions and CPU. The window shows the tokens Claude Code used on this PC in the last 30 days:
+
+- **The total**, and beside it a card for each of the four kinds that add up to it: **Input**, **Output**, **Cache write** (text stored for reuse) and **Cache read** (stored text used again). Cache reads are usually most of the total, and cost much less than the other kinds.
+- **Colours:** every bar is made of up to four pieces, one per kind, in the colours of the squares on the cards.
+- **Filter by kind:** click a card to leave its kind out of the total and all the charts, and click it again to include it. When the app starts, all are on except **Cache read** (grey), and at least one stays on.
+- **By model**, with the number of models.
+- **By session**, with the number of sessions. Subagents count for their session.
+- **Categories** (off by default): tick **AI assistance in statistics** in the settings (this needs the command-line Claude Code, `claude.exe`; the app says so if it can't find it), then click **Categorize** and Claude Haiku sorts the sessions by the project they worked on, such as *Claude Session Monitor app development*, also if they were started in a folder that holds many projects. The view then shows a bar per category; click one to see its sessions: the 15 that used most, and the rest added up in one line. New sessions wait under **Not categorized yet** until you click the button again. A session keeps the category it got; nothing is refreshed by itself. **Recategorize all** asks about all sessions again and replaces the categories. While the setting is off, the sessions are listed by their own names.
+- **By day**, as a line chart. Every chart has a title and a line under it that says what is shown. With one kind chosen the line has that kind's colour, with several it is white (dark in light colours).
+
+Point at a bar or at the chart to see the chosen kinds. **← Claude Sessions** takes you back.
+
+The numbers come from the logs Claude Code keeps on your PC. It deletes old logs after some weeks (30 days unless you changed it), and what is deleted is not counted. The first time after the app starts, reading the logs can take some seconds or longer. With AI assistance on, a **Tokens / $ Cost** switch appears. Each time you choose **$ Cost**, Claude Haiku reads the current prices from [Anthropic's pricing page](https://platform.claude.com/docs/en/about-claude/pricing). The dollars are an estimate at today's API list prices, also for earlier use: on a subscription plan you don't pay them, and extras such as fast mode or web searches are not counted.
 
 ## Check the tray icon
 
@@ -197,6 +213,7 @@ Click the gear to open the settings. Every change is applied and saved at once.
 | **Keep space for the strip** | Reserves a band at the top of the strip's monitor, so that maximized and new windows start below the strip instead of behind it. If the strip of my ChromeMedia app is on the same monitor with the same setting, both strips share one band. With or without this setting, the two strips never cover each other. The band stays while the full window is open, and goes when you close the window with `X` |
 | **Always on top** | Keeps the window in front of other windows |
 | **My apps folder** | The folder with your own apps, for the button that lists only those. **Clear** removes the button |
+| **AI assistance in statistics** | Lets the [token statistics](#see-how-many-tokens-you-use) ask Claude to group your sessions and to look up model prices. While it is off, nothing is sent |
 | **Show GPU use** | Adds the graphics processor and its memory to the [process list](#see-what-is-using-your-pc) in a wide window. While it is off, they are not measured |
 | **Collapse after switching to a session** | Collapses the window to the strip when you go to a session |
 | **Show all ended agents** | Keeps ended subagents in the list for as long as their session is open |
@@ -228,8 +245,8 @@ The two shortcuts for any program can be changed to `Ctrl+Shift+F12` and `Ctrl+S
 ## Private and lightweight
 
 - **It only reads.** The app looks at the files that Claude Code already keeps on your PC. It never changes them, and it doesn't affect your running sessions. The only thing it can stop is a program that you choose to stop in the [process list](#see-what-is-using-your-pc), after you confirm.
-- **It sends nothing over the network by itself.** Your sessions stay on your PC. Only when you click a **What …?** item in the process list does it open your browser with a question that names the programs and their CPU and memory use. Set **Assistant** to **None** to remove those items.
-- **It doesn't use up your Claude limits,** because it doesn't talk to Claude at all.
+- **It sends nothing over the network by itself.** Your sessions stay on your PC. If you click **Categorize** in the token statistics, the titles of your sessions, and the names of the folders they started in and worked in, go to Anthropic. **$ Cost** sends the model names and reads one page of platform.claude.com. Only when you click a **What …?** item in the process list does it open your browser with a question that names the programs and their CPU and memory use. Set **Assistant** to **None** to remove those items.
+- **It doesn't use up your Claude limits by itself.** Only **Categorize**, **Recategorize all** and **$ Cost** ask Claude, through your own Claude Code.
 - **It is made to run all day,** with low processor and memory use.
 
 What the app stores on your PC is listed under [Technical details](#what-the-app-stores-on-your-pc).
@@ -264,7 +281,8 @@ The app is written in C# with .NET 10 and WPF, and uses no other packages. For t
 
 ### What the app stores on your PC
 
-- **Its settings**, with the positions and sizes of the window and the strip, in `%APPDATA%\ClaudeSessionMonitor\settings.json`. This is the only file the app itself writes. You can delete it while the app is closed to go back to the normal settings.
+- **Its settings**, with the positions and sizes of the window and the strip, in `%APPDATA%\ClaudeSessionMonitor\settings.json`. Apart from the next one, this is the only file the app itself writes. You can delete it while the app is closed to go back to the normal settings.
+- **The categories of your sessions**, only after you click **Categorize**, in `%APPDATA%\ClaudeSessionMonitor\categories.json`.
 - **An entry in your Windows startup list**, only if you tick **Start with Windows**. Unticking removes it again.
 - **The sound setting of the `sound-and-toast` plugin**, the Windows user variable `CLI_SOUND`, only if you click the sound button.
 - **A few helper files of .NET** in `%TEMP%\.net`, which .NET unpacks the first time the downloaded app starts.

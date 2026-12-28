@@ -1,5 +1,5 @@
-// The narrow strip shown when the window is collapsed. Click the processor and memory use for the processes, anywhere else for
-// the sessions; drag it to move it along the top edge of any
+// The narrow strip shown when the window is collapsed. Click the processor and memory use for the processes, the chart for the
+// statistics, anywhere else for the sessions; drag it to move it along the top edge of any
 // monitor; drag its left or right edge to change its width. While a session needs the user, a dot blinks and an orange
 // button leads to that session. For a session stopped by an error, the dot and the button are red and the dot does not blink.
 using System.ComponentModel;
@@ -174,8 +174,9 @@ public partial class StripWindow : Window
     private void Pressed(object sender, MouseButtonEventArgs e)
     {
         if (JustAppeared) return;
-        // Which half was pressed. Taken from the click itself, because the mouse may have moved on meanwhile.
+        // Which part was pressed. Taken from the click itself, because the mouse may have moved on meanwhile.
         bool processes = e.OriginalSource is Visual pressed && (pressed == UsagePart || UsagePart.IsAncestorOf(pressed));
+        bool statistics = e.OriginalSource is Visual icon && (icon == StatisticsPart || StatisticsPart.IsAncestorOf(icon));
         var before = Desktop.PlaceOf(this);
         _dragging = true;
         try { DragMove(); } // returns when the mouse button is released
@@ -186,6 +187,7 @@ public partial class StripWindow : Window
         if (Math.Abs(after.Left - before.Left) < 4 && Math.Abs(after.Top - before.Top) < 4)
         {
             if (processes) ((App)Application.Current).ShowProcesses();
+            else if (statistics) ((App)Application.Current).ShowStatistics();
             else ((App)Application.Current).ShowWindow();
         }
         else

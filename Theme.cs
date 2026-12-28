@@ -97,6 +97,12 @@ public static class Theme
         r["Alert"] = Solid("#C2410C");
         r["AlertStopped"] = Solid("#A8122E");
         r["Accent"] = Solid(IsDark ? "#3B82C4" : "#9CCBF2");
+        // The four kinds of tokens in the statistics: input, output, cache write and cache read. Chosen so that they can
+        // also be told apart with colour blindness, in the order in which they stand in a bar.
+        r["Kind0"] = Solid(IsDark ? "#338CED" : "#257DE0");
+        r["Kind1"] = Solid(IsDark ? "#E76624" : "#F47230");
+        r["Kind2"] = Solid(IsDark ? "#00A888" : "#00B894");
+        r["Kind3"] = Solid(IsDark ? "#8A919E" : "#8F96A3");
 
         // The tint lies over the blurred desktop. The more transparent, the more of the desktop shines through.
         var tint = (Color)ColorConverter.ConvertFromString(IsDark ? "#161A21" : "#F3F7FC");

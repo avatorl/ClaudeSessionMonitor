@@ -67,6 +67,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         List.ItemsSource = _rows;
         ProcessList.ItemsSource = _processes;
+        Statistics.RunningNames = () => _snapshot.Sessions.GroupBy(s => s.SessionId).ToDictionary(g => g.Key, g => g.First().Name);
         SettingsPanel.DataContext = Settings.Current;
         ShowFilter();
         ShowAssistant();
@@ -322,6 +323,27 @@ public partial class MainWindow : Window
                 ShowPies(null, null);
                 ShowProcesses([], sortOnly: true);
             }
+            Refresh();
+        }
+    }
+
+    private bool _showsStatistics;
+
+    // Whether the window shows the statistics instead of the sessions. Set it only while the processes are not shown, or to
+    // false; "ShowsProcesses" then decides what comes back.
+    public bool ShowsStatistics
+    {
+        get => _showsStatistics;
+        set
+        {
+            if (_showsStatistics == value) return;
+            _showsStatistics = value;
+            Statistics.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+            if (ShowsProcesses) return;
+            var sessions = value ? Visibility.Collapsed : Visibility.Visible;
+            List.Visibility = NewSession.Visibility = Reopen.Visibility = Usage.Visibility = sessions;
+            Back.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+            Heading.Text = value ? "Statistics" : "Claude Session Monitor";
             Refresh();
         }
     }
@@ -998,9 +1020,10 @@ public partial class MainWindow : Window
         ShowProcesses(_lastProcesses, sortOnly: true);
     }
 
-    // Back from the processes to the sessions.
+    // Back from the processes or the statistics to the sessions.
     private void BackClicked(object sender, RoutedEventArgs e)
     {
+        ShowsStatistics = false;
         ShowsProcesses = false;
         FocusList();
     }
@@ -1057,7 +1080,7 @@ public partial class MainWindow : Window
             AutomationProperties.SetName(Alert, $"{Alert.Tag}. Go to it");
         }
 
-        Empty.Visibility = _rows.Count == 0 && !ShowsProcesses ? Visibility.Visible : Visibility.Collapsed;
+        Empty.Visibility = _rows.Count == 0 && !ShowsProcesses && !ShowsStatistics ? Visibility.Visible : Visibility.Collapsed;
         Empty.Text = snapshot.Problem ?? "No Claude sessions are running. They appear here as soon as you start one.";
         ShowSummary();
     }
@@ -1082,6 +1105,7 @@ public partial class MainWindow : Window
         var t = _snapshot.Totals;
         int all = _snapshot.Sessions.Count;
         Summary.Text = DateTime.UtcNow < _messageUntil ? _message
+            : ShowsStatistics ? "From Claude Code's logs on this PC. It deletes old logs after some weeks."
             : ShowsProcesses && Paused ? "Paused. Press Esc or click to continue."
             : ShowsProcesses && Sought.Length > 0 ? (_processes.Count > 0 ? "Press Esc to show the whole list again." : $"No program's name contains \"{Sought}\".")
             : ShowsProcesses && Mine.IsChecked == true ? (_processes.Count == 0 ? "None of your apps is running. " : "Only your own apps. ") + (_charts ? "The pies show the whole PC." : WholePc)
@@ -1288,8 +1312,8 @@ public partial class MainWindow : Window
         // While typing in the search field, the keys belong to the text. Esc is the exception; see below.
         else if (Search.IsKeyboardFocused && e.Key != Key.Escape) return;
         // Keys that act on the session list do nothing while the processes are shown.
-        else if (ShowsProcesses && e.Key == Key.Back) BackClicked(sender, e);
-        else if (ShowsProcesses && e.Key is not (Key.Escape or Key.A)) return;
+        else if ((ShowsProcesses || ShowsStatistics) && e.Key == Key.Back) BackClicked(sender, e);
+        else if ((ShowsProcesses || ShowsStatistics) && e.Key is not (Key.Escape or Key.A)) return;
         // A digit alone: go to that session; 0 means the tenth.
         else if (number >= 0 && Keyboard.Modifiers == ModifierKeys.None)
         {
@@ -1321,8 +1345,8 @@ public partial class MainWindow : Window
     // Puts the keyboard in the list, so that number keys and arrows work at once.
     public void FocusList()
     {
-        // While the processes are shown, the window itself takes the keyboard, so that Esc works.
-        if (ShowsProcesses) { Focusable = true; Focus(); }
+        // While the processes or statistics are shown, the window itself takes the keyboard, so that Esc works.
+        if (ShowsProcesses || ShowsStatistics) { Focusable = true; Focus(); }
         else List.Focus();
     }
 

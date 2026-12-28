@@ -57,6 +57,9 @@ public sealed class Settings : INotifyPropertyChanged
     private AssistantChoice _assistant;
     private string _defaultFolder = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     private string _myAppsFolder = "";
+    private bool _aiAssistance;
+    private Dictionary<string, Core.ModelPrice>? _prices;
+    private DateTime? _pricesFetched;
     private int? _stripLeft, _stripTop;
     private double? _stripWidth;
     private SavedPlace? _windowPlace;
@@ -91,6 +94,16 @@ public sealed class Settings : INotifyPropertyChanged
     // Whether the process list also shows the use of the graphics processor. While it is off, that is not read at all.
     public bool ShowGpu { get => ProcessMeter.ReadGpu; set => SetLimit(ProcessMeter.ReadGpu, value, v => ProcessMeter.ReadGpu = v); }
     public bool CollapseAfterSwitch { get => _collapseAfterSwitch; set => Set(ref _collapseAfterSwitch, value); }
+
+    // Whether the statistics may ask Claude: to sort the sessions into categories, which sends their titles to Anthropic,
+    // and to look up what the models cost. While it is off, sessions are listed by their own names and there is no cost.
+    // (The name in the file is the one the setting had at first.)
+    [JsonPropertyName("AiCategories")]
+    public bool AiAssistance { get => _aiAssistance; set => Set(ref _aiAssistance, value); }
+
+    // The model prices as Claude last read them, and when; empty until the user first asks for the cost.
+    public Dictionary<string, Core.ModelPrice>? Prices { get => _prices; set => Set(ref _prices, value); }
+    public DateTime? PricesFetched { get => _pricesFetched; set => Set(ref _pricesFetched, value); }
 
     // Whom the "What ...?" items on a right click ask; "None" hides them.
     [JsonConverter(typeof(AssistantReader))]

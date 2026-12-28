@@ -271,6 +271,7 @@
                             <CheckBox Content="Always on top" IsChecked="{Binding AlwaysOnTop}" />
                             <CheckBox Content="Keep space for the strip" IsChecked="{Binding KeepSpace}" ToolTip="Maximized and new windows start below the strip instead of behind it" />
                             <CheckBox Content="Show GPU use" IsChecked="{Binding ShowGpu}" ToolTip="Adds the graphics processor and its memory to the process list when the window is wide enough. While this is off, they are not measured." />
+                            <CheckBox Content="AI assistance in statistics" IsChecked="{Binding AiAssistance}" ToolTip="Lets the statistics ask Claude Haiku to group your sessions and to look up model prices, to show cost in dollars. Grouping sends session titles and folder names to Anthropic. It counts against your plan." />
                             <CheckBox Content="Collapse after switching to a session" IsChecked="{Binding CollapseAfterSwitch}" />
                             <CheckBox Content="Show all ended agents" IsChecked="{Binding ShowAllFinished}" ToolTip="Keeps ended agents in the list for as long as their session is open" />
                         </WrapPanel>
@@ -336,7 +337,7 @@
                 <Button x:Name="Reopen" DockPanel.Dock="Right" VerticalAlignment="Bottom" Margin="16,0,0,-4" Cursor="Hand" Click="ReopenClicked"
                         ToolTip="Open a closed session again in a new Windows Terminal window (R)" AutomationProperties.Name="Reopen session"
                         Content="↺  Reopen session" Style="{StaticResource TextButton}" />
-                <!-- Only there while the processes are shown, in place of the two buttons above. -->
+                <!-- Only there while the processes or the statistics are shown, in place of the two buttons above. -->
                 <Button x:Name="Back" DockPanel.Dock="Right" VerticalAlignment="Bottom" Margin="16,0,0,-4" Cursor="Hand" Click="BackClicked" Visibility="Collapsed"
                         ToolTip="Show the Claude sessions again (Backspace)" Content="←  Claude Sessions" Style="{StaticResource TextButton}" />
                 <TextBlock x:Name="Summary" VerticalAlignment="Bottom" Foreground="{DynamicResource Muted}" FontSize="{DynamicResource SizeSmall}" TextWrapping="Wrap" />
@@ -407,6 +408,8 @@
                 </ListBox>
                 <TextBlock x:Name="Empty" Margin="30" TextAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"
                            Text="Looking for Claude sessions" />
+                <!-- The token statistics, opened from the strip. -->
+                <local:StatisticsView x:Name="Statistics" Visibility="Collapsed" />
                 <!-- The programs that use much of the processor or memory. A click on a column's name sorts by it. -->
                 <DockPanel x:Name="Processes" Visibility="Collapsed" Grid.IsSharedSizeScope="True" SizeChanged="ProcessesResized">
                     <!-- Only there while something does not respond: one click, and after a question those processes are stopped. -->

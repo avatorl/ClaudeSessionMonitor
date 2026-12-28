@@ -199,7 +199,7 @@ public static class SessionStarter
 
     // Returns the full path of a program in one of the folders that Windows searches for programs (PATH), or nothing.
     // Folders without a full path are passed over, because they would depend on the current folder.
-    private static string? FindProgram(string name) =>
+    internal static string? FindProgram(string name) =>
         (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(folder => folder.Trim('"')).Where(Path.IsPathFullyQualified)
             .Select(folder => Path.Combine(folder, name)).FirstOrDefault(File.Exists);
@@ -208,7 +208,7 @@ public static class SessionStarter
     // session must not inherit it, or it would take itself for a part of the old one. It also carries settings meant for
     // commands that Claude runs, such as "no colours" and "never ask for a password". Values that the user set
     // permanently in Windows are kept.
-    private static void RemoveClaudeVariables(IDictionary<string, string?> variables)
+    internal static void RemoveClaudeVariables(IDictionary<string, string?> variables)
     {
         string[] alsoSetByClaude =
         [

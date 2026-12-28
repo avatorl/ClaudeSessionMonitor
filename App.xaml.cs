@@ -319,14 +319,17 @@ public partial class App : Application
         _tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) ShowWindow(); };
     }
 
-    // Shows the full window with the sessions, or with the processes.
+    // Shows the full window with the sessions, the processes or the statistics.
     public void ShowWindow() => Open(processes: false);
     public void ShowProcesses() => Open(processes: true);
+    public void ShowStatistics() => Open(processes: false, statistics: true);
 
     // Shows the full window instead of the strip and gives it the keyboard.
-    private async void Open(bool processes)
+    private async void Open(bool processes, bool statistics = false)
     {
-        _window!.ShowsProcesses = processes;
+        _window!.ShowsStatistics = false;
+        _window.ShowsProcesses = processes;
+        _window.ShowsStatistics = statistics;
         _strip!.Hide();
         _window!.ShowInPlace();
         // The list is not kept up to date while hidden.
@@ -550,6 +553,10 @@ public partial class App : Application
                 break;
             case nameof(Settings.AlwaysOnTop):
                 _window!.Topmost = Settings.Current.AlwaysOnTop;
+                break;
+            // Said right when the user allows the categories, not only at the first try.
+            case nameof(Settings.AiAssistance):
+                if (Settings.Current.AiAssistance && !Categorizer.IsAvailable()) Say(Categorizer.NotFound);
                 break;
             case nameof(Settings.ShowAllFinished) or nameof(Settings.KeepEndedMinutes):
                 _window!.Refresh();
