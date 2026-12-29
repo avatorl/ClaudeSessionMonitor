@@ -38,6 +38,13 @@
              between them gets what is left. -->
         <DockPanel>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <!-- A click opens the extensions: the skills, agents and plugins. The icon is a piece of a puzzle. -->
+                <Border x:Name="ExtensionsPart" Style="{StaticResource Part}" ToolTip="Click for Extensions: your skills, agents and plugins" AutomationProperties.Name="Extensions">
+                    <StackPanel Orientation="Horizontal">
+                        <Border Width="1" Background="{DynamicResource Line}" Margin="0,7,0,7" />
+                        <TextBlock Text="&#xEA86;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{DynamicResource SizeSmall}" VerticalAlignment="Center" Margin="14,0,14,0" />
+                    </StackPanel>
+                </Border>
                 <!-- Middle part: a click opens the statistics. -->
                 <Border x:Name="StatisticsPart" Style="{StaticResource Part}" ToolTip="Click for Claude Usage: tokens and cost" AutomationProperties.Name="Claude Usage">
                     <StackPanel Orientation="Horizontal">
@@ -71,8 +78,8 @@
                         </Border>
                     </StackPanel>
                 </Border>
-                <!-- Third part, only there if the plugin that makes the sounds is switched on. A click switches them. Like the
-                     other two parts, it has a line before it and lights up from the top of the strip to the bottom. -->
+                <!-- Last part, only there if the plugin that makes the sounds is switched on. A click switches them. Like the
+                     other parts, it has a line before it and lights up from the top of the strip to the bottom. -->
                 <Button x:Name="Sound" Visibility="Collapsed" Click="SoundClicked" Focusable="False">
                     <Button.Template>
                         <ControlTemplate TargetType="Button">

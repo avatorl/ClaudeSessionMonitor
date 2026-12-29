@@ -54,7 +54,7 @@ public sealed class Settings : INotifyPropertyChanged
     private AssistantChoice _assistant;
     private string _defaultFolder = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     private string _myAppsFolder = "";
-    private bool _aiAssistance;
+    private bool _aiAssistance, _switchSkills;
     private string _categoryHints = "";
     private Dictionary<string, Core.ModelPrice>? _prices;
     private DateTime? _pricesFetched;
@@ -98,6 +98,9 @@ public sealed class Settings : INotifyPropertyChanged
     // (The name in the file is the one the setting had at first.)
     [JsonPropertyName("AiCategories")]
     public bool AiAssistance { get => _aiAssistance; set => Set(ref _aiAssistance, value); }
+
+    // Whether the skills view has switches. They change Claude Code's own settings file, so they are off until the user wants them.
+    public bool SwitchSkills { get => _switchSkills; set => Set(ref _switchSkills, value); }
 
     // The user's own wishes for the session categories, sent to Claude along with the titles. Empty unless written.
     public string CategoryHints { get => _categoryHints; set => Set(ref _categoryHints, value ?? ""); }

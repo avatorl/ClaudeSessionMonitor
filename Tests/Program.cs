@@ -7,6 +7,15 @@ using System.Text.Json;
 using ClaudeSessionMonitor.Core;
 
 if (args is ["live"]) { ShowLive(); return 0; }
+// "-- skills" lists the real skills on this PC, to compare them with the "skill-report" skill. It only reads.
+if (args is ["skills"])
+{
+    var watch = Stopwatch.StartNew();
+    var real = SkillReader.Read(ClaudeReader.DefaultFolder);
+    foreach (var s in real.Skills) Console.WriteLine($"{s.Group}|{s.Name}|{s.State}|{s.Source}|{s.AlsoIn}|{s.Description}");
+    Console.WriteLine($"{watch.ElapsedMilliseconds} ms, built-in from {real.BuiltInFrom}. {string.Join(" ", real.Problems)}");
+    return 0;
+}
 // The second copy that TestHelpers starts: it starts a helper itself, says which, and then waits to be ended by force.
 if (args is ["helper"])
 {
@@ -51,6 +60,10 @@ try
     TestOwnFiles();
     TestErrorLog();
     TestHelpers();
+    TestSkills();
+    TestSkillSwitch();
+    AgentTests.Run(root, Check);
+    PluginTests.Run(root, Check);
 }
 finally
 {
@@ -806,6 +819,130 @@ static void ShowLive()
     var closed = SessionStarter.ClosedSessions(ClaudeReader.DefaultFolder, look.Sessions.Select(s => s.SessionId).ToHashSet(), 7);
     Console.WriteLine($"Closed sessions, found in {clock.Elapsed.TotalMilliseconds:0} ms:");
     foreach (var s in closed) Console.WriteLine($"  {s.Name} | {s.Folder}");
+}
+
+// Skills are found in every place, with their origin and state, and only the built-in ones come from the log.
+void TestSkills()
+{
+    string home = Path.Combine(root, "skills-home"), project = Path.Combine(root, "skills-project"), plugins = Path.Combine(home, "plugins");
+    void Put(string path, string text) { Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllText(path, text); }
+    string Head(string fields) => $"---\n{fields}\n---\nText";
+    Check(SkillReader.Read(home).Skills.Count == 0, "no Claude folder: no skills, no error");
+
+    Put(Path.Combine(home, "skills", "mine", "SKILL.md"), Head("name: mine\ndescription: >\n  First line\n  and second # not a remark\nmetadata:\n  author: somebody\n  source: original").Replace("\n", "\r\n"));
+    Put(Path.Combine(home, "skills", "folder", "SKILL.md"), Head("name: other-name\ndescription: \"With: colon and \\\"quotes\\\"\"\nmetadata:\n  source:\n    - https://a.example\n    - https://b.example"));
+    Put(Path.Combine(home, "skills", "typed", "SKILL.md"), Head("description: d\ndisable-model-invocation: true"));
+    Put(Path.Combine(home, "skills", "claude", "SKILL.md"), Head("description: d\nuser-invocable: no"));
+    Put(Path.Combine(home, "skills", "broken", "SKILL.md"), "no header");
+    Put(Path.Combine(home, "commands", "do.md"), Head("description: a command"));
+    Put(Path.Combine(home, "skills", "synced", "x", "manifest.json"), "{\"skills\":[{\"name\":\"mine\",\"source\":\"anthropic_x\",\"description\":\"s\"}]}");
+    string good = Path.Combine(plugins, "good"), off = Path.Combine(plugins, "off");
+    Put(Path.Combine(good, ".claude-plugin", "plugin.json"), "{\"name\":\"typed-as\",\"repository\":{\"url\":\"https://r.example\"},\"skills\":[\"./more\"]}");
+    Put(Path.Combine(good, "skills", "a", "SKILL.md"), Head("name: a\ndescription: d"));
+    Put(Path.Combine(good, "more", "b", "SKILL.md"), Head("description: d"));
+    Put(Path.Combine(off, "SKILL.md"), Head("name: single"));
+    // Commands named in the plugin's description replace those in its usual folder.
+    string naming = Path.Combine(plugins, "naming");
+    Put(Path.Combine(naming, ".claude-plugin", "plugin.json"), "{\"name\":\"naming\",\"commands\":[\"./other/used.md\"]}");
+    Put(Path.Combine(naming, "commands", "unused.md"), Head("description: d"));
+    Put(Path.Combine(naming, "other", "used.md"), Head("description: d"));
+    using (var about = JsonDocument.Parse(File.ReadAllText(Path.Combine(naming, ".claude-plugin", "plugin.json"))))
+        Check(SkillReader.PluginFiles(naming, about.RootElement).Select(Path.GetFileName).SequenceEqual(["used.md"]), "named commands replace the usual folder");
+    Put(Path.Combine(plugins, "installed_plugins.json"), JsonSerializer.Serialize(new { plugins = new Dictionary<string, object>
+    {
+        ["good@m"] = new[] { new { installPath = good } }, ["off@m"] = new[] { new { installPath = off } }, ["gone@m"] = new[] { new { installPath = Path.Combine(plugins, "gone") } },
+    } }));
+    Put(Path.Combine(home, "settings.json"), "{ // remark\n \"skillOverrides\": {\"mine\":\"name-only\",\"other-name\":\"off\",\"loop\":\"off\",},\"enabledPlugins\":{\"off@m\":false}}");
+    Put(Path.Combine(project, ".claude", "skills", "of-project", "SKILL.md"), Head("description: d"));
+    string Listing(bool initial, string content, params string[] names) =>
+        JsonSerializer.Serialize(new { type = "attachment", cwd = Path.Combine(project, "sub"), timestamp = "2026-12-01T10:00:00Z", attachment = new { type = "skill_listing", isInitial = initial, content, names } }) + "\n";
+    Put(Path.Combine(home, "projects", "P", "s.jsonl"), "{\"type\":\"user\"}\nhalf a \"skill_listing\" li\n"
+        + Listing(true, "- mine: x\n- loop: Runs\nagain - and again\n- bare\n- of-project: p\n- typed-as:a: d", "mine", "loop", "bare", "of-project", "typed-as:a")
+        + Listing(false, "- later: Added", "later"));
+
+    var report = SkillReader.Read(home);
+    var by = report.Skills.ToDictionary(s => s.Name);
+    Check(by["mine"] is { Group: SkillGroup.Mine, State: SkillState.NameOnly, Description: "First line and second" or "First line and second # not a remark" }, "own skill: " + by["mine"]);
+    Check(by["mine"].AlsoIn == "claude.ai" && by["anthropic-skills:mine"] is { Group: SkillGroup.Synced, Source: "Anthropic", AlsoIn: "your own skills" }, "a skill in two places is marked");
+    Check(by["folder (other-name)"] is { Group: SkillGroup.Copied, State: SkillState.Off, Description: "With: colon and \"quotes\"" } copied && copied.Source.Contains("https://a.example") && copied.Keys.Count == 2, "copied skill with another name: " + by["folder (other-name)"]);
+    Check(by["mine"].Setting == SkillState.NameOnly && by["folder (other-name)"].Setting == SkillState.Off && by["typed"].Setting == SkillState.On && by["claude"].Setting == SkillState.On, "the setting is told apart from the header");
+    Check(by["typed"].State == SkillState.TypedOnly && by["claude"].State == SkillState.ClaudeOnly && by["broken"] is { Group: SkillGroup.Unknown, State: SkillState.On }, "states from the header");
+    Check(by["do (command)"].Keys[0] == "do", "older-style commands are listed");
+    Check(by["typed-as:a"] is { Group: SkillGroup.Plugin, State: SkillState.On, Source: "https://r.example" } && by.ContainsKey("typed-as:b") && by["off:single"].State == SkillState.PluginOff, "skills of plugins");
+    Check(report.Skills.Where(s => s.Group is not (SkillGroup.Mine or SkillGroup.Copied or SkillGroup.Unknown)).All(s => s.Keys.Count == 0), "only the user's skills can be switched");
+    Check(string.Join(",", report.Skills.Where(s => s.Group == SkillGroup.BuiltIn).Select(s => s.Name)) == "bare,later,loop", "built-in skills come from the log, without those of the project");
+    Check(by["loop"] is { State: SkillState.Off, Description: "Runs again - and again" } && by["bare"].Description == "" && report.BuiltInFrom != null, "descriptions from the log");
+    Check(report.Problems is [var gone] && gone.Contains("gone@m"), "a missing plugin folder is reported");
+
+    // A folder's own settings win over its shared ones, and those over the general ones, skill by skill.
+    string here = Path.Combine(root, "skills-here"), plain = Path.Combine(root, "skills-plain");
+    Directory.CreateDirectory(plain);
+    Put(SkillFolders.OwnFile(here), "{\"skillOverrides\":{\"mine\":\"on\",\"loop\":\"on\"}}");
+    Put(SkillFolders.SharedFile(here), "{\"skillOverrides\":{\"mine\":\"off\",\"broken\":\"off\"},\"enabledPlugins\":{\"off@m\":true}}");
+    var inHere = SkillReader.Read(home, here, [here, plain]);
+    var there = inHere.Skills.ToDictionary(s => s.Name);
+    Check(there["mine"] is { State: SkillState.On, IsOwn: true, Inherited: SkillState.Off } && there["broken"] is { State: SkillState.Off, IsOwn: false } && there["folder (other-name)"] is { State: SkillState.Off, IsOwn: false }, "settings of a folder: " + there["mine"]);
+    Check(there["loop"].State == SkillState.On && there["off:single"].State == SkillState.On, "also for built-in skills and plugins");
+    Check(inHere.Own[here] == 1 && inHere.Own[plain] == 0 && inHere.Skills.All(s => s.Elsewhere.Count == 0), "a folder's own settings are counted");
+    var general = SkillReader.Read(home, null, [here, plain, Path.Combine(here, "sub")]).Skills.ToDictionary(s => s.Name);
+    Check(general["mine"] is { Setting: SkillState.NameOnly, IsOwn: false, Elsewhere: [var other] } && other == (here, SkillState.On) && general["broken"].Elsewhere.Count == 1 && general["typed"].Elsewhere.Count == 0, "folders that differ are named, but not those inside them");
+    Put(Path.Combine(home, "settings.json"), "{\"skillOverrides\":");
+    Check(SkillReader.Read(home) is { Problems.Count: 2, Skills.Count: > 10 }, "damaged settings are reported and the skills still listed");
+}
+
+// Switching a skill changes only its entry in Claude Code's settings, and nothing at all if that is not safe.
+void TestSkillSwitch()
+{
+    void Same(string before, SkillState state, string after, string what, params string[] keys)
+    {
+        string got = SkillSwitch.Change(before, keys.Length > 0 ? keys : ["s"], state);
+        Check(got == after, $"{what}: {got}");
+    }
+    Same("{}", SkillState.Off, "{\n  \"skillOverrides\": {\n    \"s\": \"off\"\n  }\n}", "empty settings");
+    Same("{\r\n  \"é\": \"ü\", // note\r\n  \"b\": [1]\r\n}\r\n", SkillState.Off, "{\r\n  \"é\": \"ü\", // note\r\n  \"b\": [1],\r\n  \"skillOverrides\": {\r\n    \"s\": \"off\"\r\n  }\r\n}\r\n", "first entry");
+    string two = "{\n  \"skillOverrides\": {\n    \"ä\": \"off\",\n    \"s\": \"off\"\n  },\n  \"z\": 1.50\n}";
+    Same(two, SkillState.On, "{\n  \"skillOverrides\": {\n    \"ä\": \"off\"\n  },\n  \"z\": 1.50\n}", "on removes the last entry");
+    Same(two, SkillState.On, "{\n  \"skillOverrides\": {\n    \"s\": \"off\"\n  },\n  \"z\": 1.50\n}", "on removes the first entry", "ä");
+    Same(two, SkillState.TypedOnly, two.Replace("\"s\": \"off\"", "\"s\": \"user-invocable-only\""), "a value is replaced");
+    Same(two, SkillState.NameOnly, two.Replace("\"s\": \"off\"", "\"s\": \"off\",\n    \"n\": \"name-only\""), "an entry is added", "n");
+    Same("{\"skillOverrides\":{\"s\":\"off\"}}", SkillState.On, "{\"skillOverrides\":{}}", "the only entry");
+    Same("{\"skillOverrides\":{\"s\":\"off\",\"s\":\"off\"}}", SkillState.On, "{\"skillOverrides\":{}}", "a double entry");
+    Same("{\"skillOverrides\":{\"name\":\"off\"}}", SkillState.Off, "{\"skillOverrides\":{\n    \"folder\": \"off\"\n  }}", "the other name is replaced", "folder", "name");
+    Same("{\"a\":1,}", SkillState.On, "{\"a\":1,}", "nothing to do");
+    Check(SkillSwitch.Change("{\"skillOverrides\":{\"s\":\"off\"}}", ["s"], SkillState.On, inFolder: true) == "{\"skillOverrides\":{\"s\":\"on\"}}", "in a folder, on is written");
+    Check(SkillSwitch.Change("{\"skillOverrides\":{\"s\":\"on\"}}", ["s"], null, inFolder: true) == "{\"skillOverrides\":{}}", "reset removes the entry");
+    Same("{\"a\":1,}", SkillState.Off, "{\"a\":1, \"skillOverrides\": {\n    \"s\": \"off\"\n  },}", "a comma at the end");
+    foreach (string bad in new[] { "", "[]", "{\"a\":", "{\"skillOverrides\":null}", "{\"skillOverrides\":[]}" })
+    {
+        bool refused = false;
+        try { SkillSwitch.Change(bad, ["s"], SkillState.Off); }
+        catch (JsonException) { refused = true; }
+        Check(refused, $"damaged settings are left alone: {bad}");
+    }
+
+    // Now with a real file, whose mark at the start has to stay.
+    string folder = Path.Combine(root, "switch"), file = Path.Combine(folder, "settings.json"), copy = Path.Combine(folder, "app", "copy.json");
+    SkillSwitch.Set(Path.Combine(Directory.CreateDirectory(folder).FullName, "none.json"), copy, text => SkillSwitch.Change(text, ["s"], SkillState.Off));
+    Check(File.Exists(Path.Combine(folder, "none.json")) && !File.Exists(copy), "missing settings are created");
+    SkillSwitch.Set(SkillFolders.OwnFile(Path.Combine(folder, "project")), copy, text => SkillSwitch.Change(text, ["s"], SkillState.On, inFolder: true));
+    Check(File.ReadAllText(SkillFolders.OwnFile(Path.Combine(folder, "project"))).Contains("\"s\": \"on\"") && !File.Exists(copy), "a folder gets its settings file");
+    byte[] original = [0xEF, 0xBB, 0xBF, .. System.Text.Encoding.UTF8.GetBytes(two)];
+    File.WriteAllBytes(file, original);
+    SkillSwitch.Set(file, copy, text => SkillSwitch.Change(text, ["s"], SkillState.On));
+    Check(File.ReadAllBytes(file).AsSpan().StartsWith(original.AsSpan(0, 40)) && File.ReadAllBytes(copy).AsSpan().SequenceEqual(original), "the file is changed and the old one kept as a copy");
+    SkillSwitch.Set(file, copy, text => SkillSwitch.Change(text, ["s"], SkillState.Off));
+    Check(File.ReadAllBytes(file).AsSpan().SequenceEqual(original), "off again gives the same file");
+    bool failed = false;
+    using (File.Open(file, FileMode.Open, FileAccess.Read, FileShare.None))
+        try { SkillSwitch.Set(file, copy, text => SkillSwitch.Change(text, ["s"], SkillState.On)); }
+        catch (IOException) { failed = true; }
+    Check(failed && File.ReadAllBytes(file).AsSpan().SequenceEqual(original), "a busy file is left alone");
+    // Readable but not replaceable, as while another program reads it.
+    failed = false;
+    using (File.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+        try { SkillSwitch.Set(file, copy, text => SkillSwitch.Change(text, ["s"], SkillState.On)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { failed = true; }
+    Check(failed && File.ReadAllBytes(file).AsSpan().SequenceEqual(original) && Directory.GetFiles(folder).Length == 2, "a file that can't be replaced stays, and nothing is left behind");
 }
 
 // Settings as the app has them, for TestOwnFiles.

@@ -434,17 +434,19 @@ public partial class App : Application
         _tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) ShowWindow(); };
     }
 
-    // Shows the full window with the sessions, the processes or the statistics.
+    // Shows the full window with the sessions, the processes, the statistics or the skills.
     public void ShowWindow() => Open(processes: false);
     public void ShowProcesses() => Open(processes: true);
     public void ShowStatistics() => Open(processes: false, statistics: true);
+    public void ShowSkills() => Open(processes: false, skills: true);
 
     // Shows the full window instead of the strip and gives it the keyboard.
-    private async void Open(bool processes, bool statistics = false)
+    private async void Open(bool processes, bool statistics = false, bool skills = false)
     {
-        _window!.ShowsStatistics = false;
+        _window!.ShowsStatistics = _window.ShowsSkills = false;
         _window.ShowsProcesses = processes;
         _window.ShowsStatistics = statistics;
+        _window.ShowsSkills = skills;
         _strip!.Hide();
         _window!.ShowInPlace();
         // The list is not kept up to date while hidden.

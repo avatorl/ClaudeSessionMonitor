@@ -91,6 +91,8 @@ public static class Theme
         r["Muted"] = Solid(IsDark ? "#C0C6D0" : "#414957");
         r["Hover"] = Solid(IsDark ? "#26FFFFFF" : "#1F000000");
         r["Badge"] = Solid(IsDark ? "#30FFFFFF" : "#24000000");
+        // The band behind the heading of a group in the extensions: a faint blue.
+        r["Section"] = Solid(IsDark ? "#403B82C4" : "#609CCBF2");
         r["Menu"] = Solid(IsDark ? "#23272F" : "#FBFCFE");
         r["Line"] = Solid(IsDark ? "#40FFFFFF" : "#38000000");
         r["Link"] = Solid(IsDark ? "#6CB8F5" : "#0B5CAD");

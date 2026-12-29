@@ -69,6 +69,10 @@ public partial class MainWindow : Window
         ((FrameworkElement)Bottom.Parent).SizeChanged += BottomSizeChanged;
         List.ItemsSource = _rows;
         ProcessList.ItemsSource = _processes;
+        Skills.Say = Say;
+        Skills.KindChanged = () => { ShowHeading(); ShowSummary(); };
+        // Folders that a program made up for a session without one are left out.
+        Skills.OpenFolders = () => _snapshot.Sessions.Where(s => s.FolderLabel == s.Folder && s.Folder != "").Select(s => (s.Folder, s.Name)).ToList();
         Statistics.RunningNames = () => _snapshot.Sessions.GroupBy(s => s.SessionId).ToDictionary(g => g.Key, g => g.First().Name);
         SettingsPanel.DataContext = Settings.Current;
         ShowFilter();
@@ -307,10 +311,7 @@ public partial class MainWindow : Window
             _showsProcesses = value;
             var sessions = value ? Visibility.Collapsed : Visibility.Visible;
             List.Visibility = NewSession.Visibility = Reopen.Visibility = sessions;
-            Processes.Visibility = Back.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
-            // Among the processes, the pies show the processor and memory use.
-            Usage.Visibility = sessions;
-            Heading.Text = value ? "Processes" : "Claude Session Monitor";
+            Processes.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
             ShowWays();
             LetListRun();
             // It also always opens with only the programs that use much.
@@ -353,17 +354,35 @@ public partial class MainWindow : Window
             if (_showsStatistics == value) return;
             _showsStatistics = value;
             Statistics.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
-            ToStatistics.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
             ShowWays();
             if (ShowsProcesses) return;
             var sessions = value ? Visibility.Collapsed : Visibility.Visible;
-            // The processor and memory use stay, as the way to the processes.
             List.Visibility = NewSession.Visibility = Reopen.Visibility = sessions;
-            Back.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
-            Heading.Text = value ? "Claude Usage" : "Claude Session Monitor";
             Refresh();
         }
     }
+
+    private bool _showsSkills;
+
+    // The same for the skills.
+    public bool ShowsSkills
+    {
+        get => _showsSkills;
+        set
+        {
+            if (_showsSkills == value) return;
+            _showsSkills = value;
+            Skills.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+            ShowWays();
+            if (ShowsProcesses) return;
+            var sessions = value ? Visibility.Collapsed : Visibility.Visible;
+            List.Visibility = NewSession.Visibility = Reopen.Visibility = sessions;
+            Refresh();
+        }
+    }
+
+    // Whether another view than the sessions is shown.
+    private bool ShowsOther => ShowsProcesses || ShowsStatistics || ShowsSkills;
 
     // Shows the newest look at the processes, the biggest first. Rows are reused so that scrolling stays put.
     public void ShowProcesses(List<ProcessUse> processes, bool sortOnly = false, bool quick = false, Moment? taken = null, int seconds = 1)
@@ -1022,6 +1041,8 @@ public partial class MainWindow : Window
 
     private void UsageClicked(object sender, RoutedEventArgs e) => App.ShowProcesses();
     private void ToStatisticsClicked(object sender, RoutedEventArgs e) => App.ShowStatistics();
+    private void ToSessionsClicked(object sender, RoutedEventArgs e) => App.ShowWindow();
+    private void ToSkillsClicked(object sender, RoutedEventArgs e) => App.ShowSkills();
 
     private void ProcessesResized(object sender, SizeChangedEventArgs e) => FitColumns();
 
@@ -1128,10 +1149,10 @@ public partial class MainWindow : Window
         ShowProcesses(_lastProcesses, sortOnly: true);
     }
 
-    // Back from the processes or the statistics to the sessions.
+    // Back from another view to the sessions.
     private void BackClicked(object sender, RoutedEventArgs e)
     {
-        ShowsStatistics = false;
+        ShowsStatistics = ShowsSkills = false;
         ShowsProcesses = false;
         FocusList();
     }
@@ -1188,7 +1209,7 @@ public partial class MainWindow : Window
             AutomationProperties.SetName(Alert, $"{Alert.Tag}. Go to it");
         }
 
-        Empty.Visibility = _rows.Count == 0 && !ShowsProcesses && !ShowsStatistics ? Visibility.Visible : Visibility.Collapsed;
+        Empty.Visibility = _rows.Count == 0 && !ShowsOther ? Visibility.Visible : Visibility.Collapsed;
         Empty.Text = snapshot.Problem ?? "No Claude sessions are running. They appear here as soon as you start one.";
         ShowSummary();
     }
@@ -1207,48 +1228,55 @@ public partial class MainWindow : Window
     private bool IsShown(AgentInfo a) =>
         Settings.Current.ShowAllFinished || a.IsRecent(DateTime.UtcNow, TimeSpan.FromMinutes(Settings.Current.KeepEndedMinutes));
 
-    // Which way the buttons to the other views point. The views stand in a row, as it were: from the usage the sessions are to
-    // the left and the processes to the right, and from the processes the usage is to the left and the sessions to the right.
+    // Marks the open view in the title bar, and shows at the bottom what belongs to it: the totals, the buttons and the processor
+    // and memory use to the sessions, only a text to the others.
     private void ShowWays()
     {
-        ToStatistics.Content = ShowsProcesses ? "←  Claude Usage" : "Claude Usage  →";
-        Back.Content = ShowsProcesses ? "Claude Sessions  →" : "←  Claude Sessions";
-        // The totals belong to the sessions. The other views have a text in their place, which can take all the room there is.
-        bool sessions = !ShowsProcesses && !ShowsStatistics;
-        Counts.Visibility = sessions ? Visibility.Visible : Visibility.Collapsed;
+        bool sessions = !ShowsOther;
+        ToSessions.IsChecked = sessions;
+        ToSkills.IsChecked = ShowsSkills;
+        ToStatistics.IsChecked = ShowsStatistics;
+        ToProcesses.IsChecked = ShowsProcesses;
+        ShowHeading();
+        Counts.Visibility = Usage.Visibility = sessions ? Visibility.Visible : Visibility.Collapsed;
         Grid.SetRow(Summary, sessions ? 0 : 2);
-        Grid.SetColumnSpan(Summary, sessions ? 5 : 3);
         // Once the new texts have their sizes.
         Dispatcher.BeginInvoke(FitBottom, System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
+    // The title says which view is open. In a narrow window a shorter one fits beside the icons.
+    private void ShowHeading()
+    {
+        bool narrow = ActualWidth > 0 && ActualWidth < 380 + 14 * Settings.Current.FontSize;
+        Heading.Text = ShowsProcesses ? "Processes"
+            : ShowsStatistics ? narrow ? "Usage" : "Claude Usage"
+            : ShowsSkills ? narrow ? $"{Skills.Kind}" : $"Extensions: {Skills.Kind}"
+            : narrow ? "Sessions" : "Claude Session Monitor";
+    }
+
     private void BottomSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (e.WidthChanged) FitBottom();
+        if (!e.WidthChanged) return;
+        ShowHeading();
+        FitBottom();
     }
 
     // Puts the buttons for closed and new sessions beside the totals, or on a line of their own above them if the window is
-    // too narrow for that. If it is still too narrow, the way to the usage goes to that line as well, at its right end.
+    // too narrow for that.
     private void FitBottom()
     {
         // The widths are those of the last layout; when one changes, this runs again. The margins set below are left out and
         // counted as they are side by side, or the two arrangements could keep swapping at a width between them.
         static double Width(FrameworkElement part) =>
             part.Visibility == Visibility.Visible ? part.DesiredSize.Width - part.Margin.Left - part.Margin.Right : 0;
-        double buttons = Width(SessionButtons) + 4, needed = Width(Counts) + buttons + Width(Ways) + 12 + Usage.DesiredSize.Width;
+        double needed = Width(Counts) + Width(SessionButtons) + 4 + Usage.DesiredSize.Width;
         // The room comes from what the bottom stands in: its own width would grow with what doesn't fit. Before the window has a
         // width, there is assumed to be room.
         double room = ((FrameworkElement)Bottom.Parent).ActualWidth - Bottom.Margin.Left - Bottom.Margin.Right;
         bool wide = room <= 0 || needed <= room;
-        Grid.SetRow(SessionButtons, wide ? 2 : 1);
         Grid.SetColumn(SessionButtons, wide ? 1 : 0);
-        Grid.SetColumnSpan(SessionButtons, wide ? 1 : 5);
-        bool tight = Counts.Visibility == Visibility.Visible && !wide && needed - buttons > room;
-        Grid.SetRow(Ways, tight ? 1 : 2);
-        Grid.SetColumn(Ways, tight ? 2 : 3);
-        Grid.SetColumnSpan(Ways, tight ? 3 : 1);
-        Ways.HorizontalAlignment = HorizontalAlignment.Right;
-        Ways.Margin = tight ? new(12, 0, 0, 4) : new(12, 0, 0, -4);
+        Grid.SetColumnSpan(SessionButtons, wide ? 1 : 4);
+        Grid.SetRow(SessionButtons, wide ? 2 : 1);
         // The buttons have some empty room around their text, which is taken back at the left and bottom to line up with the rest.
         SessionButtons.Margin = wide ? new(4, 0, 0, -4) : new(-6, 0, 0, 4);
     }
@@ -1266,6 +1294,7 @@ public partial class MainWindow : Window
         StoppedCount.Visibility = t.Stopped > 0 ? Visibility.Visible : Visibility.Collapsed;
         Summary.Text = Moment.Now < _messageUntil ? _message
             : ShowsStatistics ? "From Claude Code's logs on this PC. The numbers are kept, also after it deletes its logs."
+            : ShowsSkills ? Skills.Summary
             : ShowsProcesses && Paused ? "Paused. Press Esc or click to continue."
             : ShowsProcesses && Sought.Length > 0 ? (_processes.Count > 0 ? "Press Esc to show the whole list again." : $"No program's name contains \"{Sought}\".")
             : ShowsProcesses && Mine.IsChecked == true ? (_processes.Count == 0 ? "None of your apps is running. " : "Only your own apps. ") + (_charts ? "The pies show the whole PC." : WholePc)
@@ -1417,7 +1446,7 @@ public partial class MainWindow : Window
 
     // Makes a menu entry of a main text and a greyer detail; either can be empty.
     // The text goes into its own element, because a menu would swallow the first "_" of a folder name.
-    private static MenuItem MenuEntry(string text, string detail, Action chosen)
+    internal static MenuItem MenuEntry(string text, string detail, Action chosen)
     {
         string gap = text != "" && detail != "" ? "    " : "";
         var grey = new Run(gap + detail);
@@ -1476,8 +1505,8 @@ public partial class MainWindow : Window
         // While typing in a text field, the keys belong to the text. Esc is the exception; see below.
         else if (Keyboard.FocusedElement is System.Windows.Controls.TextBox && e.Key != Key.Escape) return;
         // Keys that act on the session list do nothing while the processes are shown.
-        else if ((ShowsProcesses || ShowsStatistics) && e.Key == Key.Back) BackClicked(sender, e);
-        else if ((ShowsProcesses || ShowsStatistics) && e.Key is not (Key.Escape or Key.A)) return;
+        else if (ShowsOther && e.Key == Key.Back) BackClicked(sender, e);
+        else if (ShowsOther && e.Key is not (Key.Escape or Key.A)) return;
         // A digit alone: go to that session; 0 means the tenth.
         else if (number >= 0 && Keyboard.Modifiers == ModifierKeys.None)
         {
@@ -1489,6 +1518,7 @@ public partial class MainWindow : Window
         else if (e.Key == Key.Escape && Paused) Resume();
         // Then it empties the search field.
         else if (e.Key == Key.Escape && ShowsProcesses && Search.Text.Length > 0) Search.Text = "";
+        else if (e.Key == Key.Escape && ShowsSkills && Skills.ClearSearch()) { }
         // Esc: close the settings if they are open, otherwise collapse.
         else if (e.Key == Key.Escape)
         {
@@ -1509,8 +1539,8 @@ public partial class MainWindow : Window
     // Puts the keyboard in the list, so that number keys and arrows work at once.
     public void FocusList()
     {
-        // While the processes or statistics are shown, the window itself takes the keyboard, so that Esc works.
-        if (ShowsProcesses || ShowsStatistics) { Focusable = true; Focus(); }
+        // While another view is shown, the window itself takes the keyboard, so that Esc works.
+        if (ShowsOther) { Focusable = true; Focus(); }
         else List.Focus();
     }
 

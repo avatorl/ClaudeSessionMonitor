@@ -11,6 +11,27 @@
         <WindowChrome CaptionHeight="42" ResizeBorderThickness="6" GlassFrameThickness="-1" CornerRadius="0" UseAeroCaptionButtons="False" />
     </WindowChrome.WindowChrome>
     <Window.Resources>
+        <!-- The four views, as icons in the title bar. The one that is open has a background. -->
+        <Style x:Key="WayButton" TargetType="RadioButton">
+            <Setter Property="Width" Value="36" /><Setter Property="Height" Value="30" /><Setter Property="GroupName" Value="View" />
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" /><Setter Property="FontSize" Value="15" />
+            <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+            <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Back" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="5" Margin="1,0">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Background" Value="{DynamicResource Hover}" /></Trigger>
+                            <Trigger Property="IsChecked" Value="True"><Setter TargetName="Back" Property="Background" Value="{DynamicResource Badge}" /><Setter Property="Foreground" Value="{DynamicResource Text}" /></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Back" Property="BorderBrush" Value="{DynamicResource Text}" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <!-- Title bar buttons -->
         <Style x:Key="BarButton" TargetType="Button">
             <Setter Property="Width" Value="44" /><Setter Property="Height" Value="30" />
@@ -183,10 +204,21 @@
                 </StackPanel>
                 <!-- The same robot as in the strip. -->
                 <TextBlock Text="&#xE99A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{DynamicResource SizeTitle}" VerticalAlignment="Center" Margin="16,0,0,0" />
-                <TextBlock x:Name="Heading" Text="Claude Session Monitor" FontWeight="SemiBold" Margin="10,0,8,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                <!-- Only there if the plugin that makes the sounds is switched on. It stands here because some programs draw their
-                     own buttons next to the ones on the right. -->
-                <Button x:Name="Sound" Style="{StaticResource BarButton}" Width="34" HorizontalAlignment="Left" Visibility="Collapsed" Click="SoundClicked" />
+                <!-- The way to the other views, in the order of the strip. It stands before the title, so that it never moves, and not
+                     at the right, because some programs draw their own buttons there. -->
+                <StackPanel x:Name="Ways" Orientation="Horizontal" Margin="12,0,0,0">
+                    <Border Width="1" Background="{DynamicResource Line}" Margin="0,10,7,10" />
+                    <RadioButton x:Name="ToSessions" Style="{StaticResource WayButton}" Content="&#xE8F2;" Click="ToSessionsClicked" ToolTip="Claude sessions (Backspace)" AutomationProperties.Name="Claude sessions" />
+                    <RadioButton x:Name="ToSkills" Style="{StaticResource WayButton}" Content="&#xEA86;" Click="ToSkillsClicked" ToolTip="Extensions: your skills, agents and plugins" AutomationProperties.Name="Extensions" />
+                    <RadioButton x:Name="ToStatistics" Style="{StaticResource WayButton}" Content="&#xE9D2;" Click="ToStatisticsClicked" ToolTip="Claude Usage: tokens and cost" AutomationProperties.Name="Claude Usage" />
+                    <RadioButton x:Name="ToProcesses" Style="{StaticResource WayButton}" Content="&#xE950;" Click="UsageClicked" ToolTip="Processes: what uses the processor and memory" AutomationProperties.Name="Processes" />
+                    <Border Width="1" Background="{DynamicResource Line}" Margin="7,10,0,10" />
+                </StackPanel>
+                <DockPanel HorizontalAlignment="Left">
+                    <!-- Only there if the plugin that makes the sounds is switched on. -->
+                    <Button x:Name="Sound" DockPanel.Dock="Right" Style="{StaticResource BarButton}" Width="34" Visibility="Collapsed" Click="SoundClicked" />
+                    <TextBlock x:Name="Heading" FontWeight="SemiBold" Margin="12,0,8,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
             </DockPanel>
             <Border DockPanel.Dock="Top" Height="1" Background="{DynamicResource Line}" />
 
@@ -293,6 +325,7 @@
                             <CheckBox Content="Keep space for the strip" IsChecked="{Binding KeepSpace}" ToolTip="Maximized and new windows start below the strip instead of behind it" />
                             <CheckBox Content="Show GPU use" IsChecked="{Binding ShowGpu}" ToolTip="Adds the graphics processor and its memory to the process list when the window is wide enough. While this is off, they are not measured." />
                             <CheckBox Content="AI assistance in Claude Usage" IsChecked="{Binding AiAssistance}" ToolTip="Lets the Claude Usage view ask Claude Haiku to group your sessions and to look up model prices, to show cost in dollars. Grouping sends session titles and folder names to Anthropic. It counts against your plan." />
+                            <CheckBox Content="Switch extensions on and off" IsChecked="{Binding SwitchSkills}" ToolTip="Lets you switch your own and copied skills, agents, and plugins in the Extensions view. This changes one entry in Claude Code's settings file, after keeping a copy of the file. While this is off, the view only shows them." />
                             <CheckBox Content="Collapse after switching to a session" IsChecked="{Binding CollapseAfterSwitch}" />
                             <CheckBox Content="Show all ended agents" IsChecked="{Binding ShowAllFinished}" ToolTip="Keeps ended agents in the list for as long as their session is open" />
                         </WrapPanel>
@@ -317,19 +350,19 @@
                     </ControlTemplate>
                 </Button.Template>
             </Button>
-            <!-- The bottom, from left to right: the totals in two lines, the buttons for closed and new sessions, the way to the other
-                 views, and the processor and memory use. A message stands above it, or in place of the totals in the other views. In a
+            <!-- The bottom, from left to right: the totals in two lines, the buttons for closed and new sessions, and the processor and
+                 memory use, which leads to the processes. The other views have only a text here. A message stands above it, or in place of the totals in the other views. In a
                  narrow window the two session buttons get a line of their own (FitBottom). -->
             <Grid x:Name="Bottom" DockPanel.Dock="Bottom" Margin="18,8,18,12">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition /><ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <!-- Processor and memory use stand above each other, because a narrow window has no room for both side by side. -->
                 <!-- A click shows the processes, as the same numbers in the strip do. It lights up under the mouse. -->
-                <Button x:Name="Usage" Grid.Row="2" Grid.Column="4" SizeChanged="BottomSizeChanged" Foreground="{DynamicResource Text}" VerticalAlignment="Bottom" Margin="10,0,-6,-4" Cursor="Hand" local:KeyFocus.On="True" FocusVisualStyle="{StaticResource KeyRing}" Typography.NumeralAlignment="Tabular" Click="UsageClicked"
+                <Button x:Name="Usage" Grid.Row="2" Grid.Column="3" SizeChanged="BottomSizeChanged" Foreground="{DynamicResource Text}" VerticalAlignment="Bottom" Margin="10,0,-6,-4" Cursor="Hand" local:KeyFocus.On="True" FocusVisualStyle="{StaticResource KeyRing}" Typography.NumeralAlignment="Tabular" Click="UsageClicked"
                         ToolTip="Click for the list of processes" AutomationProperties.Name="Processes">
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
@@ -384,14 +417,7 @@
                             ToolTip="Start Claude in a new Windows Terminal window (N)" AutomationProperties.Name="New session"
                             Content="+  New session" Style="{StaticResource TextButton}" />
                 </StackPanel>
-                <!-- The way to the other views. The arrows are set by ShowWays: which way they point depends on the view. -->
-                <StackPanel x:Name="Ways" SizeChanged="BottomSizeChanged" Grid.Row="2" Grid.Column="3" Margin="12,0,0,-4" Orientation="Horizontal" VerticalAlignment="Bottom">
-                    <Button x:Name="ToStatistics" Cursor="Hand" Click="ToStatisticsClicked"
-                            ToolTip="Show the tokens Claude used and what they would cost" AutomationProperties.Name="Claude Usage" Style="{StaticResource TextButton}" />
-                    <Button x:Name="Back" Margin="4,0,0,0" Cursor="Hand" Click="BackClicked" Visibility="Collapsed"
-                            ToolTip="Show the Claude sessions again (Backspace)" AutomationProperties.Name="Claude Sessions" Style="{StaticResource TextButton}" />
-                </StackPanel>
-                <TextBlock x:Name="Summary" Grid.ColumnSpan="5" VerticalAlignment="Bottom" Foreground="{DynamicResource Muted}" FontSize="{DynamicResource SizeSmall}" TextWrapping="Wrap" />
+                <TextBlock x:Name="Summary" Grid.ColumnSpan="4" VerticalAlignment="Bottom" Foreground="{DynamicResource Muted}" FontSize="{DynamicResource SizeSmall}" TextWrapping="Wrap" />
             </Grid>
             <Grid>
                 <!-- One row per session or agent; Row.cs supplies the values. While the list is empty, the text below it shows. -->
@@ -461,6 +487,7 @@
                            Text="Looking for Claude sessions" />
                 <!-- The token statistics, called "Claude Usage" on screen. -->
                 <local:StatisticsView x:Name="Statistics" Margin="0,0,0,14" Visibility="Collapsed" />
+                <local:SkillsView x:Name="Skills" Visibility="Collapsed" />
                 <!-- The programs that use much of the processor or memory. A click on a column's name sorts by it. -->
                 <DockPanel x:Name="Processes" Visibility="Collapsed" Grid.IsSharedSizeScope="True" SizeChanged="ProcessesResized" Typography.NumeralAlignment="Tabular">
                     <!-- Only there while something does not respond: one click, and after a question those processes are stopped. -->

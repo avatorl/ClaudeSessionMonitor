@@ -4,13 +4,13 @@
 
 Do you have Claude Code sessions scattered across multiple screens and terminal windows? It is easy to lose track of them. You think a session is still busy, but it finished its task a while ago or has been waiting for your approval behind another window all along.
 
-Claude Session Monitor is a small, free and open-source app for Windows 11. It shows every Claude Code session running on your PC, and the helpers ("subagents") each one has started, in a single list that is updated every second. It includes sessions in Windows Terminal and in the Claude desktop app. When your PC gets slow, the same window also shows [which programs are using it](#see-what-is-using-your-pc), and it can show [how many tokens you used](#see-how-many-tokens-you-use) and what they would cost.
+Claude Session Monitor is a small, free and open-source app for Windows 11. It shows every Claude Code session running on your PC, and the helpers ("subagents") each one has started, in a single list that is updated every second. It includes sessions in Windows Terminal and in the Claude desktop app. When your PC gets slow, the same window also shows [which programs are using it](#see-what-is-using-your-pc), and it can show [how many tokens you used](#see-how-many-tokens-you-use), what they would cost, and [which skills Claude Code has](#see-and-switch-your-skills-agents-and-plugins).
 
 ![Claude Session Monitor collapsed to a narrow strip and expanded to a full window with four sessions and their subagents](images/collapsed-expanded.png)
 
 *Collapsed to a strip or expanded to the full window. All pictures on this page show made-up sessions.*
 
-**On this page:** [Install](#install) · [What every session is doing](#see-what-every-session-is-doing) · [Go to a session](#go-straight-to-the-right-session) · [The strip](#collapse-it-to-a-thin-strip) · [Processes](#see-what-is-using-your-pc) · [Claude Usage](#see-how-many-tokens-you-use) · [The tray icon](#check-the-tray-icon) · [Errors and limits](#notice-errors-and-usage-limits) · [New and closed sessions](#start-new-sessions-and-reopen-closed-ones) · [Sounds](#turn-session-sounds-on-and-off) · [Settings](#make-it-fit-your-desktop) · [Keyboard](#keyboard) · [Privacy](#private-and-lightweight) · [Problems](#if-something-doesnt-work) · [Technical details](#technical-details)
+**On this page:** [Install](#install) · [What every session is doing](#see-what-every-session-is-doing) · [Go to a session](#go-straight-to-the-right-session) · [The strip](#collapse-it-to-a-thin-strip) · [Processes](#see-what-is-using-your-pc) · [Claude Usage](#see-how-many-tokens-you-use) · [Extensions](#see-and-switch-your-skills-agents-and-plugins) · [The tray icon](#check-the-tray-icon) · [Errors and limits](#notice-errors-and-usage-limits) · [New and closed sessions](#start-new-sessions-and-reopen-closed-ones) · [Sounds](#turn-session-sounds-on-and-off) · [Settings](#make-it-fit-your-desktop) · [Keyboard](#keyboard) · [Privacy](#private-and-lightweight) · [Problems](#if-something-doesnt-work) · [Technical details](#technical-details)
 
 ## Install
 
@@ -51,6 +51,17 @@ Good to know about the list:
 - **The time on the right** shows how long a session has been in its current state, how long a running subagent has been working, or how long ago a subagent was last active.
 - **"No folder"** means that you started the session in the desktop app or in VS Code's own chat without choosing a folder. Point at the session to see the folder that was made for it.
 
+### Switch between the views
+
+The four icons at the left of the title bar open the four views of the window. The open one is highlighted:
+
+| Icon | View |
+|---|---|
+| Speech bubbles | Your sessions |
+| Puzzle piece | [Extensions](#see-and-switch-your-skills-agents-and-plugins): your skills, agents and plugins |
+| Chart | [Claude Usage](#see-how-many-tokens-you-use): tokens and cost |
+| Chip | [Processes](#see-what-is-using-your-pc): what is using your PC |
+
 ## Go straight to the right session
 
 Click a session, or press its number (`1` to `9`, and `0` for the tenth), and its Windows Terminal tab comes to the front. A session of the Claude desktop app opens in the desktop app. A background session (for example one started with `/fork`) runs without a window of its own: the tab that displays it comes to the front, or, if none does, a new terminal window opens and displays it. Closing that window leaves the session running.
@@ -63,7 +74,7 @@ You don't even have to open the monitor first: from any program, `Ctrl+Alt+End` 
 
 A full window is not something you want on your screen all day. Press `Esc`, click the title bar or click `^`, and the window collapses to a narrow strip at the top of the screen. A small robot at its left end marks it as this app's strip. The strip still shows how many sessions are in each state, and the same button appears when one of them needs you.
 
-![The collapsed strip with labels: sessions that need you, working sessions, idle sessions, running subagents, a button to go to the session, Claude usage, CPU and memory usage](images/strip-explained.png)
+![The collapsed strip with labels: sessions that need you, working sessions, idle sessions, running subagents, a button to go to the session, extensions, Claude usage, CPU and memory usage](images/strip-explained.png)
 
 *What each part of the strip means*
 
@@ -87,13 +98,13 @@ The dots have the same colours as in the full window, and the number next to eac
 
 The strip never changes its width by itself: when more dots appear, the text gets shorter. To make the strip wider or narrower, drag its left or right edge.
 
-The strip has up to four buttons, which light up under the mouse. The **left part** opens the sessions, the **chart** opens [Claude Usage](#see-how-many-tokens-you-use), **CPU and RAM** open the [list of processes](#see-what-is-using-your-pc), and the loudspeaker switches the [sounds](#turn-session-sounds-on-and-off).
+The strip has up to five buttons, which light up under the mouse. The **left part** opens the sessions, the **puzzle piece** opens [Extensions](#see-and-switch-your-skills-agents-and-plugins), the **chart** opens [Claude Usage](#see-how-many-tokens-you-use), **CPU and RAM** open the [list of processes](#see-what-is-using-your-pc), and the loudspeaker switches the [sounds](#turn-session-sounds-on-and-off).
 
 Click the strip to expand it again, or drag it to another place or monitor. `Ctrl+Alt+Home` switches between the window and the strip from any program. The window and the strip each reopen where you last left them.
 
 ## See what is using your PC
 
-Click **CPU** or **RAM** in the strip, or **Processes →** above those numbers in the window. You get a short list of what is busy right now, without opening Task Manager. At the bottom, **Claude Sessions →** takes you back to the sessions, and **← Claude Usage** opens [Claude Usage](#see-how-many-tokens-you-use).
+Click **CPU** or **RAM** in the strip, the **chip** in the window's title bar, or **Processes →** in the bottom right corner of the sessions. You get a short list of what is busy right now, without opening Task Manager.
 
 ![The process list with pie charts of CPU and memory use, the buttons for averaging, pausing and programs with a window, a search field, and programs with their icons and their CPU and memory use as numbers and bars. Chrome is expanded into its processes](images/processes.png)
 
@@ -150,7 +161,7 @@ These widths are for the normal text size and a Windows scaling of 100%. Larger 
 
 ## See how many tokens you use
 
-Click the **chart** in the strip, between the sessions and CPU, or **Claude Usage →** at the bottom of the window. It shows the tokens (the pieces of text Claude reads and writes) that Claude Code used on this PC in the last 7, 30 or 90 days:
+Click the **chart** in the strip or in the window's title bar. It shows the tokens (the pieces of text Claude reads and writes) that Claude Code used on this PC in the last 7, 30 or 90 days:
 
 ![The Claude Usage view: buttons for 7, 30 and 90 days and for tokens or dollars, the total, a card for each kind of tokens, bars for each model and for each category of sessions, a line chart by day and one by model and day](images/statistics.png)
 
@@ -163,7 +174,7 @@ Click the **chart** in the strip, between the sessions and CPU, or **Claude Usag
 - **By day**, as a line chart. With one kind chosen, the line has that kind's colour. The shaded end is today, which isn't over yet, so the line usually seems to fall there.
 - **By model and day**, with a line for each model: Haiku is dotted, Sonnet dashed, Opus solid and Fable thick. The newest version you used of each is blue, older ones are white (black in light colours). A dotted vertical line marks where a newer version replaced an older one.
 
-Point at a bar or at the lines of a chart for the exact numbers. **← Claude Sessions** at the bottom takes you back, and **Processes** beside it, with the CPU and RAM use, opens the [list of processes](#see-what-is-using-your-pc).
+Point at a bar or at the lines of a chart for the exact numbers.
 
 The numbers come from the logs Claude Code keeps on your PC. It deletes old logs after some weeks (30 days unless you changed it), so once a day the app saves the numbers in files of its own, one for each month, also if you don't open this view. They stay there for good. What Claude Code had deleted before the app first saved the numbers is not counted, so at first the longer periods may be partly empty; the view then says on which day the numbers start. The very first time, reading all the logs can take some seconds or longer.
 
@@ -181,6 +192,69 @@ This is off until you tick **AI assistance in Claude Usage** in the settings. It
 **To name or group things your way**, write it in **Category wishes** in the settings, for example: *Put everything about cooking, whatever the dish, into "Recipes"*. Then click **Recategorize all**.
 
 **About the dollars:** Claude Haiku reads the prices from [Anthropic's pricing page](https://platform.claude.com/docs/en/about-claude/pricing) the first time you click **$ Cost** each day, and again if you have used a model that has no price yet. They are an estimate at that day's API list prices, also for earlier use. **–** instead of an amount, or a gap in a line, means that the price isn't known, not that it was free. On a subscription plan you don't pay them. Extras such as fast mode or web searches are not counted. **Cache read** is left out until you click its card.
+
+## See and switch your skills, agents and plugins
+
+Claude Code can be extended in three ways, and it is easy to lose track of what you have:
+
+- **Skills** are instructions that teach it a task, such as writing release notes your way.
+- **Agents** are helpers that Claude can start for a part of its work, such as proofreading a text.
+- **Plugins** are packages that can bring skills, agents and more.
+
+Click the **puzzle piece** in the strip or in the window's title bar to see them all. The three large buttons at the top right choose what is listed:
+
+![The Extensions view with skills: buttons for skills, agents and plugins, a button to choose between all projects and one folder, buttons for all skills, those on and those off, a search field, and the skills in groups by origin, each with its description and the choice between on, name only, typed only and off](images/skills.png)
+
+*Skills grouped by where they came from. The choices at the right appear only if you allow them*
+
+- **The groups** say where something came from: created by you, copied from others, without a recorded origin, from plugins, from your claude.ai account or built into Claude Code. Plugins are grouped by the marketplace they were installed from. Click a heading to close or open its group.
+- **All**, **On** and **Off** choose what is listed, and the search looks in names, descriptions and sources.
+- **Point at the small ⓘ** for the full description, the source and more. Right-click a line to open its folder.
+- **"Also in"** marks a skill that is there twice, for example your own and one from a plugin.
+
+**To switch them on and off**, first tick **Switch extensions on and off** in the settings.
+
+### Skills
+
+You can set each of your own and copied skills to one of the four states Claude Code knows:
+
+| Setting | Can Claude use it by itself? | Can you type its name? |
+|---|---|---|
+| **On** | Yes | Yes |
+| **Name only** | Yes, but it sees only the name, not the description. That leaves more room for your conversation, but Claude may not notice when the skill fits | Yes |
+| **Typed only** | No | Yes |
+| **Off** | No | No |
+
+In a narrow window, the four are in a menu. Sessions already open notice a change, too.
+
+Skills of plugins, from claude.ai and built into Claude Code are only shown: plugins are switched as a whole, and the others on claude.ai or not at all here.
+
+### Agents
+
+![The Extensions view with agents: each with its model, what it is for and the choice between on and off](images/agents.png)
+
+Every agent can be on or off, also those of plugins and those built into Claude Code. While one is off, Claude can't start it. Behind the name stands the model it uses, if that is not simply the one of the session, and the ⓘ lists the tools it may use.
+
+### Plugins
+
+![The Extensions view with plugins: each with its version, what it adds to every session and the choice between on and off](images/plugins.png)
+
+- **On or off** counts for everything in the plugin: its skills, agents, servers and automatic actions. Sessions already open follow after you type `/reload-plugins` in them.
+- **"Runs by itself"** marks plugins that do something without being asked, for example whenever a session starts. The ⓘ says when, and lists everything in the plugin.
+- **The number of tokens** is what the plugin adds to every session while it is on, as Claude Code estimates it. It appears after some seconds.
+- **The built-in plugins** are parts of Claude Code itself. One of them, **Privacy**, can only be switched for all projects.
+
+### For all projects or only one folder
+
+The button after **Applies to**, at the top, says where the settings count. It always starts with **All projects**. Click it to choose the folder of an open session or one you used recently.
+
+- **A folder's own settings win** over those for all projects. Agents are the exception: a folder can switch more of them off, but not switch on what is off for all projects. Claude Code's `/skills` command saves its choices in the folder, too. The list says how many own settings a folder has.
+- **In a folder,** a filled choice is the folder's own, and an outlined one comes from all projects. **Reset** takes the folder's own setting away, so that the one for all projects counts again. An agent needs no **Reset**, because **On** does that.
+- **With All projects chosen,** blue text behind a name says in which folder it is set differently, such as "off in D:\Projects\Web shop".
+- **Only sessions started in exactly that folder** use its settings, not those started in a folder inside it.
+- **If you use Git,** the app tells you when your settings in the folder could end up in a commit by accident.
+
+**Good to know:** a skill or agent counts as created by you if the metadata at the top of its file says `source: original`, and as copied if it names another source. Those that belong to a single project are not shown. The built-in skills and agents are listed as your newest sessions named them, so these groups can be incomplete or slightly out of date.
 
 ## Check the tray icon
 
@@ -261,6 +335,7 @@ Click the gear to open the settings. Every change is applied and saved at once.
 | **AI assistance in Claude Usage** | Lets [Claude Usage](#see-how-many-tokens-you-use) ask Claude to group your sessions and to look up model prices. While it is off, nothing is sent |
 | **Show GPU use** | Adds the graphics processor and its memory to the [process list](#see-what-is-using-your-pc) in a [wide window](#more-columns-in-a-wide-window). While it is off, they are not measured |
 | **Category wishes** | Your own wishes for naming and grouping sessions in Claude Usage. Shown with AI assistance |
+| **Switch extensions on and off** | Lets you switch skills, agents and plugins in the [Extensions view](#see-and-switch-your-skills-agents-and-plugins). This changes one entry in Claude Code's settings, for all projects or for the folder you choose. While it is off, the view only shows them |
 | **Collapse after switching to a session** | Collapses the window to the strip when you go to a session |
 | **Show all ended agents** | Keeps ended subagents in the list for as long as their session is open |
 
@@ -283,19 +358,20 @@ The version number is in the top right corner of the settings. Click it to open 
 | `N` | Start a new session (while the window is in use) |
 | `R` | Reopen a closed session (while the window is in use) |
 | `Esc` | Continue a paused process list, empty the search field, close the settings, or collapse to the strip |
-| `Backspace` | Go from the process list or Claude Usage back to the sessions |
+| `Backspace` | Go from the process list, Claude Usage or Extensions back to the sessions |
 | `Tab` | Go to the next button, card or list. A frame shows where the keyboard is |
-| `↑` `↓`, `Page Up` `Page Down`, `Home` `End` | In the process list, go to another line |
-| `→` and `←` | In the process list, show a program's single processes, and hide them again |
+| `↑` `↓`, `Page Up` `Page Down`, `Home` `End` | In the process list and Extensions, go to another line |
+| `→` and `←` | In the process list, show a program's single processes, and hide them again. In Extensions, open and close a group |
 | `Enter` | Go to the chosen session, bring the chosen program's window to the front, or open a category |
-| Menu key or `Shift+F10` | In the process list, the same menu as a right click |
+| `Space` | In Extensions, change the chosen line to the next setting, if you allowed it in the settings |
+| Menu key or `Shift+F10` | In the process list and Extensions, the same menu as a right click |
 | `Ctrl` and `+`, `-` or `0` | Larger, smaller or normal text |
 
 The two shortcuts for any program can be changed to `Ctrl+Shift+F12` and `Ctrl+Shift+F11`, or switched off.
 
 ## Private and lightweight
 
-- **It only reads.** The app looks at the files that Claude Code already keeps on your PC. It never changes them, and it doesn't affect your running sessions. The only thing it can stop is a program that you choose to stop in the [process list](#see-what-is-using-your-pc), after you confirm.
+- **It only reads,** unless you allow one exception. The app looks at the files that Claude Code already keeps on your PC. It never changes them, except for one entry in Claude Code's settings when you [switch a skill, agent or plugin](#see-and-switch-your-skills-agents-and-plugins), which is possible only after you tick it in the settings. Otherwise it doesn't affect your running sessions. The only thing it can stop is a program that you choose to stop in the [process list](#see-what-is-using-your-pc), after you confirm.
 - **It sends nothing over the network by itself.** Your sessions stay on your PC. If you click **Categorize** or **Recategorize all** in Claude Usage, the titles of your sessions, the names of the folders they started in and worked in, and your **Category wishes** go to Anthropic. **$ Cost** sends the model names and reads one page of platform.claude.com, once a day and again when a new model appears. Only when you click a **What …?** item in the process list does it open your browser with a question that names the programs and their CPU and memory use. Set **Assistant** to **None** to remove those items.
 - **It doesn't use up your Claude limits by itself.** Only **Categorize**, **Recategorize all** and **$ Cost** ask Claude, through your own Claude Code.
 - **It is made to run all day,** with low processor and memory use.
@@ -329,7 +405,7 @@ If you find another problem or have an idea for a new feature, please [open an i
 
 ### How it works
 
-While Claude Code runs, it keeps notes on your PC: which sessions are open, and what each one does. Once a second this app looks at those notes (in the `.claude` folder of your user folder) and shows what it finds. Once a day, and while Claude Usage is open, it also adds up the token numbers in the conversation logs. It opens all of these files for reading only. When you click a session of the desktop app, it asks Windows to open that app's own link to the session (`claude://…`).
+While Claude Code runs, it keeps notes on your PC: which sessions are open, and what each one does. Once a second this app looks at those notes (in the `.claude` folder of your user folder) and shows what it finds. Once a day, and while Claude Usage is open, it also adds up the token numbers in the conversation logs. It opens all of these files for reading only. When you open the Extensions view, it also reads the headers of the skill and agent files, and Claude Code's lists of plugins. While you look at the plugins, it runs Claude Code's own commands `claude plugin list` and `claude plugin details`, because only Claude Code knows its built-in plugins and the token numbers. They ask no question to Claude and use no tokens. When you click a session of the desktop app, it asks Windows to open that app's own link to the session (`claude://…`).
 
 The app is written in C# with .NET 10 and WPF, and uses no other packages. For the process list it asks Windows which programs are running and how much processor time and memory each has used. While the strip or the sessions are shown, it does that every 10 seconds, so that the list has values as soon as you open it. Nothing of this is measured while the app is only an icon in the tray or the PC is locked. While it is locked, the app also looks for sessions only once a minute. When the app starts as the strip, it prepares the full window out of sight, so that the first click opens it quickly.
 
@@ -339,6 +415,7 @@ The app is written in C# with .NET 10 and WPF, and uses no other packages. For t
 - **The categories of your sessions**, only after you click **Categorize**, in `%APPDATA%\ClaudeSessionMonitor\categories.json`.
 - **Your token use**, in `%APPDATA%\ClaudeSessionMonitor\usage`, one file for each month, such as `2026-12.json`: for each day, session and model the number of messages and tokens, with the session's title, the folder it started in and the names of the project folders it worked on. Nothing you or Claude wrote is in there, though a title can hint at it. The app never deletes these files. If you delete the whole folder, it is filled again from the logs that still exist.
 - **An error log**, only if an unexpected error occurs, in `%APPDATA%\ClaudeSessionMonitor\errors.log`: when it was and the technical details, which can contain the names of files and folders. It holds nothing you or Claude wrote, stays below about 200 KB and is never sent anywhere. You can delete it at any time.
+- **What you switch in Extensions**, only if you ticked **Switch extensions on and off**: the entry of a skill under `skillOverrides`, of a plugin under `enabledPlugins`, or a rule such as `Agent(Explore)` under `permissions` and `deny`, in Claude Code's own `settings.json` or, for one folder, in `.claude\settings.local.json` in that folder. The rest of the file stays as it is. The file as it was before the last change is kept in `%APPDATA%\ClaudeSessionMonitor`, as `claude-settings-before-switch.json` or, for a folder, `claude-folder-settings-before-switch.json`. It is a full copy, so if you keep passwords or keys in Claude Code's settings, they are in it, too.
 - **A copy of a damaged settings, category or usage file**, with `.damaged` at the end of its name, so that nothing in it is lost for good.
 - **An entry in your Windows startup list**, only if you tick **Start with Windows**. Unticking removes it again.
 - **The sound setting of the `sound-and-toast` plugin**, the Windows user variable `CLI_SOUND`, only if you click the sound button.

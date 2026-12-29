@@ -1,5 +1,5 @@
 // The narrow strip shown when the window is collapsed. Click the processor and memory use for the processes, the chart for the
-// statistics, anywhere else for the sessions; drag it to move it along the top edge of any
+// statistics, the puzzle piece for the extensions, anywhere else for the sessions; drag it to move it along the top edge of any
 // monitor; drag its left or right edge to change its width. While a session needs the user, a dot blinks and an orange
 // button leads to that session. For a session stopped by an error, the dot and the button are red and the dot does not blink.
 using System.ComponentModel;
@@ -27,7 +27,7 @@ public partial class StripWindow : Window
 
     // The strip's width as a multiple of the text size: until the user chooses one, and the smallest that can be chosen.
     // With the smallest, all dots and numbers still fit, with a little text.
-    private const double NormalWidth = 42, SmallestWidth = 34;
+    private const double NormalWidth = 42, SmallestWidth = 37;
 
     // Knows where the strip of the other app is, so that they don't cover each other.
     public StripBand? Band { get; set; }
@@ -177,6 +177,7 @@ public partial class StripWindow : Window
         // Which part was pressed. Taken from the click itself, because the mouse may have moved on meanwhile.
         bool processes = e.OriginalSource is Visual pressed && (pressed == UsagePart || UsagePart.IsAncestorOf(pressed));
         bool statistics = e.OriginalSource is Visual icon && (icon == StatisticsPart || StatisticsPart.IsAncestorOf(icon));
+        bool extensions = e.OriginalSource is Visual piece && (piece == ExtensionsPart || ExtensionsPart.IsAncestorOf(piece));
         var before = Desktop.PlaceOf(this);
         _dragging = true;
         try { DragMove(); } // returns when the mouse button is released
@@ -188,6 +189,7 @@ public partial class StripWindow : Window
         {
             if (processes) ((App)Application.Current).ShowProcesses();
             else if (statistics) ((App)Application.Current).ShowStatistics();
+            else if (extensions) ((App)Application.Current).ShowSkills();
             else ((App)Application.Current).ShowWindow();
         }
         else
