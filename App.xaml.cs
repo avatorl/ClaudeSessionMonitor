@@ -443,7 +443,8 @@ public partial class App : Application
     // Shows the full window instead of the strip and gives it the keyboard.
     private async void Open(bool processes, bool statistics = false, bool skills = false)
     {
-        _window!.ShowsStatistics = _window.ShowsSkills = false;
+        _window!.ShowsSettings = false;
+        _window.ShowsStatistics = _window.ShowsSkills = false;
         _window.ShowsProcesses = processes;
         _window.ShowsStatistics = statistics;
         _window.ShowsSkills = skills;

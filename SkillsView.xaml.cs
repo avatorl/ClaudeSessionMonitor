@@ -65,6 +65,8 @@ public partial class SkillsView : UserControl
         IsVisibleChanged += (_, _) =>
         {
             _visible = IsVisible;
+            // Behind the settings, everything stays as chosen; afterwards it is only read again.
+            if (IsCovered) { if (IsVisible) Look(); return; }
             if (IsVisible) { SetKind(ExtensionKind.Skills); Choose(null); }
             else ClearSearch();
         };
@@ -218,6 +220,8 @@ public partial class SkillsView : UserControl
 
     // Whether the view is open, for the questions that run in the background.
     private volatile bool _visible;
+    // Whether the view disappears or comes back only because of the settings page. Set by the window.
+    public bool IsCovered { get; set; }
 
     // The folders to choose from, each once. One that is gone can't be changed, so it is left out.
     private static List<(string Folder, string Sessions)> Folders(IReadOnlyList<(string Folder, string Session)> open)

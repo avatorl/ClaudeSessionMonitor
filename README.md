@@ -4,7 +4,7 @@
 
 Do you have Claude Code sessions scattered across multiple screens and terminal windows? It is easy to lose track of them. You think a session is still busy, but it finished its task a while ago or has been waiting for your approval behind another window all along.
 
-Claude Session Monitor is a small, free and open-source app for Windows 11. It shows every Claude Code session running on your PC, and the helpers ("subagents") each one has started, in a single list that is updated every second. It includes sessions in Windows Terminal and in the Claude desktop app. When your PC gets slow, the same window also shows [which programs are using it](#see-what-is-using-your-pc), and it can show [how many tokens you used](#see-how-many-tokens-you-use), what they would cost, and [which skills Claude Code has](#see-and-switch-your-skills-agents-and-plugins).
+Claude Session Monitor is a small, free and open-source app for Windows 11. It shows every Claude Code session running on your PC, and the helpers ("subagents") each one has started, in a single list that is updated every second. It includes sessions in Windows Terminal and in the Claude desktop app. When your PC gets slow, the same window also shows [which programs are using it](#see-what-is-using-your-pc), and it can show [how many tokens you used](#see-how-many-tokens-you-use) and what they would cost. It also lists [all your skills, agents and plugins](#see-and-switch-your-skills-agents-and-plugins), and lets you switch them on and off.
 
 ![Claude Session Monitor collapsed to a narrow strip and expanded to a full window with four sessions and their subagents](images/collapsed-expanded.png)
 
@@ -135,7 +135,7 @@ Click **CPU** or **RAM** in the strip, the **chip** in the window's title bar, o
 
 ### More columns in a wide window
 
-Make the window wider, and more columns appear by themselves. For the two **GPU** columns, first tick **Show GPU use** in the settings; it is off by default.
+Make the window wider, and more columns appear by themselves. The line at the bottom of the list names those that are still hidden. For the two **GPU** columns, first tick **Show GPU use** in the settings; it is off by default.
 
 ![A wide process list with four pie charts and four columns with bars: CPU, RAM, GPU and GPU RAM. A Python script uses most of the graphics processor and its memory](images/processes-gpu.png)
 
@@ -233,11 +233,15 @@ Skills of plugins, from claude.ai and built into Claude Code are only shown: plu
 
 ![The Extensions view with agents: each with its model, what it is for and the choice between on and off](images/agents.png)
 
+*Agents, with the model each one uses. Made-up examples*
+
 Every agent can be on or off, also those of plugins and those built into Claude Code. While one is off, Claude can't start it. Behind the name stands the model it uses, if that is not simply the one of the session, and the ⓘ lists the tools it may use.
 
 ### Plugins
 
 ![The Extensions view with plugins: each with its version, what it adds to every session and the choice between on and off](images/plugins.png)
+
+*Plugins, with the tokens they add to every session. Made-up examples*
 
 - **On or off** counts for everything in the plugin: its skills, agents, servers and automatic actions. Sessions already open follow after you type `/reload-plugins` in them.
 - **"Runs by itself"** marks plugins that do something without being asked, for example whenever a session starts. The ⓘ says when, and lists everything in the plugin.
@@ -314,9 +318,9 @@ To install the plugin, type these commands in Claude Code. The last one turns th
 
 ## Make it fit your desktop
 
-Click the gear to open the settings. Every change is applied and saved at once.
+Click the gear to open the settings. They fill the window. Click the gear again, or press `Esc`, to go back to where you were. Every change is applied and saved at once.
 
-![The settings panel with colours, text size, glass, shortcuts, default folder, category wishes and other options](images/settings.png)
+![The settings page with colours, text size, glass, shortcuts, default folder, category wishes and other options](images/settings.png)
 
 | Setting | What it does |
 |---|---|
@@ -358,7 +362,7 @@ The version number is in the top right corner of the settings. Click it to open 
 | `N` | Start a new session (while the window is in use) |
 | `R` | Reopen a closed session (while the window is in use) |
 | `Esc` | Continue a paused process list, empty the search field, close the settings, or collapse to the strip |
-| `Backspace` | Go from the process list, Claude Usage or Extensions back to the sessions |
+| `Backspace` | Go from the process list, Claude Usage or Extensions back to the sessions, or close the settings |
 | `Tab` | Go to the next button, card or list. A frame shows where the keyboard is |
 | `↑` `↓`, `Page Up` `Page Down`, `Home` `End` | In the process list and Extensions, go to another line |
 | `→` and `←` | In the process list, show a program's single processes, and hide them again. In Extensions, open and close a group |
@@ -389,7 +393,6 @@ What the app stores on your PC is listed under [Technical details](#what-the-app
 | Clicking a desktop session opens the app but not that session | Pick the session in the app yourself, and check for updates of both apps. The link that opens a session belongs to the desktop app and may change |
 | A program in the process list won't stop | It runs with administrator rights, or Windows needs it. Use Task Manager if you have to |
 | The strip covers something | Drag it aside, or right-click the round icon and choose **Show window**, then close the window with `X` |
-
 | The app says that something went wrong, or closes with a message | Start it again if it closed. The details are in `errors.log`, see [What the app stores on your PC](#what-the-app-stores-on-your-pc) |
 | The app says that a file with your settings or categories is damaged | It goes on without them. Before it saves new ones, it copies the damaged file to one with `.damaged` at the end of its name |
 

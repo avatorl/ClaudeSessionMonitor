@@ -94,13 +94,17 @@ public partial class StatisticsView : UserControl
         {
             if (IsVisible)
             {
-                Scroll.ScrollToTop();
+                // Not if only the settings were open in between.
+                if (!IsCovered) Scroll.ScrollToTop();
                 _again.Start();
                 Update();
             }
             else _again.Stop();
         };
     }
+
+    // Whether the view disappears or comes back only because of the settings page. Set by the window.
+    public bool IsCovered { get; set; }
 
     // Where the usage is kept. Another Claude folder than the normal one gets a folder of its own, so that made-up sessions
     // of a test never mix with the real ones.

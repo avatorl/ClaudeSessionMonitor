@@ -381,6 +381,30 @@ public partial class MainWindow : Window
         }
     }
 
+    private bool _showsSettings;
+
+    // Whether the settings fill the window. The view behind them stays as it is and comes back when they are closed. Opening
+    // any view closes them.
+    public bool ShowsSettings
+    {
+        get => _showsSettings;
+        set
+        {
+            if (_showsSettings == value) return;
+            _showsSettings = value;
+            // These two start anew whenever they appear, but not when they were only behind the settings.
+            Skills.IsCovered = Statistics.IsCovered = true;
+            Views.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
+            Skills.IsCovered = Statistics.IsCovered = value;
+            SettingsPanel.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+            Gear.Tag = value ? "Open" : null;
+            Gear.ToolTip = value ? "Close the settings (Esc)" : "Settings";
+            if (value) { SettingsPanel.ScrollToTop(); Settings.Current.CheckStartWithWindows(); }
+            ShowWays();
+            ShowSummary();
+        }
+    }
+
     // Whether another view than the sessions is shown.
     private bool ShowsOther => ShowsProcesses || ShowsStatistics || ShowsSkills;
 
@@ -1232,13 +1256,14 @@ public partial class MainWindow : Window
     // and memory use to the sessions, only a text to the others.
     private void ShowWays()
     {
-        bool sessions = !ShowsOther;
+        // While the settings are open, no view is.
+        bool sessions = !ShowsOther && !ShowsSettings;
         ToSessions.IsChecked = sessions;
-        ToSkills.IsChecked = ShowsSkills;
-        ToStatistics.IsChecked = ShowsStatistics;
-        ToProcesses.IsChecked = ShowsProcesses;
+        ToSkills.IsChecked = ShowsSkills && !ShowsSettings;
+        ToStatistics.IsChecked = ShowsStatistics && !ShowsSettings;
+        ToProcesses.IsChecked = ShowsProcesses && !ShowsSettings;
         ShowHeading();
-        Counts.Visibility = Usage.Visibility = sessions ? Visibility.Visible : Visibility.Collapsed;
+        Counts.Visibility = Usage.Visibility = SessionButtons.Visibility = sessions ? Visibility.Visible : Visibility.Collapsed;
         Grid.SetRow(Summary, sessions ? 0 : 2);
         // Once the new texts have their sizes.
         Dispatcher.BeginInvoke(FitBottom, System.Windows.Threading.DispatcherPriority.Loaded);
@@ -1248,7 +1273,8 @@ public partial class MainWindow : Window
     private void ShowHeading()
     {
         bool narrow = ActualWidth > 0 && ActualWidth < 380 + 14 * Settings.Current.FontSize;
-        Heading.Text = ShowsProcesses ? "Processes"
+        Heading.Text = ShowsSettings ? "Settings"
+            : ShowsProcesses ? "Processes"
             : ShowsStatistics ? narrow ? "Usage" : "Claude Usage"
             : ShowsSkills ? narrow ? $"{Skills.Kind}" : $"Extensions: {Skills.Kind}"
             : narrow ? "Sessions" : "Claude Session Monitor";
@@ -1293,6 +1319,7 @@ public partial class MainWindow : Window
         StoppedCount.Text = $"{t.Stopped} stopped";
         StoppedCount.Visibility = t.Stopped > 0 ? Visibility.Visible : Visibility.Collapsed;
         Summary.Text = Moment.Now < _messageUntil ? _message
+            : ShowsSettings ? "Every change is applied and saved at once."
             : ShowsStatistics ? "From Claude Code's logs on this PC. The numbers are kept, also after it deletes its logs."
             : ShowsSkills ? Skills.Summary
             : ShowsProcesses && Paused ? "Paused. Press Esc or click to continue."
@@ -1304,8 +1331,29 @@ public partial class MainWindow : Window
             : ShowsProcesses && _gpuCharts ? "CPU and RAM rows add up to the used part of the pies (+/- rounding). GPU rows don't, because programs share it."
             : ShowsProcesses ? "Rows add up to the used part of the pies (+/- rounding)."
             : _snapshot.Problem != null && all > 0 ? _snapshot.Problem : "";
+        // Below what the process list says about its numbers: which columns a wider window would add. Not under a message, while
+        // the list is paused or during a search, when the line tells something more urgent.
+        if (ShowsProcesses && !ShowsSettings && !Paused && Sought.Length == 0 && !(Moment.Now < _messageUntil) && MoreColumns is { Length: > 0 } more)
+            Summary.Text += "\n" + more;
         // Without a text, no empty line stays above the totals.
         Summary.Visibility = Summary.Text == "" ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    // Tells that a wider window shows more, and what, in the order in which it appears (see FitColumns). Empty once everything
+    // is there, and in a maximized window, which cannot get wider.
+    private string MoreColumns
+    {
+        get
+        {
+            if (WindowState == WindowState.Maximized) return "";
+            var missing = new List<string>();
+            if (!_charts) missing.Add("charts");
+            if (Settings.Current.ShowGpu && !_gpuCharts) missing.Add("GPU");
+            if (Settings.Current.ShowGpu && !_gpuMemoryCharts) missing.Add("GPU RAM");
+            if (!_files) missing.Add("File");
+            if (!_starters) missing.Add("Started by");
+            return missing.Count == 0 ? "" : "Make the window wider to see more: " + string.Join(", ", missing) + ".";
+        }
     }
 
     // The use of the whole PC in words, for a window too narrow for the pies.
@@ -1504,6 +1552,9 @@ public partial class MainWindow : Window
         else if (ctrl && number == 0) Settings.Current.FontSize = Settings.NormalFont;
         // While typing in a text field, the keys belong to the text. Esc is the exception; see below.
         else if (Keyboard.FocusedElement is System.Windows.Controls.TextBox && e.Key != Key.Escape) return;
+        // The settings hide everything else, so Esc and Backspace first close them. The other keys do nothing there.
+        else if (ShowsSettings && e.Key is (Key.Escape or Key.Back)) ToggleSettings();
+        else if (ShowsSettings && e.Key != Key.A) return;
         // Keys that act on the session list do nothing while the processes are shown.
         else if (ShowsOther && e.Key == Key.Back) BackClicked(sender, e);
         else if (ShowsOther && e.Key is not (Key.Escape or Key.A)) return;
@@ -1519,12 +1570,8 @@ public partial class MainWindow : Window
         // Then it empties the search field.
         else if (e.Key == Key.Escape && ShowsProcesses && Search.Text.Length > 0) Search.Text = "";
         else if (e.Key == Key.Escape && ShowsSkills && Skills.ClearSearch()) { }
-        // Esc: close the settings if they are open, otherwise collapse.
-        else if (e.Key == Key.Escape)
-        {
-            if (SettingsPanel.IsVisible) ToggleSettings();
-            else App.Collapse();
-        }
+        // Otherwise it collapses the window.
+        else if (e.Key == Key.Escape) App.Collapse();
         else if (e.Key == Key.Enter && List.IsKeyboardFocusWithin && List.SelectedItem is Row row) App.GoTo(row.Session);
         // A: go to the session that needs approval or an answer, or that was stopped by an error.
         else if (e.Key == Key.A && Keyboard.Modifiers == ModifierKeys.None) App.GoToWaiting();
@@ -1544,11 +1591,11 @@ public partial class MainWindow : Window
         else List.Focus();
     }
 
-    // Opens or closes the settings panel. Closing it gives the keyboard back to the list.
+    // Opens or closes the settings, and gives the keyboard to what is shown then.
     private void ToggleSettings()
     {
-        SettingsPanel.Visibility = SettingsPanel.IsVisible ? Visibility.Collapsed : Visibility.Visible;
-        if (SettingsPanel.IsVisible) Settings.Current.CheckStartWithWindows();
+        ShowsSettings = !ShowsSettings;
+        if (ShowsSettings) SettingsPanel.Focus();
         else FocusList();
     }
 
