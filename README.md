@@ -10,7 +10,7 @@ Claude Session Monitor is a small, free and open-source app for Windows 11. It s
 
 *Collapsed to a strip or expanded to the full window. All pictures on this page show made-up sessions.*
 
-**On this page:** [Install](#install) · [What every session is doing](#see-what-every-session-is-doing) · [Go to a session](#go-straight-to-the-right-session) · [The strip](#collapse-it-to-a-thin-strip) · [Processes](#see-what-is-using-your-pc) · [Claude Usage](#see-how-many-tokens-you-use) · [Extensions](#see-and-switch-your-skills-agents-and-plugins) · [The tray icon](#check-the-tray-icon) · [Errors and limits](#notice-errors-and-usage-limits) · [New and closed sessions](#start-new-sessions-and-reopen-closed-ones) · [Sounds](#turn-session-sounds-on-and-off) · [Settings](#make-it-fit-your-desktop) · [Keyboard](#keyboard) · [Privacy](#private-and-lightweight) · [Problems](#if-something-doesnt-work) · [Technical details](#technical-details)
+**On this page:** [Install](#install) · [Terminals and shells](#which-terminals-and-shells-work) · [What every session is doing](#see-what-every-session-is-doing) · [Go to a session](#go-straight-to-the-right-session) · [The strip](#collapse-it-to-a-thin-strip) · [Processes](#see-what-is-using-your-pc) · [Claude Usage](#see-how-many-tokens-you-use) · [Extensions](#see-and-switch-your-skills-agents-and-plugins) · [The tray icon](#check-the-tray-icon) · [Errors and limits](#notice-errors-and-usage-limits) · [New and closed sessions](#start-new-sessions-and-reopen-closed-ones) · [Sounds](#turn-session-sounds-on-and-off) · [Settings](#make-it-fit-your-desktop) · [Keyboard](#keyboard) · [Privacy](#private-and-lightweight) · [Problems](#if-something-doesnt-work) · [Technical details](#technical-details)
 
 ## Install
 
@@ -20,9 +20,28 @@ Claude Session Monitor is a small, free and open-source app for Windows 11. It s
 
 Windows may show "Windows protected your PC", because the file is not signed with a paid certificate. If you downloaded it from this page, click **More info**, then **Run anyway**. You can also [build the app yourself](#building-it-yourself).
 
-You need Windows 11 (version 22H2 or newer) and Claude Code, running in Windows Terminal or in the **Code** tab of the Claude desktop app. Starting or reopening sessions from the app also needs [PowerShell 7](https://aka.ms/powershell).
+You need Windows 11 (version 22H2 or newer) and Claude Code, installed on Windows itself, not only inside Linux (WSL). It works best with sessions in Windows Terminal or in the **Code** tab of the Claude desktop app; see [which terminals and shells work](#which-terminals-and-shells-work). Starting or reopening sessions from the app also needs [PowerShell 7](https://aka.ms/powershell).
 
 **To update**, right-click the round icon next to the clock, choose **Exit** and replace the file with the new one. Your settings are kept. **To remove the app**, untick **Start with Windows** in the settings, exit the app and delete the file. To remove what it saved as well, delete the folder `%APPDATA%\ClaudeSessionMonitor`.
+
+## Which terminals and shells work
+
+In short: **every Claude Code session that runs directly on Windows is shown, whatever terminal or shell it is in. Sessions inside Linux (WSL) are not.**
+
+The *terminal* is the window, and the *shell* is the program in it that runs your commands. The terminal decides whether a click can take you to a session:
+
+| Where the session runs | Shown in the list | A click takes you to it |
+|---|---|---|
+| Windows Terminal | ✅ | ✅ |
+| Claude desktop app, **Code** tab | ✅ | ✅ |
+| In the background, without a window of its own | ✅ | ✅ Opens in Windows Terminal (needs PowerShell 7) |
+| Other terminal windows, such as the older Windows console or Git Bash's own window | ✅ | ❌ |
+| Editors, such as VS Code and its built-in terminal, and scripts | ✅ | ❌ |
+| WSL (Windows Subsystem for Linux), such as Ubuntu | ❌ | ❌ |
+| Docker containers and virtual machines | ❌ | ❌ |
+| Other computers, also over SSH, and the cloud | ❌ | ❌ |
+
+**The shell makes no difference** to what is shown: PowerShell 7, Windows PowerShell 5.1, Command Prompt (CMD) and Git Bash all work. Only sessions that you [start or reopen from this app](#start-new-sessions-and-reopen-closed-ones) always use PowerShell 7 in Windows Terminal.
 
 ## See what every session is doing
 
@@ -389,7 +408,8 @@ What the app stores on your PC is listed under [Technical details](#what-the-app
 | The window is gone | Click the round icon next to the clock, or start the app again |
 | A keyboard shortcut does nothing | Another program may be using it. Choose the other pair in the settings |
 | Clicking a session shows the terminal but not the right tab | The app recognises a tab the first time it sees the session's name as the tab's title. This fails if two tabs have the same title, or if you renamed the tab before that |
-| Clicking a session only shows a message | The session runs neither in Windows Terminal nor in the Claude desktop app, but for example in an editor |
+| Clicking a session only shows a message | The session runs neither in Windows Terminal nor in the Claude desktop app, but for example in an editor. See [which terminals and shells work](#which-terminals-and-shells-work) |
+| A session is missing from the list | It may run in WSL or on another computer, which the app [can't see](#which-terminals-and-shells-work), or use another Claude folder, see [Limitations](#limitations) |
 | Clicking a desktop session opens the app but not that session | Pick the session in the app yourself, and check for updates of both apps. The link that opens a session belongs to the desktop app and may change |
 | A program in the process list won't stop | It runs with administrator rights, or Windows needs it. Use Task Manager if you have to |
 | The strip covers something | Drag it aside, or right-click the round icon and choose **Show window**, then close the window with `X` |
@@ -400,7 +420,8 @@ If you find another problem or have an idea for a new feature, please [open an i
 
 ## Limitations
 
-- Claude Code sessions in WSL, on other computers or in the cloud are not shown. Neither are ordinary chats in the Claude desktop app, only sessions from its **Code** tab.
+- Claude Code sessions in WSL, in containers or virtual machines, on other computers or in the cloud are [not shown](#which-terminals-and-shells-work). Neither are ordinary chats in the Claude desktop app, only sessions from its **Code** tab.
+- The app watches one Claude folder: `.claude` in your user folder, or the one named in the environment variable `CLAUDE_CONFIG_DIR` when the app starts. Sessions that use another folder, and those of other Windows users on the same PC, are not shown.
 - The app can't warn you before you reach a usage limit. It only knows about a limit once a session has hit it.
 - Claude Code's files are not an official, documented format. A future version may change them, and the app may then need an update.
 
