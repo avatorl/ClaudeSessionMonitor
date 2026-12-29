@@ -259,9 +259,8 @@ public static class SkillReader
         {
             DateTime? from = null;
             var names = new HashSet<string>();
-            foreach (string line in Beginning(log))
+            foreach (string line in LinesWith(log, "\"skill_listing\""))
             {
-                if (!line.Contains("\"skill_listing\"")) continue;
                 try
                 {
                     using var entry = JsonDocument.Parse(line);
@@ -482,15 +481,35 @@ public static class SkillReader
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
     }
 
-    // The whole lines in the first part of a log. The rest of it, which can be very large, is not read.
-    internal static string[] Beginning(string log)
+    // The whole lines with this word in the first part of a log. The rest of it, which can be very large, is not read. The word is
+    // looked for before a line becomes text, and in small pieces: turning whole parts into text used about 10 MB for each log,
+    // which .NET kept long afterwards, because this app does too little to make it clean up.
+    internal static List<string> LinesWith(string log, string word)
     {
+        var found = new List<string>();
+        byte[] sought = Encoding.UTF8.GetBytes(word);
         try
         {
             using var file = ReadOnlyFile.Open(log);
-            var part = new byte[Math.Min(LogPart, file.Length)];
-            int read = file.ReadAtLeast(part, part.Length, throwOnEndOfStream: false), end = Array.LastIndexOf(part, (byte)'\n', Math.Max(0, read - 1));
-            return end <= 0 ? [] : Encoding.UTF8.GetString(part, 0, end).Split('\n');
+            // A line can be longer than the piece of memory. Then that grows until the line fits.
+            byte[] piece = new byte[64 * 1024];
+            int held = 0;
+            for (int read = 0, got; (got = file.Read(piece, held, Math.Min(piece.Length - held, LogPart - read))) > 0; read += got)
+            {
+                held += got;
+                int start = 0;
+                while (Array.IndexOf(piece, (byte)'\n', start, held - start) is var end && end >= 0)
+                {
+                    var line = piece.AsSpan(start, end - start);
+                    if (line.IndexOf(sought) >= 0) found.Add(Encoding.UTF8.GetString(line));
+                    start = end + 1;
+                }
+                // Move the unfinished line to the front.
+                held -= start;
+                Buffer.BlockCopy(piece, start, piece, 0, held);
+                if (held == piece.Length) Array.Resize(ref piece, piece.Length * 2);
+            }
+            return found;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
     }

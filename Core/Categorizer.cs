@@ -190,29 +190,12 @@ public static class Categorizer
             foreach (string argument in (string[])["--allowedTools", $"WebFetch(domain:{site})"]) start.ArgumentList.Add(argument);
         SessionStarter.RemoveClaudeVariables(start.Environment);
 
-        using var process = Process.Start(start) ?? throw new InvalidOperationException("Claude Code could not be started.");
-        // If the app is closed meanwhile, this Claude must not go on without it.
-        Helpers.Add(process);
-        var reply = process.StandardOutput.ReadToEndAsync();
-        var complaint = process.StandardError.ReadToEndAsync();
-        try
-        {
-            await process.StandardInput.WriteAsync(question);
-            process.StandardInput.Close();
-        }
-        // Claude ended before it read the question. Why, is in what it wrote, which is looked at below.
-        catch (IOException) { }
-        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-        try { await process.WaitForExitAsync(limit.Token); }
-        catch (OperationCanceledException)
-        {
-            // WARNING: ends a program. It is only the one started above, with what it started itself. It has had three minutes.
-            Helpers.Stop(process);
-            throw new InvalidOperationException("Claude did not answer within 3 minutes. Try again later.");
-        }
-        string text = await reply;
-        if (process.ExitCode == 0) return text;
-        string details = (await complaint + " " + text).ReplaceLineEndings(" ").Trim();
+        string text, complaint;
+        int exitCode;
+        try { (text, complaint, exitCode) = await Helpers.AskAsync(start, question, TimeSpan.FromMinutes(3)); }
+        catch (TimeoutException) { throw new InvalidOperationException("Claude did not answer within 3 minutes. Try again later."); }
+        if (exitCode == 0) return text;
+        string details = (complaint + " " + text).ReplaceLineEndings(" ").Trim();
         throw new InvalidOperationException("Claude Code reported a problem. Check that you are signed in and within your limits, then try again. "
             + $"Details: {(details.Length > 300 ? details[..300] : details)}");
     }

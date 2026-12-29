@@ -51,8 +51,10 @@ public sealed class UsageStore
         bool all = false;
         foreach (string path in Directory.EnumerateFiles(folder, "????-??.json").Order())
         {
+            // Waits a moment if another program, such as a virus scanner, is using the file.
+            if (OwnFile.Read(path) is not { } text) continue;
             UsageMonth? month = null;
-            try { month = JsonSerializer.Deserialize<UsageMonth>(File.ReadAllText(path)); }
+            try { month = JsonSerializer.Deserialize<UsageMonth>(text); }
             catch (JsonException) { }
             if (month?.Use == null || month.Sessions == null)
             {

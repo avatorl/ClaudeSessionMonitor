@@ -26,6 +26,17 @@ if (args is ["helper"])
     return 0;
 }
 
+// Stand-ins for "claude", started by TestQuestions. One never reads its question, like a program that hangs at its start. The
+// other answers and ends, but leaves a program behind that keeps the line open.
+if (args is ["deaf"]) { Thread.Sleep(20_000); return 0; }
+if (args is ["answer"]) { Console.Write(Console.In.ReadToEnd().Length); return 3; }
+if (args is ["orphan"])
+{
+    Console.In.ReadToEnd();
+    using var left = Process.Start(new ProcessStartInfo("ping", "-n 15 127.0.0.1") { UseShellExecute = false });
+    return 0;
+}
+
 int failures = 0;
 string root = Path.Combine(Path.GetTempPath(), "ClaudeSessionMonitorTests-" + Guid.NewGuid());
 string subagents = Path.Combine(root, "projects", "P", "s1", "subagents");
@@ -60,6 +71,7 @@ try
     TestOwnFiles();
     TestErrorLog();
     TestHelpers();
+    TestQuestions();
     TestSkills();
     TestSkillSwitch();
     AgentTests.Run(root, Check);
@@ -633,6 +645,17 @@ void TestUsageStore()
     File.WriteAllText(path, File.ReadAllText(path).Replace("\"Version\":1", "\"Version\":0"));
     Check(new UsageStore(usage).Collected == null, "an earlier form asks for all logs");
     Check(Look().Long.Total.Output == 165 && File.ReadAllText(path).Contains("\"Version\":1"), "renewing an earlier form loses nothing");
+    // A virus scanner or a backup can hold a file for a moment. That is waited for.
+    using (var free = new ManualResetEventSlim())
+    {
+        var holder = new Thread(() => { using var held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None); free.Set(); Thread.Sleep(150); });
+        holder.Start();
+        free.Wait();
+        string result = "read";
+        try { _ = new UsageStore(usage); } catch (IOException e) { result = e.Message; }
+        Check(result == "read", "a month in use for a moment is waited for: " + result);
+        holder.Join();
+    }
     File.WriteAllText(path, "{ broken");
     File.WriteAllText(a, Said("a1", 100, 60));
     Check(Look().Long.Total.Output == 165 && File.Exists(path + ".damaged"), "a damaged month is put aside and filled again");
@@ -785,6 +808,25 @@ void TestHelpers()
     Check(helper.WaitForExit(5000), "the helper ends when the program that started it is gone");
 }
 
+// A question to a helper always comes to an end, whatever the helper does.
+void TestQuestions()
+{
+    // Longer than what Windows takes in before the other side has read anything.
+    string question = new('q', 200_000);
+    (string Result, double Seconds) Ask(string kind, int seconds)
+    {
+        var clock = Stopwatch.StartNew();
+        var start = new ProcessStartInfo(Environment.ProcessPath!, kind) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        // Not waited for without end, so that a fault shows as a failed check and not as a test that never finishes.
+        var asked = Helpers.AskAsync(start, question, TimeSpan.FromSeconds(seconds));
+        try { return (asked.Wait(TimeSpan.FromSeconds(seconds + 8)) ? $"{asked.Result.Answer} {asked.Result.ExitCode}" : "still waiting", clock.Elapsed.TotalSeconds); }
+        catch (AggregateException e) { return (e.InnerException!.GetType().Name, clock.Elapsed.TotalSeconds); }
+    }
+    Check(Ask("answer", 20).Result == "200000 3", "a long question arrives whole, and the answer and exit code come back");
+    Check(Ask("deaf", 2) is { Result: "TimeoutException", Seconds: < 9 }, "a helper that never reads its question is given up");
+    Check(Ask("orphan", 2) is { Result: "TimeoutException", Seconds: < 9 }, "so is one that left a program behind that keeps the line open");
+}
+
 // The kinds of log lines Claude Code writes, reduced to the fields that matter.
 static string Line(object o) => JsonSerializer.Serialize(o) + "\n";
 static string ToolUse(string id, string name, string key, string value) => Line(new
@@ -863,6 +905,13 @@ void TestSkills()
     Put(Path.Combine(home, "projects", "P", "s.jsonl"), "{\"type\":\"user\"}\nhalf a \"skill_listing\" li\n"
         + Listing(true, "- mine: x\n- loop: Runs\nagain - and again\n- bare\n- of-project: p\n- typed-as:a: d", "mine", "loop", "bare", "of-project", "typed-as:a")
         + Listing(false, "- later: Added", "later"));
+
+    // Only lines with the word are taken from a log, also very long ones, but none that is cut off or only begins far behind the start.
+    string big = Path.Combine(root, "big.jsonl");
+    File.WriteAllText(big, "first WORD\n" + new string('x', 70_000) + " WORD é\nother\n" + new string('y', 1_000_000) + "\nlast WORD\n" + new string('z', 2_000_000) + "\ntoo late WORD\n");
+    Check(SkillReader.LinesWith(big, "WORD") is ["first WORD", { Length: 70_007 } wide, "last WORD"] && wide.EndsWith("WORD é"), "lines with a word at the start of a log");
+    File.WriteAllText(big, "half a line with WORD");
+    Check(SkillReader.LinesWith(big, "WORD").Count == 0 && SkillReader.LinesWith(big + ".none", "WORD").Count == 0, "a half line and a missing log give none");
 
     var report = SkillReader.Read(home);
     var by = report.Skills.ToDictionary(s => s.Name);

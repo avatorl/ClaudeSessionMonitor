@@ -20,7 +20,7 @@ namespace ClaudeSessionMonitor;
 public partial class StripWindow : Window
 {
     private Snapshot _snapshot = Snapshot.Empty;
-    private bool _dragging;
+    private bool _dragging, _closed;
     // Where the strip and the mouse were when the user began to drag an edge, in screen pixels.
     private Area _resizeFrom;
     private int _mouseFrom;
@@ -53,6 +53,14 @@ public partial class StripWindow : Window
     // Alt+F4 would close the strip for good, and a closed window can never be shown again. Exiting the app still works,
     // because closing can't be refused then.
     protected override void OnClosing(CancelEventArgs e) => e.Cancel = true;
+
+    // Only when the app ends. Its windows are closed first and the space at the top of the screen is given back after that,
+    // which would move the strip once more. Windows can't move a closed window, and the clean-up would stop with an error.
+    protected override void OnClosed(EventArgs e)
+    {
+        _closed = true;
+        base.OnClosed(e);
+    }
 
     // Shows the newest look at the PC.
     public void Show(Snapshot snapshot)
@@ -278,7 +286,7 @@ public partial class StripWindow : Window
     // aside only as far and as long as needed: when it is too wide for that place, or while the monitor is disconnected.
     public void StayInPlace()
     {
-        if (_dragging || Settings.Current is not { StripLeft: { } left, StripTop: { } top }) return;
+        if (_closed || _dragging || Settings.Current is not { StripLeft: { } left, StripTop: { } top }) return;
         var (width, height) = SizeAt(left, top);
         var (x, y) = Placement.Strip(left, top, width, [StripBand.AreaAt(left, top)], StripBand.GapAt(left, top));
         // The saved place stays the goal, so the strip returns to it when the other one no longer needs the room.

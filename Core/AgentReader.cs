@@ -177,9 +177,8 @@ public static class AgentReader
         foreach (string log in SkillReader.NewestLogs(claudeFolder))
         {
             if (lists >= ListsToJoin && missing.Count == 0) break;
-            foreach (string line in SkillReader.Beginning(log))
+            foreach (string line in SkillReader.LinesWith(log, "\"agent_listing_delta\""))
             {
-                if (!line.Contains("\"agent_listing_delta\"")) continue;
                 try
                 {
                     using var entry = JsonDocument.Parse(line);

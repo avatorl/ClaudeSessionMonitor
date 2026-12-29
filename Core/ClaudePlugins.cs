@@ -67,24 +67,10 @@ public static class ClaudePlugins
         SessionStarter.RemoveClaudeVariables(start.Environment);
         try
         {
-            using var process = Process.Start(start);
-            if (process == null) return null;
-            // If the app is closed meanwhile, this program must not go on without it.
-            Helpers.Add(process);
-            process.StandardInput.Close();
-            var answer = process.StandardOutput.ReadToEndAsync();
-            var complaint = process.StandardError.ReadToEndAsync();
-            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            try { await process.WaitForExitAsync(limit.Token); }
-            catch (OperationCanceledException)
-            {
-                // WARNING: ends a program. It is only the one started above, which has had 30 seconds for a small answer.
-                Helpers.Stop(process);
-                return null;
-            }
-            await complaint;
-            return process.ExitCode == 0 ? await answer : null;
+            // The command needs no input. Its answer is small, so 30 seconds are plenty.
+            var (answer, _, exitCode) = await Helpers.AskAsync(start, "", TimeSpan.FromSeconds(30));
+            return exitCode == 0 ? answer : null;
         }
-        catch (Exception e) when (e is Win32Exception or InvalidOperationException or IOException) { return null; }
+        catch (Exception e) when (e is Win32Exception or InvalidOperationException or IOException or TimeoutException) { return null; }
     }
 }
