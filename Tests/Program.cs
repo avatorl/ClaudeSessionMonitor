@@ -12,7 +12,7 @@ if (args is ["skills"])
 {
     var watch = Stopwatch.StartNew();
     var real = SkillReader.Read(ClaudeReader.DefaultFolder);
-    foreach (var s in real.Skills) Console.WriteLine($"{s.Group}|{s.Name}|{s.State}|{s.Source}|{s.AlsoIn}|{s.Description}");
+    foreach (var s in real.Skills) Console.WriteLine($"{s.Group}|{s.Name}|{s.State}|{SkillReader.LastUse(s, DateTime.Now)}|{s.Source}|{s.AlsoIn}|{s.Description}");
     Console.WriteLine($"{watch.ElapsedMilliseconds} ms, built-in from {real.BuiltInFrom}. {string.Join(" ", real.Problems)}");
     return 0;
 }
@@ -877,6 +877,27 @@ void TestSkills()
     Check(string.Join(",", report.Skills.Where(s => s.Group == SkillGroup.BuiltIn).Select(s => s.Name)) == "bare,later,loop", "built-in skills come from the log, without those of the project");
     Check(by["loop"] is { State: SkillState.Off, Description: "Runs again - and again" } && by["bare"].Description == "" && report.BuiltInFrom != null, "descriptions from the log");
     Check(report.Problems is [var gone] && gone.Contains("gone@m"), "a missing plugin folder is reported");
+
+    // The last use comes from Claude Code's own record, under the name a skill is started by.
+    var noon = new DateTime(2026, 12, 29, 12, 0, 0, DateTimeKind.Local);
+    long Ago(int days) => new DateTimeOffset(noon.AddDays(-days)).ToUnixTimeMilliseconds();
+    Check(report.Skills.All(s => SkillReader.LastUse(s, noon) == ""), "without a record nothing is said about the last use");
+    string record = JsonSerializer.Serialize(new { oauthAccount = "x", skillUsage = new Dictionary<string, object>
+    {
+        ["mine"] = new { usageCount = 2, lastUsedAt = Ago(0) }, ["folder"] = new { lastUsedAt = Ago(40) }, ["other-name"] = new { lastUsedAt = Ago(3) }, ["do"] = new { lastUsedAt = Ago(1) },
+        ["typed-as:a"] = new { lastUsedAt = Ago(30) }, ["loop"] = new { lastUsedAt = Ago(31) }, ["bare"] = new { lastUsedAt = long.MaxValue }, ["claude"] = new { lastUsedAt = Ago(-2) }, ["later"] = "odd",
+    } });
+    Put(Path.Combine(home, ".claude.json"), record);
+    var used = SkillReader.Read(home).Skills.ToDictionary(s => s.Name, s => SkillReader.LastUse(s, noon));
+    Check(used["mine"] == "Used today" && used["do (command)"] == "Used yesterday" && used["folder (other-name)"] == "Used 3 days ago" && used["typed-as:a"] == "Used 30 days ago", "last use, the latest of both names: " + used["folder (other-name)"]);
+    Check(used["loop"] == "Unused >30 days" && used["typed"] == "Unused >30 days" && used["anthropic-skills:mine"] == "Unused >30 days", "more than 30 days ago or not recorded, and a namesake is not mixed up");
+    Check(used["bare"] == "Unused >30 days" && used["later"] == "Unused >30 days" && used["claude"] == "Used today", "odd values and a clock set back do no harm");
+    File.Delete(Path.Combine(home, ".claude.json"));
+    // With the usual folder, the record is beside it and not in it.
+    string usual = Path.Combine(root, "skills-usual", ".claude");
+    Put(Path.Combine(usual, "skills", "mine", "SKILL.md"), Head("name: mine"));
+    Put(usual + ".json", record);
+    Check(SkillReader.LastUse(SkillReader.Read(usual).Skills.Single(), noon) == "Used today", "the record beside the usual folder is found");
 
     // A folder's own settings win over its shared ones, and those over the general ones, skill by skill.
     string here = Path.Combine(root, "skills-here"), plain = Path.Combine(root, "skills-plain");

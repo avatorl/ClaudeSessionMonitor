@@ -1,5 +1,6 @@
 // Finds the skills Claude Code has on this PC, where each came from and whether it is switched on. It only reads: the skill
-// folders, Claude Code's settings and lists of plugins, and the beginning of a session log. The rules are those of the
+// folders, Claude Code's settings and lists of plugins, its record of when each skill was last used, and the beginning of a
+// session log. The rules are those of the
 // "skill-report" skill; no script and no question to Claude is needed.
 using System.IO;
 using System.Text;
@@ -43,6 +44,10 @@ public sealed record Skill(SkillGroup Group, string Name, string Description, st
     public IReadOnlyList<(string Folder, SkillState Setting)> Elsewhere { get; init; } = [];
     // Where else there is a skill of the same name, or an empty text.
     public string AlsoIn { get; init; } = "";
+    // When Claude or the user last used the skill, or nothing if no use is recorded. "UseKnown" says whether there is a record
+    // at all: without one, nothing can be said. Only for skills.
+    public DateTime? LastUsed { get; init; }
+    public bool UseKnown { get; init; }
     public bool IsOn => State is SkillState.On or SkillState.NameOnly or SkillState.TypedOnly or SkillState.ClaudeOnly;
 }
 
@@ -79,6 +84,7 @@ public static class SkillReader
         ReadPlugins(claudeFolder, folder, Layers("enabledPlugins", own, shared, settings), skills, problems);
         ReadSynced(claudeFolder, overrides, skills, problems);
         var from = ReadBuiltIn(claudeFolder, overrides, skills);
+        ReadLastUse(claudeFolder, skills, problems);
 
         // The same skill can be there twice, for example as a personal one and from claude.ai.
         var places = skills.ToLookup(ShortName, StringComparer.OrdinalIgnoreCase);
@@ -276,6 +282,43 @@ public static class SkillReader
         }
         return null;
     }
+
+    // Notes with each skill when it was last used. Claude Code keeps that itself, under "skillUsage" in the file ".claude.json",
+    // with the name a skill is started by and the time in milliseconds since 1970, whether Claude or the user started it. That
+    // file also holds private things, such as the account; nothing else in it is looked at.
+    private static void ReadLastUse(string claudeFolder, List<Skill> skills, List<string> problems)
+    {
+        // The file is beside the usual folder ".claude", but inside a folder chosen with CLAUDE_CONFIG_DIR.
+        string file = Path.Combine(claudeFolder, ".claude.json");
+        if (!File.Exists(file) && Path.GetFileName(claudeFolder) == ".claude") file = claudeFolder + ".json";
+        using var state = Json(file, problems);
+        var usage = Field(state?.RootElement, "skillUsage");
+        if (usage.ValueKind != JsonValueKind.Object) return;
+        for (int i = 0; i < skills.Count; i++)
+        {
+            // A skill of the user can be recorded under the name of its folder or the one in its header.
+            IEnumerable<string> names = skills[i].Keys.Count > 0 ? skills[i].Keys : [skills[i].Name.Replace(" (command)", "")];
+            long last = names.Max(name => Field(usage, name).Number("lastUsedAt"));
+            // A number that is no possible time counts as no record.
+            bool isTime = last > 0 && last <= DateTimeOffset.MaxValue.ToUnixTimeMilliseconds();
+            skills[i] = skills[i] with { UseKnown = true, LastUsed = isTime ? DateTimeOffset.FromUnixTimeMilliseconds(last).LocalDateTime : null };
+        }
+    }
+
+    // After so many days the exact time no longer matters (decided by the user).
+    public const int LongUnused = 30;
+
+    // How many calendar days ago a skill was last used. One without any recorded use counts as unused for longer than anyone
+    // can tell. Nothing if there is no record at all.
+    public static int? DaysUnused(Skill skill, DateTime now) =>
+        // The clock can have been set back since, so a time in the future counts as today.
+        !skill.UseKnown ? null : skill.LastUsed is { } last ? Math.Max(0, (now.Date - last.Date).Days) : int.MaxValue;
+
+    // Says the same in a few words. Empty if nothing is known.
+    public static string LastUse(Skill skill, DateTime now) => DaysUnused(skill, now) switch
+    {
+        null => "", 0 => "Used today", 1 => "Used yesterday", <= LongUnused and var days => $"Used {days} days ago", _ => $"Unused >{LongUnused} days",
+    };
 
     // Splits a list of skills in a log into names and descriptions. The text has the form "- name: description", in the order
     // of the names, and a description can have several lines or be missing.

@@ -33,6 +33,16 @@ public static class Theme
         _ => null,
     };
 
+    // The colour of the dot that says how long ago a skill was used: green for today, then more and more yellow until the last
+    // of the days that count, and red after that.
+    public static Brush UseDot(int days, int last)
+    {
+        if (days > last) return Dot(Tone.Stopped);
+        Color fresh = ((SolidColorBrush)Dot(Tone.Working)).Color, old = ((SolidColorBrush)Dot(Tone.Agent)).Color;
+        byte Between(byte a, byte b) => (byte)(a + (b - a) * days / last);
+        return Frozen(new SolidColorBrush(Color.FromRgb(Between(fresh.R, old.R), Between(fresh.G, old.G), Between(fresh.B, old.B))));
+    }
+
     // Fills in one of those numbers, or hides it together with its label if there is no text.
     public static void ShowNumber(UIElement whole, TextBlock number, (string? Text, Brush? Colour) use)
     {

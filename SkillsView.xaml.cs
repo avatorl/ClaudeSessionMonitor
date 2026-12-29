@@ -95,6 +95,8 @@ public partial class SkillsView : UserControl
         bool other = kind != _kind;
         _kind = kind;
         foreach (var button in new[] { ShowSkills, ShowAgents, ShowPlugins }) button.IsChecked = (ExtensionKind)button.Tag == kind;
+        Meaning.ToolTip = MeaningOf(kind);
+        System.Windows.Automation.AutomationProperties.SetHelpText(Meaning, MeaningOf(kind));
         if (!other) return;
         _next = null;
         (_report, _rows, List.ItemsSource) = (null, [], null);
@@ -106,6 +108,14 @@ public partial class SkillsView : UserControl
         FitWidth();
         KindChanged?.Invoke();
     }
+
+    // What the settings mean, for the one icon below the three buttons. The notes of the single lines don't repeat it.
+    private static string MeaningOf(ExtensionKind kind) => kind switch
+    {
+        ExtensionKind.Agents => "On: Claude can start the agent.\nOff: a rule in Claude Code's settings keeps Claude from starting it. A folder can switch an agent off, but not on again.",
+        ExtensionKind.Plugins => "On: the plugin's skills, agents, servers and what it does by itself can be used.\nOff: nothing in it is loaded.\nOpen sessions follow after /reload-plugins or a restart.",
+        _ => "On: Claude can use the skill by itself, and you can type its name.\nName only: as On, but Claude doesn't see the description.\nTyped only: starts only when you type its name.\nOff: neither Claude nor you can use it.",
+    };
 
     // The kind in a sentence, such as "skills".
     private string Things => _kind.ToString().ToLowerInvariant();
@@ -119,6 +129,8 @@ public partial class SkillsView : UserControl
         DockPanel.SetDock(Kinds, beside ? Dock.Right : Dock.Bottom);
         Kinds.HorizontalAlignment = beside ? HorizontalAlignment.Right : HorizontalAlignment.Left;
         Kinds.Margin = beside ? new Thickness(16, 0, 0, 0) : new Thickness(0, 10, 0, 0);
+        // The words beside the icon that explains the settings; without room for them, the icon stands alone.
+        MeaningWords.Visibility = ActualWidth >= 760 * scale ? Visibility.Visible : Visibility.Collapsed;
         // A long path loses its beginning, not its end, and the arrow stays visible.
         Place.Content = $"{(_folder == null ? "All projects" : SkillRow.Short(_folder, (int)((ActualWidth - 160 - (beside ? 310 * scale : 0)) / (FontSize * 0.5))))}  ▾";
         bool wide = ActualWidth >= ((_folder == null ? 660 : 730) - (_kind == ExtensionKind.Skills ? 0 : 160)) * scale;
@@ -613,6 +625,11 @@ public sealed class SkillRow(Skill skill) : INotifyPropertyChanged
     public string SettingWithArrow => $"{NameOf(Skill.Setting)}{(InFolder && Skill.IsOwn ? " (only here)" : "")}  ▾";
     // Beside the choice, the state is only written out if the skill's own header limits it further.
     public string StateBeside => HasSwitch && Skill.State == Skill.Setting && Skill.Why == "" ? "" : State;
+    // The dot that shows how long ago a skill was used, and the words for it when the mouse is on the dot. Without a record,
+    // and for agents and plugins, there is no dot.
+    public string LastUse => SkillReader.LastUse(Skill, DateTime.Now);
+    public bool HasUse => LastUse != "";
+    public System.Windows.Media.Brush? UseDot => SkillReader.DaysUnused(Skill, DateTime.Now) is { } days ? Theme.UseDot(days, SkillReader.LongUnused) : null;
     // What is off is paler.
     public double Strength => IsOn ? 1 : 0.55;
     public string Description => Skill.Description == "" ? "No description" : Skill.Description;
@@ -645,14 +662,8 @@ public sealed class SkillRow(Skill skill) : INotifyPropertyChanged
     };
     public string Tip => $"{Name}: {State}\n\n{Description}\n" + (Skill.Source is "" or "original" ? "" : $"\nSource: {Skill.Source}") + (Skill.Details == "" ? "" : $"\n{Skill.Details}")
         + (Cost == "" ? "" : $"\nAdds to every session while it is on: {Cost} tokens (Claude Code's estimate)") + (Skill.AlsoIn == "" ? "" : $"\n{char.ToUpperInvariant(Also[0])}{Also[1..]}")
-        + (InFolder && Skill.IsOwn ? $"\nOnly in this folder. In all projects: {NameOf(Skill.Inherited)}" : "") + string.Concat(Skill.Elsewhere.Select(o => $"\n{NameOf(o.Setting)} in {o.Folder}")) + (Skill.File == null ? "" : $"\n{Skill.File}")
-        + (!HasSwitch ? "" : Skill.Kind switch
-        {
-            ExtensionKind.Agents => "\n\nOn: Claude can start it.\nOff: a rule in Claude Code's settings keeps Claude from starting it. A folder can switch an agent off, but not on again.",
-            ExtensionKind.Plugins => "\n\nOn: its skills, agents, servers and what it does by itself can be used.\nOff: nothing in it is loaded.\nOpen sessions follow after /reload-plugins or a restart.",
-            _ => "\n\nOn: Claude can use it by itself, and you can type its name.\nName only: as On, but Claude doesn't see the description.\nTyped only: starts only when you type its name.\nOff: neither Claude nor you can use it.",
-        });
-    public string Spoken => $"{Name}, {State}{(InFolder && Skill.IsOwn ? ", only in this folder" : "")}{(Elsewhere == "" ? "" : ", " + Elsewhere.Trim())}. {Description}";
+        + (InFolder && Skill.IsOwn ? $"\nOnly in this folder. In all projects: {NameOf(Skill.Inherited)}" : "") + string.Concat(Skill.Elsewhere.Select(o => $"\n{NameOf(o.Setting)} in {o.Folder}")) + (Skill.File == null ? "" : $"\n{Skill.File}");
+    public string Spoken => $"{Name}, {State}{(InFolder && Skill.IsOwn ? ", only in this folder" : "")}{(Elsewhere == "" ? "" : ", " + Elsewhere.Trim())}{(HasUse ? ", " + LastUse.ToLowerInvariant().Replace(">", "for more than ") : "")}. {Description}";
     public override string ToString() => Spoken;
 
     // Whether this is the same one, whatever its state.

@@ -87,16 +87,23 @@
             <local:ProcessLine Background="Transparent" Focusable="True" FocusVisualStyle="{StaticResource KeyRing}"
                                AutomationProperties.Name="{Binding Spoken}" AutomationProperties.HelpText="{Binding Tip}" KeyDown="RowKeyPressed" ContextMenuOpening="RowMenuAsked" MouseRightButtonUp="RowRightClicked">
                 <Grid Margin="0,5,4,5">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                    <Border Style="{StaticResource Info}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-3,0,0,0"><TextBlock Text="&#xE946;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" /></Border>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <!-- As high as the line with the name, so that both have the same middle with every text size. The 3 at the top move it down a little,
+                         because small letters stand below the middle of their line. -->
+                    <Border Style="{StaticResource Info}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-3,0,0,0" Padding="3,3,3,0" Height="{Binding ActualHeight, ElementName=NameLine}"><TextBlock Text="&#xE946;" VerticalAlignment="Center" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" /></Border>
                     <StackPanel Grid.Column="1" Opacity="{Binding Strength}">
-                        <TextBlock TextTrimming="CharacterEllipsis">
+                        <TextBlock x:Name="NameLine" TextTrimming="CharacterEllipsis">
                             <Run Text="{Binding Name, Mode=OneTime}" /><Run Text="{Binding Remark, Mode=OneWay}" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" /><Run Text="{Binding Source, Mode=OneTime}" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" /><Run Text="{Binding Elsewhere, Mode=OneWay}" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource AccentText}" />
                         </TextBlock>
                         <TextBlock Text="{Binding Description, Mode=OneTime}" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" />
                     </StackPanel>
                     <TextBlock Grid.Column="2" Text="{Binding StateBeside}" Margin="16,0,0,0" VerticalAlignment="Center" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" />
-                    <Border Grid.Column="3" Margin="12,0,0,0" VerticalAlignment="Center" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="5" Padding="1"
+                    <!-- How long ago a skill was used, from green to yellow, and red after 30 days. The room around the dot also catches the mouse. -->
+                    <Border Grid.Column="3" Background="Transparent" Padding="7" Margin="5,0,-3,0" VerticalAlignment="Center" Visibility="{Binding HasUse, Converter={StaticResource Shown}}"
+                            ToolTip="{Binding LastUse}" ToolTipService.InitialShowDelay="200">
+                        <Ellipse Width="10" Height="10" Fill="{Binding UseDot}" />
+                    </Border>
+                    <Border Grid.Column="4" Margin="12,0,0,0" VerticalAlignment="Center" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="5" Padding="1"
                             Visibility="{Binding HasParts, Converter={StaticResource Shown}}">
                         <StackPanel Orientation="Horizontal">
                             <ToggleButton Style="{StaticResource Part}" Content="On" Tag="{x:Static core:SkillState.On}" IsChecked="{Binding SetOn, Mode=OneWay}" Click="PartClicked" AutomationProperties.Name="{Binding Name, StringFormat={}{0}: on}" />
@@ -106,10 +113,10 @@
                         </StackPanel>
                     </Border>
                     <!-- Only with a folder chosen: takes away the folder's own setting. Its room is kept, so that nothing moves. -->
-                    <Button Grid.Column="4" Margin="8,0,0,0" VerticalAlignment="Center" Style="{DynamicResource PlainButton}" Content="Reset" local:KeyFocus.On="True" Click="ResetClicked"
+                    <Button Grid.Column="5" Margin="8,0,0,0" VerticalAlignment="Center" Style="{DynamicResource PlainButton}" Content="Reset" local:KeyFocus.On="True" Click="ResetClicked"
                             Visibility="{Binding ResetVisibility}" ToolTip="{Binding ResetTip}" AutomationProperties.Name="{Binding Name, StringFormat={}{0}: reset to the setting for all projects}" />
                     <!-- In a narrow window: the same choice as a menu. -->
-                    <Button Grid.Column="3" Margin="12,0,0,0" VerticalAlignment="Center" Style="{DynamicResource PlainButton}" Content="{Binding SettingWithArrow}" local:KeyFocus.On="True"
+                    <Button Grid.Column="4" Margin="12,0,0,0" VerticalAlignment="Center" Style="{DynamicResource PlainButton}" Content="{Binding SettingWithArrow}" local:KeyFocus.On="True"
                             Visibility="{Binding HasList, Converter={StaticResource Shown}}" AutomationProperties.Name="{Binding Name, StringFormat={}{0}: change setting}" Click="ListClicked" />
                 </Grid>
             </local:ProcessLine>
@@ -130,8 +137,20 @@
             <Button x:Name="Place" HorizontalAlignment="Left" VerticalAlignment="Center" Style="{DynamicResource PlainButton}" Click="PlaceClicked"
                     ToolTip="Choose all projects, or a folder of an open or recent session" AutomationProperties.Name="Applies to" />
         </DockPanel>
-        <!-- The totals, the choice of what is listed, and the search. -->
-        <WrapPanel DockPanel.Dock="Top" Margin="18,12,18,4">
+        <!-- The totals, the choice of what is listed, and the search. At the right, below the three buttons, what the settings mean. -->
+        <DockPanel DockPanel.Dock="Top" Margin="18,12,18,4">
+        <!-- A button only so that the Tab key reaches it, which shows the note as well. A click does nothing more. -->
+        <Button x:Name="Meaning" DockPanel.Dock="Right" VerticalAlignment="Top" Margin="0,4,0,0" Cursor="Help" local:KeyFocus.On="True" FocusVisualStyle="{StaticResource KeyRing}"
+                ToolTipService.InitialShowDelay="200" ToolTipService.ShowDuration="60000" AutomationProperties.Name="What the settings mean">
+            <Button.Template>
+                <ControlTemplate TargetType="Button"><Border Background="Transparent" Padding="4,3"><ContentPresenter /></Border></ControlTemplate>
+            </Button.Template>
+            <StackPanel Orientation="Horizontal">
+                <TextBlock x:Name="MeaningWords" Text="What the settings mean" Margin="0,0,6,0" VerticalAlignment="Center" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" />
+                <TextBlock Text="&#xE946;" VerticalAlignment="Center" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{DynamicResource SizeTitle}" Foreground="{DynamicResource Muted}" />
+            </StackPanel>
+        </Button>
+        <WrapPanel>
             <StackPanel Orientation="Horizontal" Margin="0,0,12,6">
                 <ToggleButton x:Name="ShowAll" Tag="All" Style="{StaticResource Card}" IsChecked="True" Click="FilterClicked" />
                 <ToggleButton x:Name="ShowOn" Tag="On" Style="{StaticResource Card}" Click="FilterClicked" />
@@ -146,11 +165,19 @@
             </Border>
             <Button Content="Refresh" Margin="0,0,0,6" VerticalAlignment="Center" Style="{DynamicResource PlainButton}" Click="RefreshClicked" ToolTip="Look for changes" />
         </WrapPanel>
+        </DockPanel>
         <TextBlock x:Name="Note" DockPanel.Dock="Top" Margin="18,0,18,4" TextWrapping="Wrap" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" Visibility="Collapsed" />
         <Grid>
             <!-- Only the lines in view exist. The Tab key reaches the list once; the arrow keys go through it. -->
             <ItemsControl x:Name="List" Focusable="False" PreviewKeyDown="ListKeyPressed" KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Contained" AutomationProperties.Name="Skills">
-                <ItemsControl.ItemContainerStyle><Style TargetType="ContentPresenter"><Setter Property="Focusable" Value="False" /></Style></ItemsControl.ItemContainerStyle>
+                <!-- No line may be wider than the list. When the window gets narrower, lines out of view would otherwise keep their old width, and
+                     the list would give that to all lines, so that the choices at the right were cut off. -->
+                <ItemsControl.ItemContainerStyle>
+                    <Style TargetType="ContentPresenter">
+                        <Setter Property="Focusable" Value="False" />
+                        <Setter Property="MaxWidth" Value="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=VirtualizingStackPanel}}" />
+                    </Style>
+                </ItemsControl.ItemContainerStyle>
                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                 <ItemsControl.Template>
                     <ControlTemplate TargetType="ItemsControl">

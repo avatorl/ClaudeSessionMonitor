@@ -222,13 +222,14 @@ Claude Code can be extended in three ways, and it is easy to lose track of what 
 
 Click the **puzzle piece** in the strip or in the window's title bar to see them all. The three large buttons at the top right choose what is listed:
 
-![The Extensions view with skills: buttons for skills, agents and plugins, a button to choose between all projects and one folder, buttons for all skills, those on and those off, a search field, and the skills in groups by origin, each with its description and the choice between on, name only, typed only and off](images/skills.png)
+![The Extensions view with skills: buttons for skills, agents and plugins, a button to choose between all projects and one folder, buttons for all skills, those on and those off, a search field, and the skills in groups by origin, each with its description, a coloured dot for when it was last used and the choice between on, name only, typed only and off](images/skills.png)
 
 *Skills grouped by where they came from. The choices at the right appear only if you allow them*
 
 - **The groups** say where something came from: created by you, copied from others, without a recorded origin, from plugins, from your claude.ai account or built into Claude Code. Plugins are grouped by the marketplace they were installed from. Click a heading to close or open its group.
 - **All**, **On** and **Off** choose what is listed, and the search looks in names, descriptions and sources.
 - **Point at the small ⓘ** for the full description, the source and more. Right-click a line to open its folder.
+- **What the settings mean,** the larger ⓘ below the three buttons, explains On, Off and the other choices.
 - **"Also in"** marks a skill that is there twice, for example your own and one from a plugin.
 
 **To switch them on and off**, first tick **Switch extensions on and off** in the settings.
@@ -245,6 +246,14 @@ You can set each of your own and copied skills to one of the four states Claude 
 | **Off** | No | No |
 
 In a narrow window, the four are in a menu. Sessions already open notice a change, too.
+
+**The coloured dot** beside each skill shows when it was last used, whether Claude started it or you typed its name. That helps you find skills you could switch off. Point at the dot to read it in words, such as "Used 3 days ago".
+
+| Dot | Meaning |
+|---|---|
+| 🟢 Green | Used today. The longer ago, the more yellow it gets |
+| 🟡 Yellow | Used about 30 days ago |
+| 🔴 Red | No use in the last 30 days is recorded. A skill that is new or was never used is red, too |
 
 Skills of plugins, from claude.ai and built into Claude Code are only shown: plugins are switched as a whole, and the others on claude.ai or not at all here.
 
@@ -429,7 +438,7 @@ If you find another problem or have an idea for a new feature, please [open an i
 
 ### How it works
 
-While Claude Code runs, it keeps notes on your PC: which sessions are open, and what each one does. Once a second this app looks at those notes (in the `.claude` folder of your user folder) and shows what it finds. Once a day, and while Claude Usage is open, it also adds up the token numbers in the conversation logs. It opens all of these files for reading only. When you open the Extensions view, it also reads the headers of the skill and agent files, and Claude Code's lists of plugins. While you look at the plugins, it runs Claude Code's own commands `claude plugin list` and `claude plugin details`, because only Claude Code knows its built-in plugins and the token numbers. They ask no question to Claude and use no tokens. When you click a session of the desktop app, it asks Windows to open that app's own link to the session (`claude://…`).
+While Claude Code runs, it keeps notes on your PC: which sessions are open, and what each one does. Once a second this app looks at those notes (in the `.claude` folder of your user folder) and shows what it finds. Once a day, and while Claude Usage is open, it also adds up the token numbers in the conversation logs. It opens all of these files for reading only. When you open the Extensions view, it also reads the headers of the skill and agent files, Claude Code's lists of plugins and, from its file `.claude.json` in your user folder, when each skill was last used. Nothing else in that file is used. While you look at the plugins, it runs Claude Code's own commands `claude plugin list` and `claude plugin details`, because only Claude Code knows its built-in plugins and the token numbers. They ask no question to Claude and use no tokens. When you click a session of the desktop app, it asks Windows to open that app's own link to the session (`claude://…`).
 
 The app is written in C# with .NET 10 and WPF, and uses no other packages. For the process list it asks Windows which programs are running and how much processor time and memory each has used. While the strip or the sessions are shown, it does that every 10 seconds, so that the list has values as soon as you open it. Nothing of this is measured while the app is only an icon in the tray or the PC is locked. While it is locked, the app also looks for sessions only once a minute. When the app starts as the strip, it prepares the full window out of sight, so that the first click opens it quickly.
 
