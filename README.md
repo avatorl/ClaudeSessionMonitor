@@ -34,7 +34,7 @@ Each session has a coloured dot, its name, its project folder, the current step 
 | 🔴 Red | A session or subagent was stopped by an error, a usage limit or an expired login |
 | 🟢 Green | A session is working |
 | 🟡 Yellow | A subagent is running |
-| ⚪ Grey | A session is idle, or a subagent has finished, stopped or been inactive for 15 minutes |
+| ⚪ Grey | A session is idle or has a menu open that you called up, such as `/skills`, or a subagent has finished, stopped or been inactive for 15 minutes |
 
 The icon in front of the name shows where the session runs:
 

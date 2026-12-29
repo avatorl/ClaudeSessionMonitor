@@ -129,6 +129,10 @@ void TestGrowingLog()
     Check(reader.Read().Sessions[0].Activity == "Grep: new", "log replaced by a shorter one");
     WriteSession("1", self.Id, selfStarted, "s1", "waiting", "permission prompt");
     Check(reader.Read().Sessions[0] is { State: SessionState.NeedsYou, StatusText: "Needs approval" }, "permission prompt");
+    WriteSession("1", self.Id, selfStarted, "s1", "waiting", "dialog open");
+    Check(reader.Read() is { Totals.NeedsYou: 0 } menu && menu.Sessions[0] is { State: SessionState.Idle, StatusText: "Menu open" }, "a menu the user opened, such as /skills, does not call the user");
+    WriteSession("1", self.Id, selfStarted, "s1", "waiting", "something new");
+    Check(reader.Read().Sessions[0] is { State: SessionState.NeedsYou, StatusText: "Needs you" }, "an unknown reason still calls the user");
 }
 
 // Error stops are recognised, explained, and cleared once work goes on.

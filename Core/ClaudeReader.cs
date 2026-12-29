@@ -103,6 +103,9 @@ public sealed class ClaudeReader(string claudeFolder, Func<IReadOnlyList<int>, I
         var (state, text) = raw switch
         {
             "busy" => (SessionState.Working, "Working"),
+            // A list or dialog of Claude Code itself is open, such as the one of /skills. The user opened it, so nobody has to be
+            // called. Only this exact reason counts: an unknown one still calls the user.
+            "waiting" when root.Text("waitingFor") == "dialog open" => (SessionState.Idle, "Menu open"),
             // Claude Code also says what it is waiting for.
             "waiting" => (SessionState.NeedsYou, root.Text("waitingFor") switch
             {
