@@ -6,15 +6,16 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
-using ClaudeSessionMonitor.Core;
+using VitalSignsStrip.Core;
 using Microsoft.Win32;
 
-namespace ClaudeSessionMonitor;
+namespace VitalSignsStrip;
 
 // What a coloured dot stands for. The list and the strip use the same colours. The tray icon always uses the dark-mode ones,
 // which App.UpdateIcon repeats.
 public enum Tone { Working, NeedsYou, Stopped, Idle, Agent, Faded }
 
+// The look of both views: colours, text sizes, glass and blinking.
 public static class Theme
 {
     private static readonly Dictionary<Tone, Brush> Dots = [], Inks = [];

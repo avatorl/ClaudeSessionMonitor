@@ -7,9 +7,9 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using ClaudeSessionMonitor.Core;
+using VitalSignsStrip.Core;
 
-namespace ClaudeSessionMonitor;
+namespace VitalSignsStrip;
 
 public sealed class ProcessIcons
 {
@@ -72,6 +72,7 @@ public sealed class ProcessIcons
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return ""; }
     }
 
+    // The icon that a program file carries, or nothing if it has none.
     private static ImageSource? IconIn(string path)
     {
         if (PrivateExtractIcons(path, 0, 32, 32, out IntPtr icon, out _, 1, 0) != 1 || icon == IntPtr.Zero) return null;

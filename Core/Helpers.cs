@@ -7,7 +7,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 public static class Helpers
 {
@@ -64,6 +64,7 @@ public static class Helpers
         return (await answer, await complaint, process.ExitCode);
     }
 
+    // Makes the group, and tells Windows to end its members when the group is gone.
     private static SafeFileHandle MakeGroup()
     {
         var group = CreateJobObject(IntPtr.Zero, null);

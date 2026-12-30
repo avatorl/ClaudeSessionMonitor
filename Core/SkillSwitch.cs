@@ -7,7 +7,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 public static class SkillSwitch
 {
@@ -153,8 +153,11 @@ public static class SkillSwitch
 
     // Letters such as "é" are written as they are, not as numbers.
     private static readonly JsonSerializerOptions Plain = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    // How the file ends its lines, so that a new line fits in.
     private static string NewLine(string text) => text.Contains("\r\n") ? "\r\n" : "\n";
 
+    // Sets one entry of a group to these words. An entry that is there gets the new value in its place; otherwise the entry, and if
+    // needed the whole group, is added at the end.
     private static string With(string text, string group, string key, string words)
     {
         string newLine = NewLine(text), name = JsonSerializer.Serialize(key, Plain);
@@ -178,6 +181,7 @@ public static class SkillSwitch
         return text[..last.End] + "," + gap + entry + text[last.End..];
     }
 
+    // Whether a line ends at this place.
     private static bool NextIsBreak(string text, int at) => at < text.Length && text[at] is '\r' or '\n';
 
     // Removes an entry together with one comma. If the same name is there twice, both go.
@@ -199,6 +203,7 @@ public static class SkillSwitch
         : i > 0 ? text[..entries[i - 1].End] + text[entries[i].End..]
         : text[..(start + 1)] + text[(end - 1)..];
 
+    // The entry with this name, or nothing. If it is there twice, the last one, which is the one that counts.
     private static Entry? Find(List<Entry> entries, string name) =>
         entries.FindLastIndex(e => e.Name == name) is >= 0 and var i ? entries[i] : null;
 
@@ -268,5 +273,6 @@ public static class SkillSwitch
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return null; }
     }
 
+    // Whether two contents of a file are the same. "Nothing" stands for a file that does not exist.
     private static bool Same(byte[]? a, byte[]? b) => a == null ? b == null : b != null && a.AsSpan().SequenceEqual(b);
 }

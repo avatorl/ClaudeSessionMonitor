@@ -2,7 +2,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 public static class ProcessStopper
 {
@@ -10,6 +10,7 @@ public static class ProcessStopper
     private static readonly HashSet<string> Vital = new(StringComparer.OrdinalIgnoreCase)
         { "System", "Registry", "Secure System", "Memory Compression", "smss", "csrss", "wininit", "winlogon", "services", "lsass", "dwm" };
 
+    // Whether a program is one of those.
     public static bool IsVital(string name) => Vital.Contains(name);
 
     // WARNING: ends programs at once; what they have not saved is lost. It is only called after the user confirmed, and only

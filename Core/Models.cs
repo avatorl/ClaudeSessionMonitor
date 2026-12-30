@@ -1,5 +1,5 @@
 // The plain facts the monitor collects: what a session is, what a subagent is, and what state each is in.
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 // What a session is doing. "Stopped" means an error or a usage limit ended its work. "Other" covers a session that has only
 // just started, and any status a future Claude Code version may add.

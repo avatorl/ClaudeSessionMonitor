@@ -1,7 +1,7 @@
 // What each model costs, how that turns tokens into dollars, and how Claude is asked for the prices.
 using System.Text.Json;
 
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 // The prices of one model in US dollars per million tokens. Writing to the cache has one price for keeping the text 5
 // minutes and one for an hour. Some models cost more when the text sent ("prompt") is longer than "Over" tokens; then
@@ -28,6 +28,7 @@ public sealed record ModelPrice(double Input, double Output, double Write5m, dou
     public bool IsSensible => new[] { Input, Output, Write5m, Write1h, Read }.All(n => n > 0 && n < 1000) && (Above == null || Above.IsSensible);
 }
 
+// Works out what messages cost, and asks Claude for the prices.
 public static class Pricing
 {
     // The one website Claude may read for this.

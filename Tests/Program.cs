@@ -4,7 +4,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
-using ClaudeSessionMonitor.Core;
+using VitalSignsStrip.Core;
 
 if (args is ["live"]) { ShowLive(); return 0; }
 // "-- skills" lists the real skills on this PC, to compare them with the "skill-report" skill. It only reads.
@@ -38,7 +38,7 @@ if (args is ["orphan"])
 }
 
 int failures = 0;
-string root = Path.Combine(Path.GetTempPath(), "ClaudeSessionMonitorTests-" + Guid.NewGuid());
+string root = Path.Combine(Path.GetTempPath(), "VitalSignsStripTests-" + Guid.NewGuid());
 string subagents = Path.Combine(root, "projects", "P", "s1", "subagents");
 string log = Path.Combine(root, "projects", "P", "s1.jsonl");
 Directory.CreateDirectory(Path.Combine(root, "sessions"));
@@ -70,6 +70,7 @@ try
     TestStatistics();
     TestOwnFiles();
     TestErrorLog();
+    TestEarlierName();
     TestHelpers();
     TestQuestions();
     TestSkills();
@@ -795,6 +796,25 @@ void TestErrorLog()
     Check(new FileInfo(path).Length <= ErrorLog.Largest && File.ReadAllText(path).Contains("59x"), "the error log stays small and keeps the newest");
     using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None)) errors.Note("Testing", new IOException("While busy"));
     Check(true, "a busy error log does no harm");
+}
+
+// What was saved under the app's earlier name is taken over once, and never replaces anything.
+void TestEarlierName()
+{
+    string place = Path.Combine(root, "appdata"), earlier = Path.Combine(place, Product.EarlierId), present = Path.Combine(place, Product.Id);
+    Check(Product.FolderIn(place) == present && !Directory.Exists(present), "without anything saved, the folder has the present name");
+    Directory.CreateDirectory(Path.Combine(earlier, "usage"));
+    File.WriteAllText(Path.Combine(earlier, "usage", "2026-12.json"), "numbers");
+    Check(Product.FolderIn(place, mayMove: false) == earlier && Directory.Exists(earlier), "while the earlier version runs, its folder stays");
+    using (File.Open(Path.Combine(earlier, "usage", "2026-12.json"), FileMode.Open, FileAccess.Read, FileShare.None))
+        Check(Product.FolderIn(place) == earlier && Directory.Exists(earlier), "a folder in use is not moved, but used as it is");
+    Check(Product.FolderIn(place) == present && File.ReadAllText(Path.Combine(present, "usage", "2026-12.json")) == "numbers" && !Directory.Exists(earlier), "the folder is taken over with everything in it");
+    Directory.CreateDirectory(earlier);
+    File.WriteAllText(Path.Combine(earlier, "settings.json"), "old");
+    Check(Product.FolderIn(place) == present && !File.Exists(Path.Combine(present, "settings.json")) && File.Exists(Path.Combine(earlier, "settings.json")), "a second folder of the earlier version is left alone");
+
+    using (new EventWaitHandle(false, EventResetMode.AutoReset, Product.SignalOf(Product.EarlierId), out bool first))
+        Check(Product.EarlierIsRunning(), "the earlier version is noticed while it runs");
 }
 
 // A helper program ends together with the app, also if the app is ended by force.

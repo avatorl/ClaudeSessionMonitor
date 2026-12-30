@@ -1,6 +1,6 @@
 // Works out what started a program in the process list: a Claude session if there is one behind it, otherwise the program
 // that started it directly.
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 // A process that is still running and that stands behind another one, as the one that started it.
 public sealed record Starter(long Id, string Name);

@@ -12,10 +12,10 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
-using ClaudeSessionMonitor.Core;
+using VitalSignsStrip.Core;
 using Forms = System.Windows.Forms;
 
-namespace ClaudeSessionMonitor;
+namespace VitalSignsStrip;
 
 public partial class StripWindow : Window
 {
@@ -159,6 +159,7 @@ public partial class StripWindow : Window
         if (!JustAppeared) ((App)Application.Current).GoToWaiting();
     }
 
+    // The loudspeaker switches the sounds of all sessions to the next setting.
     private void SoundClicked(object sender, RoutedEventArgs e)
     {
         if (!JustAppeared) ((App)Application.Current).SwitchSound();

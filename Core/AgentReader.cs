@@ -5,7 +5,7 @@ using System.IO;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 public static class AgentReader
 {
@@ -81,6 +81,8 @@ public static class AgentReader
             .Where(f => SkillReader.Value(f, "description") != "").Select(f => SkillReader.Value(f, "name")).ToHashSet(StringComparer.Ordinal);
     }
 
+    // Adds whether an agent is blocked, and by whom. "Mine" are the rules of the user in the chosen folder, "ours" those shared in that
+    // folder, and "general" those for all projects. Only what the user could take back here can be switched.
     private static Skill WithState(Skill agent, bool inFolder, HashSet<string> mine, HashSet<string> ours, HashSet<string> general)
     {
         string name = agent.Keys[0];
@@ -219,6 +221,7 @@ public static class AgentReader
     // Adds what an agent is for, its model and its tools.
     private static Skill Describe(Skill agent, Dictionary<string, string> fields)
     {
+        // A list from the header as plain words, without brackets and quotation marks.
         static string List(string text) => text.Trim('[', ']').Replace("\"", "").Replace("'", "").Trim();
         string model = SkillReader.Value(fields, "model"), tools = List(SkillReader.Value(fields, "tools")), without = List(SkillReader.Value(fields, "disallowedTools"));
         if (model == "inherit") model = "";

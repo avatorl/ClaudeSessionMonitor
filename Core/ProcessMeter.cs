@@ -1,7 +1,7 @@
 // Lists the programs that use much of the processor or memory, for the process list.
 using System.Runtime.InteropServices;
 
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 // One process: its number, and when it started. Numbers are reused, so both are needed to mean the same process later.
 public readonly record struct ProcessKey(long Id, long Started);
@@ -37,6 +37,7 @@ public sealed record ProcessPart(ProcessKey Key, double? Cpu, long Memory, bool 
     public GpuShare? Gpu { get; init; }
 }
 
+// Measures the processes. It compares each look with the one before, so it must be asked again and again.
 public sealed class ProcessMeter : IDisposable
 {
     // The name of the line for all the small ones together.
@@ -81,6 +82,7 @@ public sealed class ProcessMeter : IDisposable
         lock (_busy) Forget();
     }
 
+    // The work of Reset, for places that already keep other threads away.
     private void Forget()
     {
         _partMemory.Clear();
@@ -90,6 +92,7 @@ public sealed class ProcessMeter : IDisposable
         CloseGpu();
     }
 
+    // Ends the measuring of the graphics processor.
     private void CloseGpu()
     {
         _gpu?.Dispose();
@@ -104,6 +107,7 @@ public sealed class ProcessMeter : IDisposable
         lock (_busy) return Look(every);
     }
 
+    // The work of Read.
     private List<ProcessUse>? Look(TimeSpan every)
     {
         if (!Ask()) return [];
@@ -260,6 +264,7 @@ public sealed class ProcessMeter : IDisposable
         return name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
     }
 
+    // Gives back the memory in which Windows writes its list of processes.
     private void Free()
     {
         if (_buffer != IntPtr.Zero) Marshal.FreeHGlobal(_buffer);
@@ -272,6 +277,7 @@ public sealed class ProcessMeter : IDisposable
         Free();
     }
 
+    // Declarations of the Windows functions used above.
     private delegate bool WindowFound(IntPtr window, IntPtr data);
     [DllImport("user32.dll")] private static extern bool EnumWindows(WindowFound found, IntPtr data);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);

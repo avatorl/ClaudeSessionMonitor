@@ -9,19 +9,18 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
-using ClaudeSessionMonitor.Core;
+using VitalSignsStrip.Core;
 
-namespace ClaudeSessionMonitor;
+namespace VitalSignsStrip;
 
+// The view itself. Below it are the two kinds of lines in its list.
 public partial class SkillsView : UserControl
 {
     private static readonly string SettingsFile = Path.Combine(ClaudeReader.DefaultFolder, "settings.json");
     // The copy of Claude Code's settings from before the last switch, in the app's own folder.
-    private static readonly string CopyOfSettings = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ClaudeSessionMonitor", "claude-settings-before-switch.json");
-
+    private static readonly string CopyOfSettings = Path.Combine(Product.Folder, "claude-settings-before-switch.json");
     // The same for the last change in a folder's own settings.
-    private static readonly string CopyOfFolderSettings = Path.Combine(Path.GetDirectoryName(CopyOfSettings)!, "claude-folder-settings-before-switch.json");
+    private static readonly string CopyOfFolderSettings = Path.Combine(Product.Folder, "claude-folder-settings-before-switch.json");
 
     // Which of the three is listed, and what Claude Code last said about its plugins, or nothing if it was not asked yet.
     private ExtensionKind _kind;
@@ -57,6 +56,7 @@ public partial class SkillsView : UserControl
     // The folders of the open sessions, each with the name of its session.
     public Func<IReadOnlyList<(string Folder, string Session)>>? OpenFolders { get; set; }
 
+    // Prepares the view: what happens when it opens or closes, gets another width, or the setting for switching changes.
     public SkillsView()
     {
         InitializeComponent();
@@ -125,7 +125,8 @@ public partial class SkillsView : UserControl
     {
         // The three buttons stand beside the folder if there is room, else in a line of their own below it.
         double scale = Settings.Current.FontSize / Settings.NormalFont;
-        bool beside = ActualWidth >= 580 * scale;
+        // Their margins don't shrink with small text, so they always need at least 500.
+        bool beside = ActualWidth >= Math.Max(500, 580 * scale);
         DockPanel.SetDock(Kinds, beside ? Dock.Right : Dock.Bottom);
         Kinds.HorizontalAlignment = beside ? HorizontalAlignment.Right : HorizontalAlignment.Left;
         Kinds.Margin = beside ? new Thickness(16, 0, 0, 0) : new Thickness(0, 10, 0, 0);
@@ -290,6 +291,7 @@ public partial class SkillsView : UserControl
         Fill();
     }
 
+    // Writes the numbers on the three filter buttons, and what could not be read.
     private void ShowTotals()
     {
         int on = _rows.Count(r => r.IsOn);
@@ -346,6 +348,7 @@ public partial class SkillsView : UserControl
         return true;
     }
 
+    // A letter was typed in the search field, or it was emptied: lists what matches.
     private void SearchChanged(object sender, TextChangedEventArgs e)
     {
         SearchHint.Visibility = Search.Text == "" ? Visibility.Visible : Visibility.Collapsed;
@@ -359,12 +362,14 @@ public partial class SkillsView : UserControl
         Fill();
     }
 
+    // The Refresh button: reads everything again, and also asks Claude Code again about its plugins.
     private void RefreshClicked(object sender, RoutedEventArgs e)
     {
         _askAgain = true;
         LookAnew();
     }
 
+    // Reads again and builds the list anew, so that what was switched meanwhile goes to where it belongs.
     private void LookAnew()
     {
         _anew = true;
@@ -426,10 +431,12 @@ public partial class SkillsView : UserControl
             (System.Windows.Media.VisualTreeHelper.GetChild(line, 0) as UIElement)?.Focus();
     }
 
+    // The part of the list that holds its lines.
     private ItemsPresenter Presenter() => (ItemsPresenter)((ScrollViewer)List.Template.FindName("Scroll", List)).Content;
 
     // ---------- Switching ----------
 
+    // A click on one of the settings that stand side by side in a line.
     private void PartClicked(object sender, RoutedEventArgs e)
     {
         var button = (ToggleButton)sender;
@@ -440,8 +447,10 @@ public partial class SkillsView : UserControl
         Switch(row, wanted);
     }
 
+    // In a narrow window the settings are in a menu, which this button opens.
     private void ListClicked(object sender, RoutedEventArgs e) => OpenMenu((FrameworkElement)sender, PlacementMode.Bottom);
 
+    // Reset: takes away the folder's own setting, so that the one for all projects counts again.
     private void ResetClicked(object sender, RoutedEventArgs e)
     {
         if (((FrameworkElement)sender).DataContext is SkillRow row) Switch(row, null);
@@ -492,6 +501,7 @@ public partial class SkillsView : UserControl
 
     // ---------- The menu of a line ----------
 
+    // A right click on a line opens its menu at the mouse.
     private void RowRightClicked(object sender, MouseButtonEventArgs e)
     {
         OpenMenu((FrameworkElement)sender, PlacementMode.MousePoint);
@@ -569,6 +579,7 @@ public sealed class SkillGroupRow(Skill first, List<SkillRow> listed, bool open,
     };
     private string Since => builtInFrom is { } from ? $", started on {from.ToString("d MMMM", System.Globalization.CultureInfo.GetCultureInfo("en-GB"))} at {from:HH:mm}" : "";
     public string Spoken => $"{Title}, {Counts}, {(open ? "open" : "closed")}";
+    // Screen readers take the text of a line from here.
     public override string ToString() => Spoken;
 
     // Counts what is listed below the heading.
@@ -595,11 +606,12 @@ public sealed class SkillRow(Skill skill) : INotifyPropertyChanged
         (SkillState.On, "On", "Claude and you can use it"), (SkillState.NameOnly, "Name only", "Claude sees no description"),
         (SkillState.TypedOnly, "Typed only", "starts only when you type it"), (SkillState.Off, "Off", "nobody can use it"),
     ];
+    // The same for agents and plugins, which are only on or off.
     private static readonly (SkillState State, string Name, string Meaning)[] OfAgents =
         [(SkillState.On, "On", "Claude can start it"), (SkillState.Off, "Off", "Claude can't start it")];
     private static readonly (SkillState State, string Name, string Meaning)[] OfPlugins =
         [(SkillState.On, "On", "everything in it can be used"), (SkillState.Off, "Off", "nothing in it is loaded")];
-    // Those that are possible here. Agents and plugins are only on or off.
+    // Those that are possible here.
     public (SkillState State, string Name, string Meaning)[] Options =>
         Skill.Kind switch { ExtensionKind.Agents => OfAgents, ExtensionKind.Plugins => OfPlugins, _ => Choices };
     public bool HasFour => Skill.Kind == ExtensionKind.Skills;
@@ -607,6 +619,7 @@ public sealed class SkillRow(Skill skill) : INotifyPropertyChanged
     public static bool Wide { get; set; } = true;
     // Whether the settings shown are those of a folder.
     public static bool InFolder { get; set; }
+    // What a setting is called in the app.
     public static string NameOf(SkillState state) => Choices.First(c => c.State == state).Name;
     // A path with at most about so many characters. The end says most, so the beginning is left out.
     public static string Short(string path, int most) =>
@@ -664,14 +677,17 @@ public sealed class SkillRow(Skill skill) : INotifyPropertyChanged
         + (Cost == "" ? "" : $"\nAdds to every session while it is on: {Cost} tokens (Claude Code's estimate)") + (Skill.AlsoIn == "" ? "" : $"\n{char.ToUpperInvariant(Also[0])}{Also[1..]}")
         + (InFolder && Skill.IsOwn ? $"\nOnly in this folder. In all projects: {NameOf(Skill.Inherited)}" : "") + string.Concat(Skill.Elsewhere.Select(o => $"\n{NameOf(o.Setting)} in {o.Folder}")) + (Skill.File == null ? "" : $"\n{Skill.File}");
     public string Spoken => $"{Name}, {State}{(InFolder && Skill.IsOwn ? ", only in this folder" : "")}{(Elsewhere == "" ? "" : ", " + Elsewhere.Trim())}{(HasUse ? ", " + LastUse.ToLowerInvariant().Replace(">", "for more than ") : "")}. {Description}";
+    // Screen readers take the text of a line from here.
     public override string ToString() => Spoken;
 
     // Whether this is the same one, whatever its state.
     public bool IsSame(Skill other) =>
         (other.Kind, other.Group, other.Id, other.Name, other.Description, other.Source, other.File, other.AlsoIn) == (Skill.Kind, Skill.Group, Skill.Id, Skill.Name, Skill.Description, Skill.Source, Skill.File, Skill.AlsoIn);
 
+    // Whether the line contains the text in the search field, in its name or in what is known about it.
     public bool Matches(string sought) => sought == "" || $"{Skill.Name} {Skill.Description} {Skill.Source} {Skill.Market} {Skill.Details}".Contains(sought, StringComparison.CurrentCultureIgnoreCase);
 
+    // Takes over the newest state. The line stays where it is and only shows other values.
     public void Update(Skill skill)
     {
         Skill = skill;

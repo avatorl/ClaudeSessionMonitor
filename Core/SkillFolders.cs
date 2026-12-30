@@ -4,7 +4,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 public static class SkillFolders
 {
@@ -25,6 +25,7 @@ public static class SkillFolders
     // folder, or in any folder of the same Git repository (tested with Claude Code 2.1.358).
     public static bool SameProject(string project, string folder)
     {
+        // The top folder of the repository a folder is in, or the folder itself.
         static string Main(string f) => (Repository(f.TrimEnd('\\', '/')) ?? f).TrimEnd('\\', '/');
         return Main(project).Equals(Main(folder), StringComparison.OrdinalIgnoreCase);
     }

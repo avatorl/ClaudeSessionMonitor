@@ -1,7 +1,7 @@
 // Measures how busy the whole PC's processor is, as a percentage.
 using System.Runtime.InteropServices;
 
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 // Windows only counts how long the processor has been idle and running in total since the PC started. The percentage
 // comes from comparing two readings, so it is the average over the time between them.

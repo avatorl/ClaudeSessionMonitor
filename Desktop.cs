@@ -3,10 +3,10 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
-using ClaudeSessionMonitor.Core;
+using VitalSignsStrip.Core;
 using Forms = System.Windows.Forms;
 
-namespace ClaudeSessionMonitor;
+namespace VitalSignsStrip;
 
 public static class Desktop
 {

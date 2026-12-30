@@ -11,11 +11,12 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
-using ClaudeSessionMonitor.Core;
+using VitalSignsStrip.Core;
 using Microsoft.Win32;
 
-namespace ClaudeSessionMonitor;
+namespace VitalSignsStrip;
 
+// The full window: its title bar, the sessions, the processes, the settings page, and the frame around the other two views.
 public partial class MainWindow : Window
 {
     private readonly ObservableCollection<Row> _rows = [];
@@ -209,6 +210,7 @@ public partial class MainWindow : Window
         }
     }
 
+    // Keeps a window out of sight although it counts as shown, or ends that. Windows calls this cloaking.
     private static void Cloak(IntPtr window, bool cloaked)
     {
         int value = cloaked ? 1 : 0;
@@ -491,6 +493,7 @@ public partial class MainWindow : Window
     // The text in the search field, without spaces around it.
     private string Sought => Search.Text.Trim();
 
+    // A letter was typed in the search field, or it was emptied: shows its hint or its cross, and lists what matches.
     private void SearchChanged(object sender, TextChangedEventArgs e)
     {
         SearchHint.Visibility = Search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -506,6 +509,7 @@ public partial class MainWindow : Window
         Search.Text = "";
     }
 
+    // Fills the lines of the process list and the headings above them, whose arrow shows the order.
     private void ShowRows(List<ProcessUse> processes)
     {
         ByName.Content = Sorting == Order.Name ? "Process ▲" : "Process";
@@ -515,7 +519,6 @@ public partial class MainWindow : Window
         ByGpuMemory.Content = Sorting == Order.GpuMemory ? "GPU RAM, MB ▼" : "GPU RAM, MB";
         var wanted = Sorted(processes).ToList();
 
-        // As many lines as there are to list; only the end of the list grows or shrinks.
         // The busiest program fills its bar. Below 20% the bars stay short, so that a quiet PC doesn't look busy.
         double fullBar = Math.Max(20, wanted.Max(p => p.Cpu) ?? 0);
         // The program with the most memory fills its memory bar. (At least 1 byte, so as never to divide by nothing.)
@@ -533,7 +536,8 @@ public partial class MainWindow : Window
         // The expanded program's processes follow its own line. They are not part of what fills the bars or adds up.
         int open = wanted.FindIndex(p => p.Name == _open && p.Count > 1 && p.Parts.Count > 0);
         if (open >= 0) wanted.InsertRange(open + 1, PartLines(wanted[open]));
-        // If the line with the keyboard goes, the last one gets it.
+        // As many lines as there are to list; only the end of the list grows or shrinks. If the line with the keyboard goes,
+        // the last one gets it.
         int focused = Keyboard.FocusedElement is ProcessLine { DataContext: ProcessRow row } ? _processes.IndexOf(row) : -1;
         while (_processes.Count > wanted.Count) _processes.RemoveAt(_processes.Count - 1);
         while (_processes.Count < wanted.Count) _processes.Add(new ProcessRow());
@@ -682,6 +686,7 @@ public partial class MainWindow : Window
         ShowWindowOf(row);
     }
 
+    // Brings a window of a program to the front, or the terminal tab of a Claude session. Says so if there is no window.
     private async void ShowWindowOf(ProcessRow row)
     {
         if (row is not { Gone: false, Use: { Processes.Count: > 0 } use }) return;
@@ -723,6 +728,8 @@ public partial class MainWindow : Window
     // While the camera button is pressed, the list and the pies keep what they show.
     private bool Paused => Camera.IsChecked == true;
 
+    // The camera button was pressed or released. Only one of camera and hourglass can be pressed, so the hourglass gives way and
+    // comes back afterwards.
     private void CameraChanged(object sender, RoutedEventArgs e)
     {
         if (Paused)
@@ -736,6 +743,7 @@ public partial class MainWindow : Window
         ShowSummary();
     }
 
+    // The hourglass button was pressed or released. Pressing it ends a pause.
     private void SlowChanged(object sender, RoutedEventArgs e)
     {
         if (Slow) Camera.IsChecked = false;
@@ -756,6 +764,7 @@ public partial class MainWindow : Window
         ShowAge();
     }
 
+    // Writes how old the values in the list are. Without camera or hourglass they are new every second, so nothing is shown.
     private void ShowAge()
     {
         Age.Visibility = Paused || Slow ? Visibility.Visible : Visibility.Collapsed;
@@ -768,7 +777,7 @@ public partial class MainWindow : Window
         }
         if (_quickValues && !Paused)
         {
-            Age.Text = "First values; the 10-second average follows";
+            Age.Text = "First values; 10 s average follows";
             return;
         }
         Age.Text = $"Refreshed {(int)(now - _refreshed).TotalSeconds} s ago"
@@ -922,7 +931,7 @@ public partial class MainWindow : Window
         }
         if (use.Name == System.Diagnostics.Process.GetCurrentProcess().ProcessName)
         {
-            Say("This is Claude Session Monitor itself. To stop it, right-click its icon next to the clock and choose Exit.");
+            Say($"This is {Product.Name} itself. To stop it, right-click its icon next to the clock and choose Exit.");
             return;
         }
         // One process of a program is named with its number, so that it is clear that the others go on.
@@ -1021,12 +1030,14 @@ public partial class MainWindow : Window
         if (!set) Mine.IsChecked = false;
     }
 
+    // Lets the user choose the folder with their own apps.
     private void MyAppsFolderClicked(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFolderDialog { Title = "Choose the folder with your own apps", InitialDirectory = Settings.Current.MyAppsFolder };
         if (dialog.ShowDialog(this) == true) Settings.Current.MyAppsFolder = dialog.FolderName;
     }
 
+    // Takes that folder away again, and with it the button above the process list.
     private void ClearMyAppsClicked(object sender, RoutedEventArgs e) => Settings.Current.MyAppsFolder = "";
 
     // The choice between all programs and the busy ones has no effect while only those with a window, or only the user's
@@ -1041,6 +1052,7 @@ public partial class MainWindow : Window
         ShowSummary();
     }
 
+    // The button that switches between all programs and the busy ones.
     private void AllChanged(object sender, RoutedEventArgs e)
     {
         ShowFilter();
@@ -1048,6 +1060,7 @@ public partial class MainWindow : Window
         Render();
     }
 
+    // Writes on that button what is listed now and what a click would do.
     private void ShowFilter()
     {
         bool all = All.IsChecked == true;
@@ -1063,11 +1076,13 @@ public partial class MainWindow : Window
             : $"Showing only processes above {cpu} {chip} or {memory}. Click to show all.";
     }
 
+    // The four icons in the title bar, and the processor and memory use at the bottom.
     private void UsageClicked(object sender, RoutedEventArgs e) => App.ShowProcesses();
     private void ToStatisticsClicked(object sender, RoutedEventArgs e) => App.ShowStatistics();
     private void ToSessionsClicked(object sender, RoutedEventArgs e) => App.ShowWindow();
     private void ToSkillsClicked(object sender, RoutedEventArgs e) => App.ShowSkills();
 
+    // With another width, other columns have room.
     private void ProcessesResized(object sender, SizeChangedEventArgs e) => FitColumns();
 
     // Whether the window is wide enough for the pie charts and bars of the process list.
@@ -1166,6 +1181,7 @@ public partial class MainWindow : Window
     // The dashed 20% line belongs to the bars, so it goes with them.
     private void ShowMark() => Mark.Visibility = MarkLabel.Visibility = _marked && _charts ? Visibility.Visible : Visibility.Collapsed;
 
+    // A click on a heading of the process list sorts by that column.
     private void SortClicked(object sender, RoutedEventArgs e)
     {
         _order = sender == ByCpu ? Order.Cpu : sender == ByMemory ? Order.Memory
@@ -1238,12 +1254,11 @@ public partial class MainWindow : Window
         ShowSummary();
     }
 
-    // The least width: for the process list more with large text, so that its buttons and headings keep their room. Never
-    // more than the screen offers.
+    // The least width: more with large text, so that buttons and headings keep their room in every view and in the settings.
+    // Never more than the screen offers.
     private void FitMinimumWidth()
     {
-        MinWidth = !ShowsProcesses ? 460
-            : Math.Min(SystemParameters.WorkArea.Width, 460 + 24 * Math.Max(0, Settings.Current.FontSize - Settings.NormalFont));
+        MinWidth = Math.Min(SystemParameters.WorkArea.Width, 460 + 24 * Math.Max(0, Settings.Current.FontSize - Settings.NormalFont));
         // The columns depend on the text size, too.
         if (ShowsProcesses) FitColumns();
     }
@@ -1277,9 +1292,10 @@ public partial class MainWindow : Window
             : ShowsProcesses ? "Processes"
             : ShowsStatistics ? narrow ? "Usage" : "Claude Usage"
             : ShowsSkills ? narrow ? $"{Skills.Kind}" : $"Extensions: {Skills.Kind}"
-            : narrow ? "Sessions" : "Claude Session Monitor";
+            : narrow ? "Sessions" : Product.Name;
     }
 
+    // With another width, the title may have to be shorter and the bottom arranged differently.
     private void BottomSizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (!e.WidthChanged) return;
@@ -1446,6 +1462,7 @@ public partial class MainWindow : Window
     // The orange or red button above the list.
     private void AlertClicked(object sender, RoutedEventArgs e) => App.GoToWaiting();
 
+    // The button "+ New session".
     private void NewSessionClicked(object sender, RoutedEventArgs e) => ChooseFolderForNewSession();
 
     // Opens a menu with the seven folders used last and the default folder. Choosing one starts Claude there in a new
@@ -1462,6 +1479,7 @@ public partial class MainWindow : Window
             .Append(MenuEntry("", $"{normal}  (default)", () => App.StartSession(normal))));
     }
 
+    // The button "Reopen session".
     private void ReopenClicked(object sender, RoutedEventArgs e) => ChooseSessionToReopen();
 
     // Opens a menu with the seven sessions closed last. Choosing one opens it again in a new terminal window.
@@ -1513,7 +1531,7 @@ public partial class MainWindow : Window
     }
 
     // The project's page on GitHub, which the version number in the settings opens.
-    private const string ProjectPage = "https://github.com/avatorl/ClaudeSessionMonitor";
+    private const string ProjectPage = "https://github.com/avatorl/VitalSignsStrip";
 
     // Opens the project's page in the user's normal browser.
     private async void VersionClicked(object sender, RoutedEventArgs e)

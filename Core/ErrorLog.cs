@@ -2,7 +2,7 @@
 // version and technical details, never what was written in a session, and it is never sent anywhere.
 using System.IO;
 
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 public sealed class ErrorLog(string path)
 {

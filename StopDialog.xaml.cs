@@ -1,7 +1,7 @@
 // Asks whether a program really should be stopped. ShowDialog gives true only if "Stop" was chosen.
 using System.Windows;
 
-namespace ClaudeSessionMonitor;
+namespace VitalSignsStrip;
 
 public partial class StopDialog : Window
 {
@@ -16,5 +16,6 @@ public partial class StopDialog : Window
         Loaded += (_, _) => Keep.Focus();
     }
 
+    // The user confirmed. The dialog closes and returns "yes"; every other way out of it means "no".
     private void StopClicked(object sender, RoutedEventArgs e) => DialogResult = true;
 }

@@ -1,7 +1,7 @@
 // Measures how full the whole PC's memory is, as a percentage.
 using System.Runtime.InteropServices;
 
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 public static class MemoryMeter
 {

@@ -1,8 +1,8 @@
 <!-- "Claude Usage" on screen, the statistics of the last 7, 30 or 90 days: the tokens in total, by model, by session and by day. -->
-<UserControl x:Class="ClaudeSessionMonitor.StatisticsView"
+<UserControl x:Class="VitalSignsStrip.StatisticsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="clr-namespace:ClaudeSessionMonitor">
+             xmlns:local="clr-namespace:VitalSignsStrip">
     <UserControl.Resources>
         <Style x:Key="Section" TargetType="TextBlock">
             <Setter Property="FontSize" Value="{DynamicResource SizeTitle}" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Margin" Value="0,22,0,2" />

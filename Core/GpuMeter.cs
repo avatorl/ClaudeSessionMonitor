@@ -2,7 +2,7 @@
 // performance counters. Nothing is opened before the first look, and Dispose closes everything again.
 using System.Runtime.InteropServices;
 
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 // The use of the whole PC. "OwnMemory" says whether the memory is that of a graphics card; otherwise it is normal RAM,
 // which graphics built into the processor borrow. The total is 0 if Windows does not tell it.
@@ -152,9 +152,11 @@ public sealed class GpuMeter : IDisposable
         return own > 512L << 20 ? (own, true) : (shared, false);
     });
 
+    // One of the functions that a Windows object offers, by its place in the object's own list.
     private static T Function<T>(IntPtr thing, int place) where T : Delegate =>
         Marshal.GetDelegateForFunctionPointer<T>(Marshal.ReadIntPtr(Marshal.ReadIntPtr(thing), place * IntPtr.Size));
 
+    // Ends the measuring and gives back what Windows set aside for it.
     private void Close()
     {
         if (_query != IntPtr.Zero) _ = PdhCloseQuery(_query);
@@ -164,6 +166,7 @@ public sealed class GpuMeter : IDisposable
 
     public void Dispose() => Close();
 
+    // Declarations of the Windows functions used above.
     private delegate int EnumAdapters(IntPtr factory, int number, out IntPtr adapter);
     private delegate int Describe(IntPtr adapter, IntPtr description);
     [DllImport("dxgi.dll")] private static extern int CreateDXGIFactory1(ref Guid kind, out IntPtr factory);

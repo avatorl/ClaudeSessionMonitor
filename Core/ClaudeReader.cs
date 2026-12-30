@@ -7,7 +7,7 @@ using System.Globalization;
 using System.IO;
 using System.Text.Json;
 
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 // "findTerminals" receives the process numbers of all sessions and returns the terminal window of each one it can find.
 public sealed class ClaudeReader(string claudeFolder, Func<IReadOnlyList<int>, IReadOnlyDictionary<int, IntPtr>> findTerminals)

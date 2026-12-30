@@ -1,5 +1,5 @@
 // Keeps a band at the top of a monitor free for the strip, the way the taskbar keeps its own space: maximized and new
-// windows then start below it. Claude Session Monitor and ChromeMedia contain the same file. If both strips are on one
+// windows then start below it. Vital Signs Strip and Cr24 Media contain the same file. If both strips are on one
 // monitor, only one of the apps reserves the band and both strips share it. Each app also works without the other.
 //
 // The apps find each other through a hidden window with a fixed title. Notes attached to that window say what each app wants
@@ -8,9 +8,9 @@
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using System.Windows.Threading;
-using ClaudeSessionMonitor.Core;
+using VitalSignsStrip.Core;
 
-namespace ClaudeSessionMonitor;
+namespace VitalSignsStrip;
 
 public sealed class StripBand : IDisposable
 {
@@ -110,6 +110,7 @@ public sealed class StripBand : IDisposable
     // The same for the monitor that shows most of this window.
     public static Area AreaOf(System.Windows.Window window) => AreaOf(MonitorFromWindow(new WindowInteropHelper(window).EnsureHandle(), 2));
 
+    // The work of the two above: the free part as Windows says, and the band on top of it if one of the apps keeps one there.
     private static Area AreaOf(IntPtr monitor)
     {
         var free = InfoOf(monitor).Free;
@@ -179,6 +180,7 @@ public sealed class StripBand : IDisposable
         (_registered, _ownMonitor, _reserved) = (false, IntPtr.Zero, default);
     }
 
+    // Windows' form for talking about the band, filled in with the hidden window that speaks for this app.
     private BarData NewBar() => new() { Size = Marshal.SizeOf<BarData>(), Window = _window.Handle, Message = BarMessage };
 
     // Reacts to news from the other app and from Windows. The work is done a moment later, because Windows must not be asked

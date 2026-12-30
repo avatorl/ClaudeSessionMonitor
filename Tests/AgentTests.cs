@@ -1,16 +1,18 @@
 // Checks how the app finds agents and blocks them, with made-up folders. The real Claude folder is not used.
 using System.IO;
 using System.Text.Json;
-using ClaudeSessionMonitor.Core;
+using VitalSignsStrip.Core;
 
 static class AgentTests
 {
+    // Runs all checks of this file. "root" is a folder for made-up files, and "check" notes a result.
     public static void Run(string root, Action<bool, string> check)
     {
         Reading(Path.Combine(root, "agents"), check);
         Blocking(check);
     }
 
+    // Writes a made-up file, and the header of an agent.
     private static void Put(string path, string text) { Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllText(path, text); }
     private static string Head(string fields) => $"---\n{fields}\n---\nText";
 

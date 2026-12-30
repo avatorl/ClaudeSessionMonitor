@@ -3,7 +3,7 @@
 // the command itself is never shown or kept.
 using System.Runtime.InteropServices;
 
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 public sealed class ProcessDetails
 {

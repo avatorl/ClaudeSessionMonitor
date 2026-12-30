@@ -1,5 +1,5 @@
 <!-- The question before a program is stopped, in the app's own colours instead of Windows' message box. -->
-<Window x:Class="ClaudeSessionMonitor.StopDialog"
+<Window x:Class="VitalSignsStrip.StopDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Stop process" SizeToContent="Height" WindowStartupLocation="CenterOwner" ResizeMode="NoResize" ShowInTaskbar="False"

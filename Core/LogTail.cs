@@ -4,7 +4,7 @@ using System.Buffers;
 using System.IO;
 using System.Text.Json;
 
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 public sealed class LogTail(string path, bool isSubagentLog, int firstRead = LogTail.NormalFirstRead)
 {

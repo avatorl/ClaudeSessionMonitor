@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
-using ClaudeSessionMonitor.Core;
+using VitalSignsStrip.Core;
 using Microsoft.Win32;
 using Drawing = System.Drawing;
 using Forms = System.Windows.Forms;
@@ -15,11 +15,11 @@ using Forms = System.Windows.Forms;
 // folder first, where a harmful file with the same name could be waiting, for example among downloads.
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 
-namespace ClaudeSessionMonitor;
+namespace VitalSignsStrip;
 
+// The app itself. It owns both views and the tray icon, and runs the loop that looks for changes.
 public partial class App : Application
 {
-    private const string InstanceName = "ClaudeSessionMonitor.Show";
     // Numbers by which Windows reports which of the two shortcuts was pressed.
     private const int ToggleKey = 1, WaitingKey = 2;
     private readonly CancellationTokenSource _stop = new();
@@ -52,8 +52,7 @@ public partial class App : Application
     private EventWaitHandle? _showSignal;
     private RegisteredWaitHandle? _showWait;
     // Unexpected errors: where they are noted, when the latest ones were, and whether the app is ending because of them.
-    private static readonly ErrorLog Errors = new(Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ClaudeSessionMonitor", "errors.log"));
+    private static readonly ErrorLog Errors = new(Path.Combine(Product.Folder, "errors.log"));
     private const int MostErrors = 10;
     private readonly Queue<Moment> _errors = [];
     private bool _ending;
@@ -88,13 +87,20 @@ public partial class App : Application
     // Everything the start consists of.
     private void Start(string[] arguments)
     {
+        // The app had another name before. If that version is still running, there would be two strips, so it has to go first.
+        if (Product.EarlierIsRunning())
+        {
+            MessageBox.Show($"The earlier version of this app, {Product.EarlierName}, is still running. Right-click its round icon next to the clock and choose Exit, then start {Product.Name} again. Your settings and usage numbers are kept.", Product.Name);
+            Shutdown();
+            return;
+        }
         // Only one copy runs at a time. A second start just asks the first one to show its window.
         bool first;
-        try { _showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, InstanceName, out first); }
+        try { _showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, Product.SignalOf(Product.Id), out first); }
         // Windows doesn't let a normal program signal one that runs as administrator.
         catch (UnauthorizedAccessException)
         {
-            MessageBox.Show("Claude Session Monitor is already running as administrator. Use its round icon next to the clock, or exit it there and start it again normally.", "Claude Session Monitor");
+            MessageBox.Show($"{Product.Name} is already running as administrator. Use its round icon next to the clock, or exit it there and start it again normally.", Product.Name);
             Shutdown();
             return;
         }
@@ -109,6 +115,7 @@ public partial class App : Application
         // Show the window whenever a second start gives the signal (see above). -1 means: wait without a time limit.
         _showWait = ThreadPool.RegisterWaitForSingleObject(_showSignal, (_, _) => Dispatcher.BeginInvoke(ShowWindow), null, -1, false);
 
+        Autostart.TakeOverEarlier();
         Settings.Load();
         Theme.Apply();
         _window = new MainWindow();
@@ -162,7 +169,7 @@ public partial class App : Application
             _errors.Enqueue(now);
             while (now - _errors.Peek() > TimeSpan.FromMinutes(1)) _errors.Dequeue();
             if (_errors.Count > MostErrors)
-                End($"Claude Session Monitor keeps running into errors, so it closes now. Please start it again. Your Claude sessions are not affected.\n\nDetails: {problem.Exception.Message}\nMore is in {LogPlace}");
+                End($"{Product.Name} keeps running into errors, so it closes now. Please start it again. Your Claude sessions are not affected.\n\nDetails: {problem.Exception.Message}\nMore is in {LogPlace}");
             else Say($"Something went wrong, but the app keeps running. If it happens again, exit and restart it. (Details: {problem.Exception.Message})");
         };
         // In work beside the window whose result nobody waited for. It has no consequences, but should not go unnoticed.
@@ -176,19 +183,19 @@ public partial class App : Application
         {
             var error = problem.ExceptionObject as Exception ?? new InvalidOperationException("Unknown error");
             Errors.Note("Ending because of an error", error);
-            if (!_ending) MessageBox.Show($"Claude Session Monitor has to close because of an error. Please start it again. Your Claude sessions are not affected.\n\nDetails: {error.Message}\nMore is in {LogPlace}", "Claude Session Monitor");
+            if (!_ending) MessageBox.Show($"{Product.Name} has to close because of an error. Please start it again. Your Claude sessions are not affected.\n\nDetails: {error.Message}\nMore is in {LogPlace}", Product.Name);
         };
     }
 
     // The error log as the user can type it in Explorer.
-    private const string LogPlace = @"%APPDATA%\ClaudeSessionMonitor\errors.log";
+    private static string LogPlace => $@"%APPDATA%\{Path.GetFileName(Product.Folder)}\errors.log";
 
     // The app could not start completely. Half an app would be worse than none: without a window or icon it could not even
     // be closed, and it would keep every later start from working.
     private void EndAfterFailedStart(Exception problem)
     {
         Errors.Note("Starting", problem);
-        End($"Claude Session Monitor could not start. Please try again. If that doesn't help, restart Windows or install the app again.\n\nDetails: {problem.Message}\nMore is in {LogPlace}");
+        End($"{Product.Name} could not start. Please try again. If that doesn't help, restart Windows or install the app again.\n\nDetails: {problem.Message}\nMore is in {LogPlace}");
     }
 
     // Tells the user why and ends the app.
@@ -199,7 +206,7 @@ public partial class App : Application
         // From now on another copy may start, also while the message is still open. Both have to go for that.
         _showWait?.Unregister(null);
         _showSignal?.Dispose();
-        MessageBox.Show(message, "Claude Session Monitor");
+        MessageBox.Show(message, Product.Name);
         Shutdown(1);
     }
 
@@ -546,7 +553,7 @@ public partial class App : Application
     // Shows a background session: the tab that already displays it, or otherwise a new terminal window that does.
     private async Task GoToBackground(SessionInfo s)
     {
-        if (await Task.Run(() => _terminals.ShowByTitle(s.Name)))
+        if (await Task.Run(() => TerminalLocator.ShowByTitle(s.Name)))
         {
             if (Settings.Current.CollapseAfterSwitch && _window!.IsVisible) Collapse();
             return;
@@ -601,7 +608,7 @@ public partial class App : Application
             using var browser = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Questions.Link(assistant, question)) { UseShellExecute = true });
             _window!.Say($"Opening {name} to ask about {about}");
         }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+        catch (Exception e) when (e is Win32Exception or InvalidOperationException)
         {
             _window!.Say($"The web browser could not be opened. Check that Windows has a default browser. Details: {e.Message}");
         }

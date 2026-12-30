@@ -1,10 +1,11 @@
 // Checks how the app reads and switches plugins, with made-up folders. Nothing here touches the real Claude folder.
 using System.IO;
 using System.Text.Json;
-using ClaudeSessionMonitor.Core;
+using VitalSignsStrip.Core;
 
 static class PluginTests
 {
+    // Runs all checks of this file. "root" is a folder for made-up files, and "check" notes a result.
     public static void Run(string root, Action<bool, string> check)
     {
         string home = Path.Combine(root, "plugins-home"), project = Path.Combine(root, "plugins-project"), other = Path.Combine(root, "plugins-other");

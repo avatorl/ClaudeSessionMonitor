@@ -6,11 +6,12 @@ using System.IO;
 using System.Text;
 using System.Text.Json;
 
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 // A session that is no longer running but can be reopened. ClosedUtc is when its log was last written.
 public sealed record ClosedSession(string Id, string Name, string Folder, DateTime ClosedUtc);
 
+// Finds the folders and closed sessions for the two menus, and opens a terminal with Claude in it.
 public static class SessionStarter
 {
     // Returns the folders used last, newest first, leaving out folders that no longer exist.

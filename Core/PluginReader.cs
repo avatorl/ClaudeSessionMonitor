@@ -5,7 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Text.Json;
 
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 public static class PluginReader
 {
@@ -71,7 +71,9 @@ public static class PluginReader
         return new(plugins.OrderBy(p => p.Group).ThenBy(p => p.Market, StringComparer.OrdinalIgnoreCase).ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList(), problems, null, counts);
     }
 
+    // Whether a settings file says anything about a plugin.
     private static bool IsSet(JsonElement enabled, string id) => SkillReader.Field(enabled, id).ValueKind is JsonValueKind.True or JsonValueKind.False;
+    // Whether a plugin is on: the first of the files that says something decides, else the plugin's own normal state.
     private static bool On(JsonElement[] enabled, string id, bool otherwise) =>
         enabled.Where(e => IsSet(e, id)).Select(e => (bool?)(SkillReader.Field(e, id).ValueKind == JsonValueKind.True)).FirstOrDefault() ?? otherwise;
 
@@ -139,6 +141,7 @@ public static class PluginReader
         };
     }
 
+    // A date from the list of installed plugins as text, or an empty text.
     private static string Day(JsonElement install, string field) =>
         SkillReader.Field(install, field) is { ValueKind: JsonValueKind.String } t && t.TryGetDateTime(out var time) ? time.ToLocalTime().ToString("d MMMM yyyy", CultureInfo.GetCultureInfo("en-GB")) : "";
 

@@ -7,7 +7,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 // What extends Claude Code. All three are shown by the same view and described by the same record "Skill".
 public enum ExtensionKind { Skills, Agents, Plugins }
@@ -20,6 +20,7 @@ public enum SkillGroup { Mine, Copied, Unknown, Plugin, Synced, Local, BuiltIn }
 // installed for one project only.
 public enum SkillState { On, NameOnly, TypedOnly, ClaudeOnly, Off, PluginOff, ProjectOnly }
 
+// One skill, agent or plugin, with everything the view shows about it.
 public sealed record Skill(SkillGroup Group, string Name, string Description, string Source, SkillState State, string? File)
 {
     public ExtensionKind Kind { get; init; }
@@ -437,12 +438,17 @@ public static class SkillReader
 
     // ---------- Small helpers ----------
 
+    // Whether a file is that of a skill, not of a command.
     internal static bool IsSkillFile(string file) => Path.GetFileName(file).Equals("SKILL.md", StringComparison.OrdinalIgnoreCase);
     // A skill is named after its folder, a command after its file.
     internal static string FolderName(string file) => IsSkillFile(file) ? Path.GetFileName(Path.GetDirectoryName(file)!) : Path.GetFileNameWithoutExtension(file);
+    // The name without the plugin in front of it, to find skills that are there twice.
     private static string ShortName(Skill s) => s.Keys.Count > 0 ? s.Keys[0] : s.Name.Replace(" (command)", "").Split(':')[^1];
+    // A text in one line, with single spaces.
     internal static string OneLine(string text) => Regex.Replace(text, @"\s+", " ").Trim();
+    // A field of a header, or an empty text.
     internal static string Value(Dictionary<string, string> fields, string name) => fields.GetValueOrDefault(name, "");
+    // The first of these texts that is not empty.
     internal static string FirstOf(params string[] texts) => texts.FirstOrDefault(t => t != "") ?? "";
 
     // Names a place where a skill is, for the remark on skills that are there twice.
@@ -458,12 +464,14 @@ public static class SkillReader
     private static IEnumerable<string> SkillsIn(string folder) =>
         Folders(folder).Select(f => Path.Combine(f, "SKILL.md")).Where(File.Exists);
 
+    // All text files (.md) in a folder and the folders in it: commands, or agents. None if the folder can't be read.
     internal static IEnumerable<string> CommandsIn(string folder)
     {
         try { return Directory.Exists(folder) ? Directory.GetFiles(folder, "*.md", SearchOption.AllDirectories) : []; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
     }
 
+    // The folders in a folder. None if it can't be read.
     private static string[] Folders(string folder)
     {
         try { return Directory.Exists(folder) ? Directory.GetDirectories(folder) : []; }
@@ -531,5 +539,6 @@ public static class SkillReader
     // A text, or all texts of a list, without empty ones.
     internal static List<string> Texts(JsonElement of) =>
         (of.ValueKind == JsonValueKind.Array ? of.EnumerateArray().Select(e => e.TextValue()) : [of.TextValue()]).Where(t => t != "").ToList();
+    // All fields of a group of fields; none if it is something else.
     internal static IEnumerable<JsonProperty> Fields(JsonElement of) => of.ValueKind == JsonValueKind.Object ? of.EnumerateObject() : [];
 }

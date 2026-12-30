@@ -1,7 +1,7 @@
 // The only place where the app opens Claude Code's files. Everything here is opened for reading only.
 using System.IO;
 
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 public static class ReadOnlyFile
 {

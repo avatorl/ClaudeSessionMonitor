@@ -1,5 +1,5 @@
 // Decides where a window may go, in screen pixels. Only calculations, so they can be checked without real monitors.
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 // A rectangle on the desktop. All monitors share one coordinate system, so positions can be negative.
 public readonly record struct Area(int Left, int Top, int Right, int Bottom)

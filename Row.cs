@@ -2,9 +2,9 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Media;
-using ClaudeSessionMonitor.Core;
+using VitalSignsStrip.Core;
 
-namespace ClaudeSessionMonitor;
+namespace VitalSignsStrip;
 
 public sealed class Row(string key) : INotifyPropertyChanged
 {

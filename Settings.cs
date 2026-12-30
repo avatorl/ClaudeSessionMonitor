@@ -4,10 +4,11 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using ClaudeSessionMonitor.Core;
+using VitalSignsStrip.Core;
 
-namespace ClaudeSessionMonitor;
+namespace VitalSignsStrip;
 
+// The colours of the app. "Automatic" follows Windows.
 public enum ThemeChoice { Automatic, Dark, Light }
 
 // The pairs of keyboard shortcuts offered: one key shows or collapses the window, the other goes to a waiting session.
@@ -17,16 +18,17 @@ public enum ShortcutChoice { CtrlAltHome, CtrlShiftF12, Off }
 // Where the full window was, in screen pixels. For a maximized window this is the place it goes back to.
 public sealed record SavedPlace(int Left, int Top, int Width, int Height, bool Maximized);
 
+// All settings. The settings page changes them directly, and "PropertyChanged" tells the rest of the app about it.
 public sealed class Settings : INotifyPropertyChanged
 {
     // The limits of the sliders in the settings panel; MainWindow.xaml uses them too. The sliders only accept numbers of the
     // type "double", also for whole minutes.
-    public const double SmallestFont = 12, LargestFont = 24, NormalFont = 16, LongestKeepEnded = 60;
+    // 20 is the largest text with which nothing is cut off or overlaps, also in the smallest window (measured in every view).
+    public const double SmallestFont = 12, LargestFont = 20, NormalFont = 16, LongestKeepEnded = 60;
     public const double SmallestListCpu = 0.5, LargestListCpu = 20, SmallestListMemory = 10, LargestListMemory = 2000;
 
     private static readonly JsonSerializerOptions Format = new() { WriteIndented = true, Converters = { new JsonStringEnumConverter() } };
-    private static readonly string FilePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ClaudeSessionMonitor", "settings.json");
+    private static readonly string FilePath = Path.Combine(Product.Folder, "settings.json");
 
     public static Settings Current { get; private set; } = new();
 
@@ -56,7 +58,7 @@ public sealed class Settings : INotifyPropertyChanged
     private string _myAppsFolder = "";
     private bool _aiAssistance, _switchSkills;
     private string _categoryHints = "";
-    private Dictionary<string, Core.ModelPrice>? _prices;
+    private Dictionary<string, ModelPrice>? _prices;
     private DateTime? _pricesFetched;
     private int? _stripLeft, _stripTop;
     private double? _stripWidth;
@@ -106,7 +108,7 @@ public sealed class Settings : INotifyPropertyChanged
     public string CategoryHints { get => _categoryHints; set => Set(ref _categoryHints, value ?? ""); }
 
     // The model prices as Claude last read them, and when; empty until the user first asks for the cost.
-    public Dictionary<string, Core.ModelPrice>? Prices { get => _prices; set => Set(ref _prices, value); }
+    public Dictionary<string, ModelPrice>? Prices { get => _prices; set => Set(ref _prices, value); }
     public DateTime? PricesFetched { get => _pricesFetched; set => Set(ref _pricesFetched, value); }
 
     // Whom the "What ...?" items on a right click ask; "None" hides them.

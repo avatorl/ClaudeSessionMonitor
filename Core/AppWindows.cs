@@ -2,7 +2,7 @@
 // when its name is clicked in the process list.
 using System.Runtime.InteropServices;
 
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 // One window: Windows' handle for it, the process it belongs to, and its title.
 public sealed record AppWindow(IntPtr Handle, long ProcessId, string Title);
@@ -63,6 +63,7 @@ public static class AppWindows
         catch (Exception e) when (e is COMException or InvalidCastException) { return null; }
     });
 
+    // Whether a window is on another virtual desktop of Windows than the one in view.
     private static bool OnAnotherDesktop(IntPtr window) =>
         Desktops.Value is { } desktops
         && desktops.GetWindowDesktopId(window, out Guid desktop) == 0 && desktop != Guid.Empty
@@ -88,6 +89,7 @@ public static class AppWindows
     // Whether the window is still minimized, which after BringForward means that Windows did not allow restoring it.
     public static bool IsMinimized(IntPtr window) => IsIconic(window);
 
+    // The kind of a window, as its program registered it with Windows.
     private static string ClassOf(IntPtr window)
     {
         var name = new char[64];

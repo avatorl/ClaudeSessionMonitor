@@ -1,9 +1,9 @@
 // One line of the process list, as the window shows it. A line stays in its place and takes the values of whichever
 // program belongs there now: moving lines about made every new result slow.
 using System.ComponentModel;
-using ClaudeSessionMonitor.Core;
+using VitalSignsStrip.Core;
 
-namespace ClaudeSessionMonitor;
+namespace VitalSignsStrip;
 
 public sealed class ProcessRow : INotifyPropertyChanged
 {

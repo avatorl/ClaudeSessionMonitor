@@ -1,11 +1,12 @@
 // Reads a model's name ("claude-opus-5-6") as a family and a version, and works out from the days it was used when it
 // was last or first used, and when one version gave way to the next.
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 // One model: its family ("Opus"), its version (5, 6) and the name shown ("Opus 5.6"). A name of another form is its own
 // family, without a version.
 public sealed record ModelVersion(string Model, string Family, IReadOnlyList<int> Number, string Name)
 {
+    // Takes a model's name apart, such as "claude-opus-5-6".
     public static ModelVersion Of(string model)
     {
         var parts = model.Split('-');
@@ -35,6 +36,7 @@ public sealed record ModelVersion(string Model, string Family, IReadOnlyList<int
 // A change from one version to the next. "Day" is counted from the first day shown and lies between two days, such as 12.5.
 public sealed record VersionSwitch(string From, string To, double Day);
 
+// Works out from the days of use how the models follow each other.
 public static class ModelVersions
 {
     // This many days without use, and a model counts as no longer used; and as new if it was not there for as long at

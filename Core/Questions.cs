@@ -2,7 +2,7 @@
 using System.Globalization;
 using System.Text;
 
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 // Whom the "What ...?" items ask; "None" hides them. The names are saved in the settings file, so don't rename them.
 public enum AssistantChoice { Claude, ChatGpt, Google, None }

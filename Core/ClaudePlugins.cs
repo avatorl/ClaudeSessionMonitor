@@ -10,11 +10,12 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 // One plugin of Claude Code's own list. "Entry" is all that the list says about it, for those plugins that have files.
 public sealed record ToldPlugin(string Id, string Title, string Summary, string Category, bool OnByDefault, IReadOnlyList<string> Errors, JsonElement Entry = default);
 
+// The questions to Claude Code. Its answers about tokens are remembered until the app ends.
 public static class ClaudePlugins
 {
     private static readonly ConcurrentDictionary<string, string> Costs = new();
@@ -22,6 +23,7 @@ public static class ClaudePlugins
     // Claude Code's list of its plugins, or nothing if it can't be asked.
     public static async Task<IReadOnlyList<ToldPlugin>?> ListAsync() => await AskAsync("list", "--json") is { } answer ? List(answer) : null;
 
+    // Reads such an answer, or returns nothing if it has another form than expected.
     public static IReadOnlyList<ToldPlugin>? List(string answer)
     {
         try
@@ -51,6 +53,7 @@ public static class ClaudePlugins
         return open.Any(p => Cost(p) != null);
     }
 
+    // Finds the number of tokens in the answer about one plugin, or returns an empty text.
     public static string CostIn(string answer) => Regex.Match(answer, @"Always-on:\s*~?\s*([\d.,]+k?)\s*tok") is { Success: true } m ? $"~{m.Groups[1].Value}" : "";
 
     // Runs one "claude plugin" command that only reads, and returns its answer, or nothing if that failed.

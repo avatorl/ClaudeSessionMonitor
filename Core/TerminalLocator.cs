@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Automation;
 
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 public sealed class TerminalLocator
 {
@@ -104,7 +104,7 @@ public sealed class TerminalLocator
     // Brings forward the tab that displays a background session. Such a session has no terminal window of its own, and a
     // tab can switch from one session to another, so only the title counts, at the moment of the click. All terminal
     // windows are searched. Returns false if not exactly one tab carries the session's name.
-    public bool ShowByTitle(string name)
+    public static bool ShowByTitle(string name)
     {
         try
         {

@@ -1,5 +1,5 @@
 // Picks out of the process list the programs that run from the user's own folder, such as the apps they build.
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 public static class MyApps
 {

@@ -4,13 +4,14 @@
 using System.IO;
 using System.Text.Json;
 
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 // The four kinds of tokens Claude Code notes for each of Claude's messages.
 public readonly record struct Tokens(long Input, long Output, long CacheWrite, long CacheRead)
 {
     public long Total => Input + Output + CacheWrite + CacheRead;
 
+    // Adds up each kind by itself.
     public static Tokens operator +(Tokens a, Tokens b) =>
         new(a.Input + b.Input, a.Output + b.Output, a.CacheWrite + b.CacheWrite, a.CacheRead + b.CacheRead);
 
@@ -23,6 +24,7 @@ public readonly record struct Tokens(long Input, long Output, long CacheWrite, l
 public sealed record ModelUse(string Model, Tokens Tokens, IReadOnlyList<Tokens> Days);
 // "WorkedIn" names the project folders whose files the session worked on most, at most three.
 public sealed record SessionUse(string Id, string Title, string Folder, Tokens Tokens, IReadOnlyList<string> WorkedIn);
+// What was used on one day.
 public sealed record DayUse(DateOnly Day, Tokens Tokens);
 
 // The result: models and sessions with the biggest first, and every one of the days, also those without any use.

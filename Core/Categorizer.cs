@@ -5,7 +5,7 @@ using System.IO;
 using System.Text;
 using System.Text.Json;
 
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 // What is told about one session: its number at Claude Code, its title, the name of the folder it started in and the
 // names of the folders whose files it worked on.
@@ -21,6 +21,7 @@ public sealed class CategoryStore
     private bool _unread, _damaged, _unsaved;
     private string _details = "";
 
+    // Reads the categories that were saved before.
     public CategoryStore(string path)
     {
         _path = path;
@@ -106,6 +107,7 @@ public sealed class CategoryStore
     }
 }
 
+// Asks Claude Haiku which category each session belongs to.
 public static class Categorizer
 {
     // The most sessions asked about in one call.
@@ -142,6 +144,7 @@ public static class Categorizer
     // The text sent with one call.
     public static string Question(IReadOnlyList<ToCategorize> sessions, IReadOnlyList<string> existing)
     {
+        // Shortens a text and keeps it in one line, because each line of the question is one session.
         static string OneLine(string text) => (text.Length > 100 ? text[..100] : text).ReplaceLineEndings(" ");
         return $"Existing categories: {(existing.Count == 0 ? "none" : string.Join("; ", existing))}\n"
             + string.Concat(sessions.Select((s, i) => $"{i + 1}. {OneLine(s.Title)} | started in: {OneLine(s.Folder)} | files in: {OneLine(s.WorkedIn)}\n"));

@@ -5,7 +5,7 @@ using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 // What one session used on one day with one model. "Over" is the size its messages exceeded (see UsageStore.Sizes), because
 // some models cost more for long texts. "Messages" is how many of Claude's messages are added up here.
@@ -20,6 +20,7 @@ public sealed record SessionAbout(string Title, string Folder, IReadOnlyList<str
 // One file. "Collected" is the day on which the logs were last read: every day before it is complete.
 public sealed record UsageMonth(int Version, DateOnly? Collected, Dictionary<string, SessionAbout> Sessions, List<UseRow> Use);
 
+// All days that were ever noted. They are read once and kept in memory; what is new is merged in and saved.
 public sealed class UsageStore
 {
     // The form of the files. Raise it when more is to be kept from the logs: then all logs that still exist are read again
@@ -80,6 +81,7 @@ public sealed class UsageStore
         if (all) Collected = null;
     }
 
+    // What is known about a session, or empty texts.
     public SessionAbout About(string session) => _sessions.GetValueOrDefault(session) ?? new("", "", []);
 
     // What was used from one day to another, both included.
@@ -146,5 +148,6 @@ public sealed class UsageStore
         (_savedOn, _earlierDayChanged) = (today, false);
     }
 
+    // The month of a day as it stands in the file's name, such as "2026-12".
     private static string MonthOf(DateOnly day) => day.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);
 }

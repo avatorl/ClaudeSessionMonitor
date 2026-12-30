@@ -4,7 +4,7 @@ using System.IO;
 using System.Text.Json;
 using Microsoft.Win32;
 
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 // Which sounds the plugin plays. "Alerts" means only the important ones, for example when Claude needs a permission.
 public enum SoundMode { Off, Alerts, On }

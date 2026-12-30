@@ -7,19 +7,21 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 
-namespace ClaudeSessionMonitor;
+namespace VitalSignsStrip;
 
 // One line: a value for each day, its colour (a name from Theme), its thickness and its pattern of dashes. It is drawn from
 // day "From" to day "To", with a gap at the days that "Unknown" names, whose value is not known. With a name, the name stands
 // to the right of the chart.
 public sealed record ChartLine(string Name, IReadOnlyList<long> Values, string Ink, double Thickness, double[] Dashes, int From, int To, IReadOnlySet<int>? Unknown = null)
 {
+    // Whether the line has a value on this day.
     public bool IsThere(int day) => day >= From && day <= To && Unknown?.Contains(day) != true;
 }
 
 // A dotted vertical line between two days, with its meaning above it.
 public sealed record ChartMark(double Day, string Meaning);
 
+// The chart itself, on a canvas of a view.
 public sealed class LineChart
 {
     private const double Bottom = 22, LeftEdge = 52, SmallestRight = 10, Sample = 30;
@@ -58,6 +60,7 @@ public sealed class LineChart
     private double X(double day) => LeftEdge + day * (_canvas.ActualWidth - LeftEdge - _right) / (_days.Count - 1);
     private double Y(double value) => _above + (1 - value / _top) * (_canvas.Height - _above - Bottom);
 
+    // Draws everything anew: the grid with its numbers and dates, the marks, the lines and their names.
     private void Draw()
     {
         _canvas.Children.Clear();
@@ -221,6 +224,7 @@ public sealed class LineChart
         foreach (var (_, dot) in _dots) dot.Visibility = _note.Visibility;
     }
 
+    // Gives a line its thickness and its pattern of dashes or dots.
     private static void Style(Shape shape, ChartLine line)
     {
         shape.StrokeThickness = line.Thickness;
@@ -230,12 +234,14 @@ public sealed class LineChart
         if (line.Dashes[0] == 0) shape.StrokeDashCap = PenLineCap.Round;
     }
 
+    // Adds a line or dot in a colour of the theme. It follows when the user switches between dark and light.
     private void Add(Shape shape, string ink)
     {
         shape.SetResourceReference(Shape.StrokeProperty, ink);
         _canvas.Children.Add(shape);
     }
 
+    // Adds something at a place, counted from the top left corner of the chart.
     private void Place(UIElement element, double left, double top)
     {
         Canvas.SetLeft(element, left);
@@ -243,5 +249,6 @@ public sealed class LineChart
         _canvas.Children.Add(element);
     }
 
+    // A small text in a colour of the theme.
     private static TextBlock Words(string text, string colour) => StatisticsView.Words(text, "SizeSmall", colour);
 }

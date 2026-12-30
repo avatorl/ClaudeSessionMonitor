@@ -1,12 +1,14 @@
-# Claude Session Monitor
+# Vital Signs Strip
 
-**See all your Claude Code sessions, scattered across multiple screens and terminal windows, in one place.**
+**The vital signs of your Claude Code sessions and your PC, in one thin strip on your screen.**
 
 Do you have Claude Code sessions scattered across multiple screens and terminal windows? It is easy to lose track of them. You think a session is still busy, but it finished its task a while ago or has been waiting for your approval behind another window all along.
 
-Claude Session Monitor is a small, free and open-source app for Windows 11. It shows every Claude Code session running on your PC, and the helpers ("subagents") each one has started, in a single list that is updated every second. It includes sessions in Windows Terminal and in the Claude desktop app. When your PC gets slow, the same window also shows [which programs are using it](#see-what-is-using-your-pc), and it can show [how many tokens you used](#see-how-many-tokens-you-use) and what they would cost. It also lists [all your skills, agents and plugins](#see-and-switch-your-skills-agents-and-plugins), and lets you switch them on and off.
+Vital Signs Strip is a small, free and open-source app for Windows 11. It shows every Claude Code session running on your PC, and the helpers ("subagents") each one has started, in a single list that is updated every second. It includes sessions in Windows Terminal and in the Claude desktop app. When your PC gets slow, the same window also shows [which programs are using it](#see-what-is-using-your-pc), and it can show [how many tokens you used](#see-how-many-tokens-you-use) and what they would cost. It also lists [all your skills, agents and plugins](#see-and-switch-your-skills-agents-and-plugins), and lets you switch them on and off.
 
-![Claude Session Monitor collapsed to a narrow strip and expanded to a full window with four sessions and their subagents](images/collapsed-expanded.png)
+Until version 1.16.0, this app was called **Claude Session Monitor**.
+
+![Vital Signs Strip collapsed to a narrow strip and expanded to a full window with four sessions and their subagents](images/collapsed-expanded.png)
 
 *Collapsed to a strip or expanded to the full window. All pictures on this page show made-up sessions.*
 
@@ -15,14 +17,18 @@ Claude Session Monitor is a small, free and open-source app for Windows 11. It s
 ## Install
 
 1. Download the ZIP file from the [latest release](../../releases/latest).
-2. Open the ZIP and drag `ClaudeSessionMonitor.exe` to a folder where it can stay, for example `Documents\Apps`.
+2. Open the ZIP and drag `VitalSignsStrip.exe` to a folder where it can stay, for example `Documents\Apps`.
 3. Double-click it. There is no installer, and you don't need administrator rights. A window opens, and a round icon appears next to the clock.
 
 Windows may show "Windows protected your PC", because the file is not signed with a paid certificate. If you downloaded it from this page, click **More info**, then **Run anyway**. You can also [build the app yourself](#building-it-yourself).
 
 You need Windows 11 (version 22H2 or newer) and Claude Code, installed on Windows itself, not only inside Linux (WSL). It works best with sessions in Windows Terminal or in the **Code** tab of the Claude desktop app; see [which terminals and shells work](#which-terminals-and-shells-work). Starting or reopening sessions from the app also needs [PowerShell 7](https://aka.ms/powershell).
 
-**To update**, right-click the round icon next to the clock, choose **Exit** and replace the file with the new one. Your settings are kept. **To remove the app**, untick **Start with Windows** in the settings, exit the app and delete the file. To remove what it saved as well, delete the folder `%APPDATA%\ClaudeSessionMonitor`.
+**To update**, right-click the round icon next to the clock, choose **Exit** and replace the file with the new one. Your settings are kept.
+
+**To update from Claude Session Monitor**, the same app under its earlier name, exit it, delete `ClaudeSessionMonitor.exe` and start `VitalSignsStrip.exe`. Your settings, your usage numbers and the choice to start with Windows are taken over.
+
+**To remove the app**, untick **Start with Windows** in the settings, exit the app and delete the file. To remove what it saved as well, delete the folder `%APPDATA%\VitalSignsStrip`.
 
 ## Which terminals and shells work
 
@@ -308,11 +314,11 @@ The `X` of the window only hides it; the app keeps running next to the clock unt
 
 ## Notice errors and usage limits
 
-A session that has hit a usage limit looks much like one that has simply finished its work. In Claude Session Monitor it turns red and shows the reason, and for a usage limit also the time it resets.
+A session that has hit a usage limit looks much like one that has simply finished its work. In Vital Signs Strip it turns red and shows the reason, and for a usage limit also the time it resets.
 
 The red button disappears once you have gone to the session. When the limit is over, it comes back to remind you that the work can continue.
 
-![Claude Session Monitor window with a red button that says: 5-hour limit, resets at 19:00](images/usage-limit.png)
+![Vital Signs Strip window with a red button that says: 5-hour limit, resets at 19:00](images/usage-limit.png)
 
 *Two sessions stopped by the 5-hour limit, with the time it resets*
 
@@ -328,7 +334,7 @@ The red button disappears once you have gone to the session. When the limit is o
 
 ## Turn session sounds on and off
 
-Claude Session Monitor makes no sounds and shows no Windows notifications itself, but it works together with the [sound-and-toast](https://github.com/avatorl/forclaude-plugins/tree/main/plugins/sound-and-toast) plugin for Claude Code. The plugin plays a sound when Claude finishes, needs your approval, asks a question or hits an error. It also shows a Windows notification if Claude is still waiting for you.
+Vital Signs Strip makes no sounds and shows no Windows notifications itself, but it works together with the [sound-and-toast](https://github.com/avatorl/forclaude-plugins/tree/main/plugins/sound-and-toast) plugin for Claude Code. The plugin plays a sound when Claude finishes, needs your approval, asks a question or hits an error. It also shows a Windows notification if Claude is still waiting for you.
 
 **Only if this plugin is installed and switched on**, a sound button appears in the strip and in the title bar of the window. Without the plugin you see no button, and everything else works the same. Each click switches to the next setting, for all sessions at once: all sounds, important alerts only or no sounds. It is the same setting as the plugin's `/sound` command.
 
@@ -353,7 +359,7 @@ Click the gear to open the settings. They fill the window. Click the gear again,
 | Setting | What it does |
 |---|---|
 | **Colours** | Dark, light or the same as Windows |
-| **Text size** | Larger or smaller text, also with `Ctrl` and `+` or `-` |
+| **Text size** | Larger or smaller text, from 12 to 20, also with `Ctrl` and `+` or `-`. With larger text the window can't be made quite as narrow, so that nothing is cut off |
 | **Glass** | How much of the blurred desktop shines through. 0% is solid. Windows mixes grey and a fine grain into this effect, so for a clean dark window, choose 0% |
 | **Shortcuts** | Which two [keyboard shortcuts](#keyboard) work in any program, or none |
 | **Default folder** | The folder that is always offered for a new session |
@@ -375,7 +381,7 @@ The version number is in the top right corner of the settings. Click it to open 
 
 **CPU and memory usage** of the whole PC are always shown. They are handy when many sessions are running at once. It's not just the Claude sessions themselves that use them, but also the tools they run and the apps they build and test. The numbers turn orange from 75% and red from 90%. If the memory is nearly full, closing sessions or programs you don't need frees some. Task Manager may show a somewhat different CPU number, because it also takes the processor's current speed into account.
 
-![Claude Session Monitor window in light colours](images/light-theme.png)
+![Vital Signs Strip window in light colours](images/light-theme.png)
 
 *The same window in light colours*
 
@@ -444,13 +450,13 @@ The app is written in C# with .NET 10 and WPF, and uses no other packages. For t
 
 ### What the app stores on your PC
 
-- **Its settings**, with the positions and sizes of the window and the strip, your **Category wishes** and the model prices it last read, in `%APPDATA%\ClaudeSessionMonitor\settings.json`. You can delete it while the app is closed to go back to the normal settings.
-- **The categories of your sessions**, only after you click **Categorize**, in `%APPDATA%\ClaudeSessionMonitor\categories.json`.
-- **Your token use**, in `%APPDATA%\ClaudeSessionMonitor\usage`, one file for each month, such as `2026-12.json`: for each day, session and model the number of messages and tokens, with the session's title, the folder it started in and the names of the project folders it worked on. Nothing you or Claude wrote is in there, though a title can hint at it. The app never deletes these files. If you delete the whole folder, it is filled again from the logs that still exist.
-- **An error log**, only if an unexpected error occurs, in `%APPDATA%\ClaudeSessionMonitor\errors.log`: when it was and the technical details, which can contain the names of files and folders. It holds nothing you or Claude wrote, stays below about 200 KB and is never sent anywhere. You can delete it at any time.
-- **What you switch in Extensions**, only if you ticked **Switch extensions on and off**: the entry of a skill under `skillOverrides`, of a plugin under `enabledPlugins`, or a rule such as `Agent(Explore)` under `permissions` and `deny`, in Claude Code's own `settings.json` or, for one folder, in `.claude\settings.local.json` in that folder. The rest of the file stays as it is. The file as it was before the last change is kept in `%APPDATA%\ClaudeSessionMonitor`, as `claude-settings-before-switch.json` or, for a folder, `claude-folder-settings-before-switch.json`. It is a full copy, so if you keep passwords or keys in Claude Code's settings, they are in it, too.
+- **Its settings**, with the positions and sizes of the window and the strip, your **Category wishes** and the model prices it last read, in `%APPDATA%\VitalSignsStrip\settings.json`. You can delete it while the app is closed to go back to the normal settings.
+- **The categories of your sessions**, only after you click **Categorize**, in `%APPDATA%\VitalSignsStrip\categories.json`.
+- **Your token use**, in `%APPDATA%\VitalSignsStrip\usage`, one file for each month, such as `2026-12.json`: for each day, session and model the number of messages and tokens, with the session's title, the folder it started in and the names of the project folders it worked on. Nothing you or Claude wrote is in there, though a title can hint at it. The app never deletes these files. If you delete the whole folder, it is filled again from the logs that still exist.
+- **An error log**, only if an unexpected error occurs, in `%APPDATA%\VitalSignsStrip\errors.log`: when it was and the technical details, which can contain the names of files and folders. It holds nothing you or Claude wrote, stays below about 200 KB and is never sent anywhere. You can delete it at any time.
+- **What you switch in Extensions**, only if you ticked **Switch extensions on and off**: the entry of a skill under `skillOverrides`, of a plugin under `enabledPlugins`, or a rule such as `Agent(Explore)` under `permissions` and `deny`, in Claude Code's own `settings.json` or, for one folder, in `.claude\settings.local.json` in that folder. The rest of the file stays as it is. The file as it was before the last change is kept in `%APPDATA%\VitalSignsStrip`, as `claude-settings-before-switch.json` or, for a folder, `claude-folder-settings-before-switch.json`. It is a full copy, so if you keep passwords or keys in Claude Code's settings, they are in it, too.
 - **A copy of a damaged settings, category or usage file**, with `.damaged` at the end of its name, so that nothing in it is lost for good.
-- **An entry in your Windows startup list**, only if you tick **Start with Windows**. Unticking removes it again.
+- **An entry in your Windows startup list**, only if you tick **Start with Windows**. Unticking removes it again. An entry that the app made under its earlier name, Claude Session Monitor, is replaced once.
 - **The sound setting of the `sound-and-toast` plugin**, the Windows user variable `CLI_SOUND`, only if you click the sound button.
 - **A few helper files of .NET** in `%TEMP%\.net`, which .NET unpacks the first time the downloaded app starts.
 
@@ -462,14 +468,14 @@ You need Windows 11 and the [.NET 10 SDK](https://dotnet.microsoft.com/download/
 dotnet build -c Release
 ```
 
-This creates `bin\Release\net10.0-windows\ClaudeSessionMonitor.exe` for use on this PC. To make the single file for other PCs, which has .NET built in, run:
+This creates `bin\Release\net10.0-windows\VitalSignsStrip.exe` for use on this PC. To make the single file for other PCs, which has .NET built in, run:
 
 ```
-dotnet publish ClaudeSessionMonitor.csproj -c Release -r win-x64 --self-contained -o publish
+dotnet publish VitalSignsStrip.csproj -c Release -r win-x64 --self-contained -o publish
 ```
 
 ## Licence
 
-[MIT](LICENSE). This is an independent project, not made or endorsed by Anthropic.
+[MIT](LICENSE). This is an independent project, not made or endorsed by Anthropic. Claude is a trademark of Anthropic.
 
-More about the app: [Claude Session Monitor: Keep Track of All Your Claude Code Sessions](https://www.powerofbi.org/2026/12/24/claude-session-monitor/) on powerofbi.org.
+More about the app: [Claude Session Monitor: Keep Track of All Your Claude Code Sessions](https://www.powerofbi.org/2026/12/24/claude-session-monitor/) on powerofbi.org, written when the app still had its earlier name.

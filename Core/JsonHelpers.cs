@@ -2,7 +2,7 @@
 // Claude Code's files are not a documented format, so no field can be taken for granted.
 using System.Text.Json;
 
-namespace ClaudeSessionMonitor.Core;
+namespace VitalSignsStrip.Core;
 
 public static class JsonHelpers
 {

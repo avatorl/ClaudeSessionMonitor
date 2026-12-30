@@ -8,9 +8,9 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Shapes;
 using System.Windows.Threading;
-using ClaudeSessionMonitor.Core;
+using VitalSignsStrip.Core;
 
-namespace ClaudeSessionMonitor;
+namespace VitalSignsStrip;
 
 public partial class StatisticsView : UserControl
 {
@@ -18,10 +18,7 @@ public partial class StatisticsView : UserControl
     private const int MostSessions = 15;
     private const string NoCategory = "Not categorized yet";
     private const string Explanation = "Asks Claude Haiku. Sends session titles and folder names (no file contents) to Anthropic, and counts against your plan.";
-    // The app's own folder, with the categories and the usage of every month.
-    private static readonly string AppFolder = System.IO.Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ClaudeSessionMonitor");
-    private readonly CategoryStore _categories = new(System.IO.Path.Combine(AppFolder, "categories.json"));
+    private readonly CategoryStore _categories = new(System.IO.Path.Combine(Product.Folder, "categories.json"));
     private bool _categorizing, _redoing;
     // Whether the numbers are shown as dollars; tokens when the app starts.
     private bool _cost, _pricing;
@@ -110,7 +107,7 @@ public partial class StatisticsView : UserControl
     // of a test never mix with the real ones.
     private static string UsageFolder()
     {
-        string usage = System.IO.Path.Combine(AppFolder, "usage");
+        string usage = System.IO.Path.Combine(Product.Folder, "usage");
         if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR"))) return usage;
         var name = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(ClaudeReader.DefaultFolder.ToLowerInvariant()));
         return System.IO.Path.Combine(usage, "other-" + Convert.ToHexString(name, 0, 4).ToLowerInvariant());
@@ -213,6 +210,7 @@ public partial class StatisticsView : UserControl
     // The total and the cards of the four kinds and, in the dollar view, each model's prices below the cards.
     private void DrawTop(Statistics all) => KeepFocus(Top, () => FillTop(all));
 
+    // The work of DrawTop.
     private void FillTop(Statistics all)
     {
         if (_shown is not { } s) return;
@@ -289,6 +287,7 @@ public partial class StatisticsView : UserControl
             if (price?.Above is { } above) PutPrices($"  if sent over {Short(price.Over)}", Prices(above), "Muted");
         }
 
+        // The five prices of a model, in the order of the columns.
         static double[] Five(ModelPrice p) => [p.Input, p.Output, p.Write5m, p.Write1h, p.Read];
         string[] Prices(ModelPrice p) => Five(p).Select(dollars => dollars.ToString(form)).ToArray();
         // One line of the table: a name and five texts, the third and fourth side by side below the card of the cache
@@ -392,6 +391,7 @@ public partial class StatisticsView : UserControl
         if (PriceNote.Text == "") PriceNote.Visibility = Visibility.Collapsed;
     }
 
+    // The two buttons above the sessions.
     private void ByCategoryClicked(object sender, RoutedEventArgs e) => Group(true);
     private void BySessionClicked(object sender, RoutedEventArgs e) => Group(false);
 
@@ -409,6 +409,7 @@ public partial class StatisticsView : UserControl
         if (_all.TryGetValue(_days, out var all)) Draw(all);
     }
 
+    // Shows tokens again instead of dollars. They are already there, so nothing is asked or read.
     private void TokensClicked(object sender, RoutedEventArgs e)
     {
         _cost = false;
@@ -463,6 +464,7 @@ public partial class StatisticsView : UserControl
     // What is measured, for the titles, and which kinds are in it, such as "input, output and cache write".
     private string Measured => _cost ? "Estimated cost in $" : "Tokens";
 
+    // The names of the chosen kinds as a list in words.
     private string ChosenNames()
     {
         var kinds = KindNames.Where((_, i) => _chosen[i]).ToList();
@@ -512,6 +514,7 @@ public partial class StatisticsView : UserControl
         return x.Title != "" ? x.Title : folder != "" ? folder : "Untitled session";
     }
 
+    // A date as text, such as "28 December 2026", the same on every PC.
     private static string Date(DateTime day) => day.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
 
     // What a model or some sessions used without a known price, of the chosen kinds.
@@ -531,6 +534,7 @@ public partial class StatisticsView : UserControl
         fill();
         if (place != null) Inside(panel).FirstOrDefault(part => place.Equals(part.Tag))?.Focus();
 
+        // Everything inside a part of the window, at any depth.
         static IEnumerable<FrameworkElement> Inside(FrameworkElement whole) =>
             LogicalTreeHelper.GetChildren(whole).OfType<FrameworkElement>().SelectMany(part => Inside(part).Prepend(part));
     }
@@ -539,6 +543,7 @@ public partial class StatisticsView : UserControl
     // the user has not allowed that, or none has a category yet, the biggest sessions are listed by themselves.
     private void DrawSessions(Statistics s) => KeepFocus(Sessions, () => FillSessions(s));
 
+    // The work of DrawSessions.
     private void FillSessions(Statistics s)
     {
         var names = RunningNames?.Invoke();
@@ -609,6 +614,7 @@ public partial class StatisticsView : UserControl
         Sessions.Children.Add(others);
     }
 
+    // The two buttons that ask Claude: about the sessions without a category, or about all of them.
     private void CategorizeClicked(object sender, RoutedEventArgs e) => Categorize(all: false);
     private void RecategorizeClicked(object sender, RoutedEventArgs e) => Categorize(all: true);
 
@@ -824,5 +830,6 @@ public partial class StatisticsView : UserControl
         _ => n.ToString(),
     };
 
+    // The name of a model as people write it, such as "Opus 5.6".
     private static string ModelName(string model) => ModelVersion.Of(model).Name;
 }
