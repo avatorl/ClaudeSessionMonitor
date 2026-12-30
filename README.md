@@ -181,8 +181,9 @@ These widths are for the normal text size and a Windows scaling of 100%. Larger 
 *All columns, in a very wide window. Click the picture to enlarge it. Made-up programs*
 
 - **Started by** answers the question where a program came from. In the picture, the Claude session "Build the sales dashboard" runs the Python script that keeps the graphics processor busy. **Claude** stands out in the orange of its logo, and comes first if a program was started by several others, too. The column is empty if the starter has closed since, and for processes that the program started itself.
-- **The GPU rows don't add up to their pies**, because programs share graphics memory, and a GPU has parts, such as for 3D and video, that work side by side. As in Task Manager, the busiest part counts, also in the total.
+- **The GPU rows don't add up to their pies**, because programs share graphics memory, and a GPU has parts, such as for 3D and video, that work side by side. Each program counts the memory it shares, so the total of **GPU RAM** can be higher than its pie. For **GPU**, as in Task Manager, the busiest part counts, also in the total.
 - **On a PC without a graphics card**, **GPU RAM** is the normal RAM that the built-in graphics borrow.
+- **A dash (–) under GPU RAM** means that Windows reported an impossible amount for that program, more than there is. The total leaves it out.
 - **With GPU use shown**, a program is also listed if it uses more than 1% of the graphics processor, even if it needs little else. While the setting is off, the app doesn't read any of this.
 
 ## See how many tokens you use

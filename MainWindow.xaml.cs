@@ -498,7 +498,8 @@ public partial class MainWindow : Window
         TotalMemoryShare.Text = ProcessTotal.Share(sum.Memory, PcMemory);
         TotalGpuMemoryShare.Text = ProcessTotal.Share(sum.GpuMemory, _totalGpu?.MemoryTotal);
         TotalRow.ToolTip = "The sum of all rows in the table, also those you have to scroll to. The percentage tells how much of all the RAM in this PC that is." + (Settings.Current.ShowGpu
-            ? " For the GPU, its busiest part counts, as in the pie, so the total can be less than the sum of the rows." : "");
+            ? " For the GPU, its busiest part counts, as in the pie, so the total can be less than the sum of the rows." : "")
+            + (_gpuMemoryCharts ? " Programs share GPU RAM, and each row counts the shared part, so its total can be higher than the pie." : "");
         AutomationProperties.SetName(TotalName, $"Total of the rows: processor {TotalCpu.Text} percent, memory {TotalMemory.Text} megabytes, {TotalMemoryShare.Text} of all memory");
     }
 
@@ -1474,6 +1475,7 @@ public partial class MainWindow : Window
             : ShowsProcesses && Windowed.IsChecked == true ? "Only programs with a window. " + pies
             : ShowsProcesses && !_charts ? WholePc
             // Programs share graphics memory, and the GPU has parts that work side by side, so those lines have no fixed sum.
+            : ShowsProcesses && _gpuMemoryCharts ? "CPU and RAM rows add up to the used part of the pies (+/- rounding). GPU rows don't. Programs share GPU RAM, so its total can be higher than the pie."
             : ShowsProcesses && _gpuCharts ? "CPU and RAM rows add up to the used part of the pies (+/- rounding). GPU rows don't, because programs share it."
             : ShowsProcesses ? "Rows add up to the used part of the pies (+/- rounding)."
             : _snapshot.Problem != null && all > 0 ? _snapshot.Problem : "";

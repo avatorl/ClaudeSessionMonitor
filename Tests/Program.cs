@@ -518,6 +518,10 @@ void TestProcesses()
     Check(ProcessTotal.Of([player], [player]) == new ProcessTotal(2.5, 100, 10, 7), "the total of a filtered list");
     Check(ProcessTotal.Of([], []) == new ProcessTotal(0, 0, 0, 0), "an empty list uses nothing");
     Check(ProcessTotal.Of([Program("new", null, 10)], [Program("new", null, 10)]) == new ProcessTotal(null, 10, null, null), "a use that is not known yet is not zero");
+    ProcessUse broken = Program("broken", 1, 50, new ProcessPart(new(4, 0), 1, 10, false) { Gpu = new(new Dictionary<string, double> { ["3d"] = 6 }, null) });
+    Check(broken.WithGpu(broken.Parts) is { Gpu: 6, GpuMemory: null } && ProcessTotal.Of([player, broken], [player, broken]).GpuMemory == 7 && ProcessTotal.Of([broken], [broken]).GpuMemory == null,
+        "an unknown amount of graphics memory is left out of the total");
+    Check(new ProcessUse("mixed", 2, 1, 1, 0, []).WithGpu(player.Parts.Concat(broken.Parts)).GpuMemory == null, "a program with one unknown process has an unknown amount of graphics memory");
     Check(ProcessTotal.Share(15_000, 32_000) == $"{46.9:0.0}%" && ProcessTotal.Share(32_000, 32_000) == $"{100:0.0}%" && ProcessTotal.Share(0, 32_000) == $"{0:0.0}%", "the total as a share of all memory");
     Check(ProcessTotal.Share(100, 32_000) == $"{0.3:0.0}%" && ProcessTotal.Share(10, 32_000) == "<0.1%" && ProcessTotal.Share(null, 32_000) == "" && ProcessTotal.Share(5, 0) == "" && ProcessTotal.Share(5, null) == "", "a small share is not zero, and an unknown one is left out");
 
@@ -550,12 +554,17 @@ void TestProcesses()
     GpuShare Uses(double draw, double video) => new(new Dictionary<string, double> { ["3d"] = draw, ["video"] = video }, 0);
     Check(GpuMeter.Busiest([Uses(10, 5), Uses(20, 40), null]) == 45 && GpuMeter.Busiest([null]) == null && GpuMeter.Busiest([GpuShare.None]) == 0,
         "the graphics use is that of the busiest part");
+    Check(GpuMeter.ProcessCounter(true) == "Dedicated Usage" && GpuMeter.ProcessCounter(false) == "Local Usage", "the graphics memory of a process does not come from the counter that only grows");
+    // 232 GB on a PC that can lend 16 GB: what Windows really told about OBS.
+    Check(GpuMeter.Possible(244_169_756_672, 16L << 30) == null && GpuMeter.Possible(double.MaxValue, 16L << 30) == null && GpuMeter.Possible(-1, 0) == null, "an impossible amount of graphics memory is unknown");
+    Check(GpuMeter.Possible(187_000_000, 16L << 30) == 187_000_000 && GpuMeter.Possible(16L << 30, 16L << 30) == 16L << 30 && GpuMeter.Possible(5, 0) == 5 && GpuMeter.Possible(0, 100) == 0, "a possible amount of graphics memory is kept");
     ProcessMeter.ReadGpu = true;
     meter.Read(TimeSpan.Zero);
     Thread.Sleep(300);
     var drawn = meter.Read(TimeSpan.Zero)!;
     Check(meter.Gpu == null ? drawn.All(p => p.Gpu == null)
-        : meter.Gpu.Percent is >= 0 and <= 100 && drawn.All(p => p.Gpu <= meter.Gpu.Percent + 0.01 && p.GpuMemory >= 0), "no program uses more of the graphics processor than the whole PC");
+        : meter.Gpu.Percent is >= 0 and <= 100 && drawn.All(p => p.Gpu <= meter.Gpu.Percent + 0.01 && p.GpuMemory is null or >= 0)
+            && (meter.Gpu.MemoryTotal == 0 || drawn.SelectMany(p => p.Parts).All(part => !(part.Gpu?.Memory > meter.Gpu.MemoryTotal))), "no program uses more of the graphics processor than the whole PC");
     ProcessMeter.ReadGpu = false;
     meter.Read(TimeSpan.Zero);
     Check(meter.Gpu == null, "switching the setting off stops reading the graphics processor");

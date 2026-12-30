@@ -17,7 +17,8 @@ public sealed record ProcessTotal(double? Cpu, long? Memory, double? Gpu, long? 
             lines.Any(p => p.Cpu != null) ? lines.Sum(p => p.Cpu ?? 0) : null,
             lines.Any(p => p.Memory != null) ? lines.Sum(p => p.Memory ?? 0) : null,
             GpuMeter.Busiest(shares),
-            shares.Count > 0 ? shares.Sum(share => share.Memory) : null);
+            // A process with an unknown amount is left out, so that one wrong counter does not take the total away.
+            shares.Any(share => share.Memory != null) ? shares.Sum(share => share.Memory ?? 0) : null);
     }
 
     // An amount of memory as a share of all there is, in percent with one decimal, because a filtered list can be small. Even

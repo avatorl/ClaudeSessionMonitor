@@ -20,11 +20,16 @@ public sealed record ProcessUse(string Name, int Count, double? Cpu, long? Memor
     public double? Gpu { get; init; }
     public long? GpuMemory { get; init; }
 
-    // The same line with the graphics use of these processes together.
+    // The same line with the graphics use of these processes together. If the memory of one of them is not known, neither is
+    // that of the line: the rest alone would look like all of it.
     public ProcessUse WithGpu(IEnumerable<ProcessPart> parts)
     {
         var shares = parts.Select(part => part.Gpu).OfType<GpuShare>().ToList();
-        return shares.Count == 0 ? this : this with { Gpu = GpuMeter.Busiest(shares), GpuMemory = shares.Sum(share => share.Memory) };
+        return shares.Count == 0 ? this : this with
+        {
+            Gpu = GpuMeter.Busiest(shares),
+            GpuMemory = shares.Any(share => share.Memory == null) ? null : shares.Sum(share => share.Memory),
+        };
     }
 }
 

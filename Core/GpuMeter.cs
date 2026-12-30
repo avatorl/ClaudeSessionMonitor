@@ -11,8 +11,9 @@ public sealed record GpuTotals(double Percent, long Memory, long MemoryTotal, bo
     public int? MemoryPercent => MemoryTotal > 0 ? (int)Math.Round(Math.Min(100, Memory * 100.0 / MemoryTotal)) : null;
 }
 
-// What one process uses: the percentage of each part of the GPU, and bytes of memory.
-public sealed record GpuShare(IReadOnlyDictionary<string, double> Engines, long Memory)
+// What one process uses: the percentage of each part of the GPU, and bytes of memory. The memory is empty if Windows tells
+// an impossible amount.
+public sealed record GpuShare(IReadOnlyDictionary<string, double> Engines, long? Memory)
 {
     public static readonly GpuShare None = new(new Dictionary<string, double>(), 0);
 }
@@ -51,16 +52,26 @@ public sealed class GpuMeter : IDisposable
             if (!engines.TryGetValue(id, out var own)) engines[id] = own = [];
             own[engine] = own.GetValueOrDefault(engine) + value;
         }
-        var memory = new Dictionary<long, long>();
+        var memory = new Dictionary<long, double>();
         foreach (var (name, value) in Values(_memory))
-            if (Split(name) is var (id, _)) memory[id] = memory.GetValueOrDefault(id) + (long)value;
+            if (Split(name) is var (id, _)) memory[id] = memory.GetValueOrDefault(id) + value;
 
-        var processes = engines.Keys.Union(memory.Keys).ToDictionary(id => id,
-            id => new GpuShare(engines.TryGetValue(id, out var own) ? own : GpuShare.None.Engines, memory.GetValueOrDefault(id)));
-        // The memory of the whole PC has its own counter: programs share much of it, so their sum would be too high.
         var (total, isOwn) = Capacity.Value;
+        var processes = engines.Keys.Union(memory.Keys).ToDictionary(id => id,
+            id => new GpuShare(engines.TryGetValue(id, out var own) ? own : GpuShare.None.Engines, Possible(memory.GetValueOrDefault(id), total)));
+        // The memory of the whole PC has its own counter: programs share much of it, so their sum would be too high.
         return (new(Busiest(processes.Values) ?? 0, (long)Values(_allMemory).Sum(one => one.Value), total, isOwn), processes);
     }
+
+    // The counter for the memory of one process. A graphics card is judged by its own memory ("Dedicated Usage"). Built-in
+    // graphics have next to none, so there it is the normal RAM they use now ("Local Usage"). The obvious counter for that,
+    // "Shared Usage", must not be used: for some programs it only ever grows. It was seen at 232 GB for OBS, which really
+    // used 178 MB, on a PC with 32 GB (30 December 2026).
+    public static string ProcessCounter(bool ownMemory) => ownMemory ? "Dedicated Usage" : "Local Usage";
+
+    // The memory of one process, or empty if it can't be true, because it is more than there is: Windows' counters for single
+    // processes are known to go wrong. Without a known total (0), only a negative amount is impossible.
+    public static long? Possible(double memory, long total) => memory >= 0 && (total <= 0 || memory <= total) ? (long)memory : null;
 
     // The use of the GPU by some processes together, as Task Manager counts it: that of the part that is busiest. Adding
     // up different parts would give more than 100%. Empty if nothing is known.
@@ -92,11 +103,12 @@ public sealed class GpuMeter : IDisposable
         if (_opened) return;
         _opened = true;
         if (PdhOpenQuery(null, IntPtr.Zero, out _query) != 0) { _query = IntPtr.Zero; return; }
-        // A graphics card is judged by its own memory. Built-in graphics have next to none, so there it is the shared RAM.
-        string kind = Capacity.Value.Own ? "Dedicated Usage" : "Shared Usage";
+        // For the whole PC, "Shared Usage" is right; only for single processes it goes wrong (see ProcessCounter).
+        bool own = Capacity.Value.Own;
+        string whole = own ? "Dedicated Usage" : "Shared Usage";
         if (PdhAddEnglishCounter(_query, @"\GPU Engine(*)\Utilization Percentage", IntPtr.Zero, out _use) != 0
-            || PdhAddEnglishCounter(_query, @"\GPU Process Memory(*)\" + kind, IntPtr.Zero, out _memory) != 0
-            || PdhAddEnglishCounter(_query, @"\GPU Adapter Memory(*)\" + kind, IntPtr.Zero, out _allMemory) != 0)
+            || PdhAddEnglishCounter(_query, @"\GPU Process Memory(*)\" + ProcessCounter(own), IntPtr.Zero, out _memory) != 0
+            || PdhAddEnglishCounter(_query, @"\GPU Adapter Memory(*)\" + whole, IntPtr.Zero, out _allMemory) != 0)
             Close();
     }
 
