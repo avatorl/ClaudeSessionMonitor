@@ -21,6 +21,10 @@ public sealed class ProcessRow : INotifyPropertyChanged
     // What started the program, for the column that only a very wide window has, and the whole list for its tooltip.
     public string? StartedBy { get; private set; }
     public string? StartedByTip { get; private set; }
+    // Whether that is Claude, and the text in two parts then, because the column highlights the word "Claude".
+    public bool ByClaude => Starters.IsClaude(StartedBy);
+    public string StartedByClaude => ByClaude ? StartedBy![..Starters.Claude.Length] : "";
+    public string StartedByRest => ByClaude ? StartedBy![Starters.Claude.Length..] : StartedBy ?? "";
     public string Cpu { get; private set; } = "";
     public string Memory { get; private set; } = "";
     // What a screen reader says for the line.
@@ -60,6 +64,10 @@ public sealed class ProcessRow : INotifyPropertyChanged
     // The length of a full bar.
     private const double Longest = 90;
 
+    // How the list writes a percentage and a number of bytes, in its lines and in the total below them.
+    public static string Percent(double? use, string unknown = "–") => use is { } percent ? $"{percent:0.0}" : unknown;
+    public static string Megabytes(long? use, string unknown = "–") => use is { } bytes ? $"{bytes / (1024.0 * 1024):N0}" : unknown;
+
     // Fills in the newest values. The window only draws again if something visible changed.
     // Greys the line, or gives it its colours back. A line that is gone is no longer red.
     public void Check(IReadOnlySet<ProcessKey> alive)
@@ -94,7 +102,7 @@ public sealed class ProcessRow : INotifyPropertyChanged
         if (use.Hung > 0) title += use.Count > 1 ? $"  ·  {use.Hung} frozen" : "  ·  frozen";
         // Only the file, because the line itself already shows the name. The grey lines have none.
         string? tip = use.Processes.Count > 0 ? ProcessMeter.FileNameOf(use.Name) : null;
-        // The most frequent one, and how many others there are. A tooltip only if the line can't show everything.
+        // The first one, and how many others there are. A tooltip only if the line can't show everything.
         string? startedBy = starters is { Count: > 0 } ? starters.Count > 1 ? $"{starters[0]}  +{starters.Count - 1}" : starters[0] : null;
         string? startedByTip = starters is { Count: > 1 } || startedBy?.Length > 25 ? string.Join("\n", starters!) : null;
         var hidden = new List<string>();
@@ -102,14 +110,14 @@ public sealed class ProcessRow : INotifyPropertyChanged
         if (!starterShown && starters is { Count: > 0 })
             hidden.Add(starters.Count > 1 ? $"Started by:\n{string.Join("\n", starters)}" : $"Started by: {starters[0]}");
         string? nameTip = hidden.Count > 0 ? string.Join("\n", hidden) : null;
-        string cpu = use.Cpu is { } percent ? $"{percent:0.0}" : "–";
-        string memory = use.Memory is { } bytes ? $"{bytes / (1024.0 * 1024):N0}" : "–";
+        string cpu = Percent(use.Cpu);
+        string memory = Megabytes(use.Memory);
         double bar = Math.Round(Longest * Math.Min(1, (use.Cpu ?? 0) / fullBar));
         double memoryBar = Math.Round(Longest * Math.Min(1, (use.Memory ?? 0) / fullMemory));
         // Of the graphics use, nothing is known for the use not tied to a process, so that line stays empty there.
         string unknown = use.Processes.Count > 0 ? "–" : "";
-        string gpu = use.Gpu is { } share ? $"{share:0.0}" : unknown;
-        string gpuMemory = use.GpuMemory is { } taken ? $"{taken / (1024.0 * 1024):N0}" : unknown;
+        string gpu = Percent(use.Gpu, unknown);
+        string gpuMemory = Megabytes(use.GpuMemory, unknown);
         double gpuBar = Math.Round(Longest * Math.Min(1, (use.Gpu ?? 0) / fullGpu));
         double gpuMemoryBar = Math.Round(Longest * Math.Min(1, (use.GpuMemory ?? 0) / fullGpuMemory));
         bool hung = use.Hung > 0;

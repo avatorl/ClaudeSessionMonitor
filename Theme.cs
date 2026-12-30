@@ -112,6 +112,9 @@ public static class Theme
         r["Accent"] = Solid(IsDark ? "#3B82C4" : "#9CCBF2");
         // The same blue for text. In light colours the bars are too pale to read as letters, so it is darker there.
         r["AccentText"] = IsDark ? r["Accent"] : r["Link"];
+        // The word "Claude" where it is highlighted: the orange of Claude's logo, darker in light colours to be readable there.
+        // It is softer than the orange that means "needs you".
+        r["ClaudeInk"] = Solid(IsDark ? "#D97757" : "#AD4B28");
         // The four kinds of tokens in the statistics: input, output, cache write and cache read. Chosen so that they can
         // also be told apart with colour blindness, in the order in which they stand in a bar.
         r["Kind0"] = Solid(IsDark ? "#5F6775" : "#5C6370");
@@ -134,6 +137,7 @@ public static class Theme
         r["SizeTitle"] = settings.FontSize + 1;
         r["SizeBody"] = settings.FontSize;
         r["SizeSmall"] = settings.FontSize - 2;
+        r["SizePieRingNote"] = Math.Max(10, settings.FontSize - 4);
         r["StripHeight"] = settings.FontSize * 2;
     }
 

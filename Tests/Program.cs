@@ -423,6 +423,10 @@ void TestPlacement()
     Check(Placement.Fit(onRight, one) == new Area(1160, 300, 1920, 860), "window moves to the nearest monitor if its own is gone");
     Check(Placement.Fit(new(5000, 0, 9000, 3000), one) == main, "window that is too large is made to fit");
     Check(Placement.Fit(new(100, -300, 800, 400), one) == new Area(100, 0, 800, 700), "title bar can always be reached");
+    Check(Placement.Widen(new(100, 50, 900, 700), 1500, all) == new Area(100, 50, 1600, 700), "a window that gets wider grows to the right");
+    Check(Placement.Widen(new(2900, 50, 3700, 700), 1500, all) == new Area(2340, 50, 3840, 700), "near the right edge it moves to the left and stays on its monitor");
+    Check(Placement.Widen(new(2900, 50, 3700, 700), 2500, all) == new Area(1920, 50, 3840, 700), "a window does not get wider than its monitor");
+    Check(Placement.Widen(new(-200, 50, 600, 700), 1000, one) == new Area(-200, 50, 800, 700), "a window partly outside at the left stays there if it fits");
     Check(Placement.Strip(2904, 0, 400, all, 5) == (2904, 0), "strip keeps its place");
     Check(Placement.Strip(3700, 0, 400, all, 5) == (3435, 0), "strip that grows stays on its monitor");
     Check(Placement.Strip(2904, 0, 400, one, 5) == (1515, 0), "strip moves to the nearest monitor if its own is gone");
@@ -490,6 +494,8 @@ void TestProcesses()
     Check(Starters.Of("node", [Part(50)], names, n => n) is ["Claude: Add search"], "a program started by a session through a shell");
     Check(Starters.Of("claude", [Part(30)], names, n => n + "!") is ["pwsh!"], "a session itself was started by the shell");
     Check(Starters.Of("pwsh", [Part(20), Part(40)], names, n => n) is ["Claude: Add search", "WindowsTerminal"], "a program with two starters");
+    Check(Starters.Of("pwsh", [Part(20), Part(20), Part(20), Part(40)], names, n => n) is ["Claude: Add search", "WindowsTerminal"], "Claude comes first, also if others started more");
+    Check(Starters.IsClaude("Claude: Add search") && Starters.IsClaude("Claude Code") && Starters.IsClaude("claude") && !Starters.IsClaude("Claudette") && !Starters.IsClaude("Windows Explorer") && !Starters.IsClaude(null), "Claude is recognised as a starter");
 
     // The second way of finding a process's file, which also works for processes of Windows.
     Check(ProcessDetails.ListedPathOf(Environment.ProcessId).Equals(Environment.ProcessPath, StringComparison.OrdinalIgnoreCase),
@@ -502,6 +508,18 @@ void TestProcesses()
     var pythons = new ProcessUse("python", 3, 3, 30, 0, []) { Parts = [Own(1, 9), Own(2, 9), Own(3, 2)] };
     var found = MyApps.Of([pythons], @"D:\Apps", key => key.Id == 2 ? @"D:\Apps\.venv\python.exe" : @"C:\Python\python.exe");
     Check(found is [{ Count: 2, Cpu: 2, Memory: 20 }] && found[0].Processes.Select(k => k.Id).SequenceEqual([2L, 3]), "only the processes of the user's own apps, with their use");
+
+    // The total: a grey line has no processes of its own, so the graphics use comes from the programs behind the lines.
+    ProcessPart Draws(long id, string part, double use, long memory) => new(new(id, 0), 1, 10, false) { Gpu = new(new Dictionary<string, double> { [part] = use }, memory) };
+    ProcessUse Program(string name, double? cpu, long? memory, params ProcessPart[] parts) => new(name, parts.Length, cpu, memory, 0, []) { Parts = parts };
+    ProcessUse game = Program("game", 20, 300, Draws(1, "3d", 30, 5)), player = Program("player", 2.5, 100, Draws(2, "video", 10, 7)), small = Program("small", 0.5, 20, Draws(3, "3d", 4, 1));
+    ProcessUse grey = new(ProcessMeter.Others, 1, 0.5, 20, 0, []), unowned = new("other", 1, 7, 80, 0, []);
+    Check(ProcessTotal.Of([game, player, grey, unowned], [game, player, small]) == new ProcessTotal(30, 500, 34, 13), "the total of the whole list, with the grey lines and the busiest part of the GPU");
+    Check(ProcessTotal.Of([player], [player]) == new ProcessTotal(2.5, 100, 10, 7), "the total of a filtered list");
+    Check(ProcessTotal.Of([], []) == new ProcessTotal(0, 0, 0, 0), "an empty list uses nothing");
+    Check(ProcessTotal.Of([Program("new", null, 10)], [Program("new", null, 10)]) == new ProcessTotal(null, 10, null, null), "a use that is not known yet is not zero");
+    Check(ProcessTotal.Share(15_000, 32_000) == $"{46.9:0.0}%" && ProcessTotal.Share(32_000, 32_000) == $"{100:0.0}%" && ProcessTotal.Share(0, 32_000) == $"{0:0.0}%", "the total as a share of all memory");
+    Check(ProcessTotal.Share(100, 32_000) == $"{0.3:0.0}%" && ProcessTotal.Share(10, 32_000) == "<0.1%" && ProcessTotal.Share(null, 32_000) == "" && ProcessTotal.Share(5, 0) == "" && ProcessTotal.Share(5, null) == "", "a small share is not zero, and an unknown one is left out");
 
     // With an average over several looks, a program that started in between is as big as its only process.
     using (var slow = new ProcessMeter())

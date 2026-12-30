@@ -63,6 +63,7 @@ public sealed class Settings : INotifyPropertyChanged
     private int? _stripLeft, _stripTop;
     private double? _stripWidth;
     private SavedPlace? _windowPlace;
+    private double? _narrowWidth;
 
     public ThemeChoice Theme { get => _theme; set => Set(ref _theme, value); }
     public ShortcutChoice Shortcut { get => _shortcut; set => Set(ref _shortcut, value); }
@@ -145,6 +146,9 @@ public sealed class Settings : INotifyPropertyChanged
     // Where the full window was when it was last moved, collapsed or hidden; empty until then.
     public SavedPlace? WindowPlace { get => _windowPlace; set => Set(ref _windowPlace, value); }
 
+    // How wide the full window was when the plus above the process list widened it, in WPF units. The minus goes back to it.
+    public double? NarrowWidth { get => _narrowWidth; set => Set(ref _narrowWidth, value); }
+
     // Loads the saved choices. Without a readable file the normal settings are used.
     public static void Load() => Current.Read(attempts: 5);
 
@@ -179,7 +183,7 @@ public sealed class Settings : INotifyPropertyChanged
     }
 
     // Whether a setting only says where a window is, which the app also notes by itself.
-    public static bool IsPlace(string? name) => name is nameof(StripLeft) or nameof(StripTop) or nameof(StripWidth) or nameof(WindowPlace);
+    public static bool IsPlace(string? name) => name is nameof(StripLeft) or nameof(StripTop) or nameof(StripWidth) or nameof(WindowPlace) or nameof(NarrowWidth);
 
     // WARNING: replaces the app's own settings file. The path is fixed and belongs to this app only, so no other file can be
     // hit. It is only done once the old file has been read, or has been copied because it is damaged.

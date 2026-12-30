@@ -24,16 +24,23 @@ public static class Starters
         return chain;
     }
 
-    // What started a program, the most frequent first. "sessions" holds the names of the Claude sessions by process number;
+    // The word that every starter begins with that is Claude: a session ("Claude: Add search") or the program itself.
+    public const string Claude = "Claude";
+
+    // Whether this starter, as "Of" names it, is Claude.
+    public static bool IsClaude(string? starter) => starter != null && starter.StartsWith(Claude, StringComparison.OrdinalIgnoreCase)
+        && (starter.Length == Claude.Length || !char.IsLetterOrDigit(starter[Claude.Length]));
+
+    // What started a program: Claude first, so that it is never hidden behind others, then the most frequent. "sessions" holds the names of the Claude sessions by process number;
     // "shown" turns a program's file name into the name the user knows. Processes that the program started itself are left
     // out, and so are those whose starter has ended. The list is empty if nothing is left.
     public static List<string> Of(string program, IEnumerable<ProcessPart> parts, IReadOnlyDictionary<long, string> sessions, Func<string, string> shown) =>
         parts.Select(part =>
             {
                 // A session often starts a program through a shell, so the whole chain is searched for one.
-                if (part.Starters.FirstOrDefault(s => sessions.ContainsKey(s.Id)) is { } session) return $"Claude: {sessions[session.Id]}";
+                if (part.Starters.FirstOrDefault(s => sessions.ContainsKey(s.Id)) is { } session) return $"{Claude}: {sessions[session.Id]}";
                 return part.Starters.FirstOrDefault() is { } direct && !direct.Name.Equals(program, StringComparison.OrdinalIgnoreCase) ? shown(direct.Name) : null;
             })
-            .OfType<string>().GroupBy(name => name).OrderByDescending(group => group.Count()).ThenBy(group => group.Key, StringComparer.OrdinalIgnoreCase)
+            .OfType<string>().GroupBy(name => name).OrderByDescending(group => IsClaude(group.Key)).ThenByDescending(group => group.Count()).ThenBy(group => group.Key, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.Key).ToList();
 }

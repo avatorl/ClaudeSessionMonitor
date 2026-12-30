@@ -58,6 +58,8 @@ public partial class MainWindow : Window
     // The processor and memory use of the whole PC that belongs to the values, in percent.
     private int? _totalCpu, _totalMemory;
     private GpuTotals? _totalGpu;
+    // The memory of the whole PC, in bytes.
+    private static long PcMemory => GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
     // The line for the use that belongs to no process.
     private const string Unowned = "OTHER: NOT TIED TO A PROCESS";
     private static readonly TimeSpan LongestPress = TimeSpan.FromSeconds(60);
@@ -435,7 +437,7 @@ public partial class MainWindow : Window
     // Draws the lines from the newest values: all programs, or those that use much and one line for the rest.
     private void Render()
     {
-        long total = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
+        long total = PcMemory;
         var rows = _lastProcesses.Where(p => All.IsChecked == true || p.Listed).ToList();
         var others = _lastProcesses.Except(rows).ToList();
         if (others.Count > 0)
@@ -473,11 +475,31 @@ public partial class MainWindow : Window
             rows = (Windowed.IsChecked == true || Mine.IsChecked == true ? rows : _lastProcesses).Where(p => p.Name.Contains(Sought, StringComparison.OrdinalIgnoreCase)
                 || Shown(p.Name).Contains(Sought, StringComparison.OrdinalIgnoreCase)).ToList();
         }
+        // While the list is filtered, only what it shows is added up; otherwise every program is in one of its lines.
+        bool filtered = Narrowed() != null;
+        var sum = ProcessTotal.Of(rows, filtered ? rows : _lastProcesses);
+        ShowTotal(sum);
+        ShowPieRings(filtered ? sum : null);
         ShowRows(rows);
         // The full names of the starters are needed too, for their column or the tooltip of a name.
         var starters = rows.SelectMany(p => p.Parts).Select(part => part.Starters.FirstOrDefault()?.Name).ToHashSet();
         LoadIcons(rows.Concat(_lastProcesses.Where(p => starters.Contains(p.Name))).Distinct().ToList());
         ShowFrozen();
+    }
+
+    // Fills the line below the list that adds it up. It is there as soon as there are values.
+    private void ShowTotal(ProcessTotal sum)
+    {
+        TotalRow.Visibility = _lastProcesses.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        TotalCpu.Text = ProcessRow.Percent(sum.Cpu);
+        TotalMemory.Text = ProcessRow.Megabytes(sum.Memory);
+        TotalGpu.Text = ProcessRow.Percent(sum.Gpu);
+        TotalGpuMemory.Text = ProcessRow.Megabytes(sum.GpuMemory);
+        TotalMemoryShare.Text = ProcessTotal.Share(sum.Memory, PcMemory);
+        TotalGpuMemoryShare.Text = ProcessTotal.Share(sum.GpuMemory, _totalGpu?.MemoryTotal);
+        TotalRow.ToolTip = "The sum of all rows in the table, also those you have to scroll to. The percentage tells how much of all the RAM in this PC that is." + (Settings.Current.ShowGpu
+            ? " For the GPU, its busiest part counts, as in the pie, so the total can be less than the sum of the rows." : "");
+        AutomationProperties.SetName(TotalName, $"Total of the rows: processor {TotalCpu.Text} percent, memory {TotalMemory.Text} megabytes, {TotalMemoryShare.Text} of all memory");
     }
 
     // What a program is called on screen: its full name if its file has one, followed by the file's name if another
@@ -496,6 +518,18 @@ public partial class MainWindow : Window
 
     // The text in the search field, without spaces around it.
     private string Sought => Search.Text.Trim();
+
+    // What the search field and the two buttons limit the list to, in words that can follow "only", such as "programs with a
+    // window". Null while the list is not filtered.
+    private string? Narrowed()
+    {
+        bool mine = Mine.IsChecked == true, windowed = Windowed.IsChecked == true;
+        if (!mine && !windowed && Sought.Length == 0) return null;
+        List<string> with = [];
+        if (windowed) with.Add("a window");
+        if (Sought.Length > 0) with.Add($"\"{Sought}\" in the name");
+        return (mine ? "your own apps" : "programs") + (with.Count > 0 ? " with " + string.Join(" and ", with) : "");
+    }
 
     // A letter was typed in the search field, or it was emptied: shows its hint or its cross, and lists what matches.
     private void SearchChanged(object sender, TextChangedEventArgs e)
@@ -723,7 +757,6 @@ public partial class MainWindow : Window
         // As wide as the scrollbar in MainWindow.xaml.
         double width = bar ? 8 : 0;
         ProcessList.Padding = new(24, 0, 24 - width, 0);
-        MarkColumns.Margin = new(32, 0, 32 - width, 0);
     }
 
     // While the hourglass button is pressed, the app gives the list a new result only every 10 seconds.
@@ -796,7 +829,7 @@ public partial class MainWindow : Window
     // only changes what is shown.
     private void WindowClicked(object sender, MouseButtonEventArgs e)
     {
-        if (Paused && e.ChangedButton == MouseButton.Left && !(e.OriginalSource is Visual clicked && (Camera.IsAncestorOf(clicked) || Snail.IsAncestorOf(clicked) || Windowed.IsAncestorOf(clicked) || Mine.IsAncestorOf(clicked) || All.IsAncestorOf(clicked) || SearchField.IsAncestorOf(clicked) || IsRowAction(clicked)))) Resume();
+        if (Paused && e.ChangedButton == MouseButton.Left && !(e.OriginalSource is Visual clicked && (Camera.IsAncestorOf(clicked) || Snail.IsAncestorOf(clicked) || Windowed.IsAncestorOf(clicked) || Mine.IsAncestorOf(clicked) || All.IsAncestorOf(clicked) || AllColumns.IsAncestorOf(clicked) || SearchField.IsAncestorOf(clicked) || IsRowAction(clicked)))) Resume();
     }
 
     // The arrow and the name of a line in the process list do something of their own, also in a paused list.
@@ -884,6 +917,7 @@ public partial class MainWindow : Window
             { OwnMemory: false } => "Normal RAM in use by the graphics built into the processor, out of what they may borrow",
             _ => "Graphics memory in use by the whole PC",
         }) + hint;
+        AddPieRingNotes();
     }
 
     // The drop-down list of assistants in the settings.
@@ -1114,6 +1148,17 @@ public partial class MainWindow : Window
         }
     }
 
+    // What the further columns need at least, at this text size: the graphics processor and its memory (a number that ends 5.5 or
+    // 7.5 times the text size from the left, so that its heading fits, then 10 of space and a bar of up to 90), the file names,
+    // and what started a program, with the space before it.
+    private static double GpuRoom => 5.5 * Settings.Current.FontSize + 100;
+    private static double GpuMemoryRoom => 7.5 * Settings.Current.FontSize + 100;
+    private static double FileRoom => 12.5 * Settings.Current.FontSize;
+    private static double StarterRoom => 15 * Settings.Current.FontSize + 12;
+
+    // The width at which the process list has room for all its columns.
+    private static double FullWidth => ChartsWidth + (Settings.Current.ShowGpu ? GpuRoom + GpuMemoryRoom : 0) + FileRoom + StarterRoom;
+
     // Fits the columns of the process list to the width of the window. Narrow: only names and numbers, no charts. Normal:
     // with pie charts and bars, for processor and memory. Wide: also the graphics processor, if the user wants it. Wider still: the file
     // names, and then what started each program.
@@ -1126,29 +1171,33 @@ public partial class MainWindow : Window
         _charts = width >= ChartsWidth;
         Set("ChartVisibility", _charts ? Visibility.Visible : Visibility.Collapsed);
 
+        // A line fills the list between its two edges of 24.
+        Set("LineWidth", Math.Max(0, width - 48));
+
         // Without bars, each column is only as wide as its heading needs, and the numbers stand near its right edge.
-        double cpu = _charts ? 160 : 5 * font, memory = _charts ? 251 : 6 * font;
+        // Behind those of the last column, 10 more keep the plus of the button there apart from the heading.
+        double cpu = _charts ? 160 : 5 * font, memory = _charts ? 251 : 6 * font + 10;
         Set("CpuWidth", new GridLength(cpu));
         Set("MemoryWidth", new GridLength(memory));
         Set("CpuMargin", new Thickness(_charts ? 0 : cpu - 76, 0, 0, 0));
-        Set("MemoryMargin", new Thickness(_charts ? 71 : memory - 90, 0, 0, 0));
+        Set("MemoryMargin", new Thickness(_charts ? 71 : memory - 100, 0, 0, 0));
         Set("CpuHeadingMargin", new Thickness(0, 0, _charts ? 94 : 10, 0));
-        Set("MemoryHeadingMargin", new Thickness(0, 0, _charts ? 94 : 4, 0));
+        Set("MemoryHeadingMargin", new Thickness(0, 0, _charts ? 94 : 14, 0));
+        Set("AllColumnsWidth", _charts ? 28.0 : 24.0);
         // This one stands across the first two columns, right above the heading of the processor use.
         Set("CpuSpanMargin", new Thickness(0, 0, _charts ? 102 : 18, 3));
 
         // The graphics processor and its memory, if the user wants them, come first when the window gets wider, one after
-        // the other and always with their charts. A number ends 5.5 or 7.5 times the text size from the left, so that its heading fits, and then come
-        // 10 of space and a bar of up to 90.
-        double room = width - ChartsWidth, gpuEnd = 5.5 * font, gpuMemoryEnd = 7.5 * font;
-        bool gpu = Settings.Current.ShowGpu && room >= gpuEnd + 100;
-        if (Settings.Current.ShowGpu) room -= gpuEnd + 100;
-        bool gpuMemory = Settings.Current.ShowGpu && room >= gpuMemoryEnd + 100;
-        if (Settings.Current.ShowGpu) room -= gpuMemoryEnd + 100;
+        // the other and always with their charts.
+        double room = width - ChartsWidth, gpuEnd = GpuRoom - 100, gpuMemoryEnd = GpuMemoryRoom - 100;
+        bool gpu = Settings.Current.ShowGpu && room >= GpuRoom;
+        if (Settings.Current.ShowGpu) room -= GpuRoom;
+        bool gpuMemory = Settings.Current.ShowGpu && room >= GpuMemoryRoom;
+        if (Settings.Current.ShowGpu) room -= GpuMemoryRoom;
         Set("GpuVisibility", gpu ? Visibility.Visible : Visibility.Collapsed);
         Set("GpuMemoryVisibility", gpuMemory ? Visibility.Visible : Visibility.Collapsed);
-        Set("GpuWidth", new GridLength(gpu ? gpuEnd + 100 : 0));
-        Set("GpuMemoryWidth", new GridLength(gpuMemory ? gpuMemoryEnd + 100 : 0));
+        Set("GpuWidth", new GridLength(gpu ? GpuRoom : 0));
+        Set("GpuMemoryWidth", new GridLength(gpuMemory ? GpuMemoryRoom : 0));
         Set("GpuMargin", new Thickness(gpuEnd - 60, 0, 0, 0));
         Set("GpuMemoryMargin", new Thickness(gpuMemoryEnd - 80, 0, 0, 0));
         Set("GpuBarMargin", new Thickness(gpuEnd + 10, 0, 0, 0));
@@ -1158,8 +1207,8 @@ public partial class MainWindow : Window
 
         // First the file names appear, then the starters. A third of the room beyond that goes to the last column, up to a
         // limit; the rest goes to the names.
-        double least = 12.5 * font, leastStarter = 15 * font;
-        double beyond = room - least - leastStarter - 12;
+        double least = FileRoom, leastStarter = StarterRoom - 12;
+        double beyond = room - FileRoom - StarterRoom;
         bool starters = beyond >= 0;
         Set("FileWidth", starters ? least : Math.Min(2 * least, least + Math.Max(0, room - least) / 3));
         Set("StarterWidth", Math.Min(2 * leastStarter, leastStarter + Math.Max(0, beyond) / 3));
@@ -1172,6 +1221,8 @@ public partial class MainWindow : Window
         bool other = (files, starters, gpu, gpuMemory) != (_files, _starters, _gpuCharts, _gpuMemoryCharts);
         (_files, _starters, _gpuCharts, _gpuMemoryCharts) = (files, starters, gpu, gpuMemory);
         ShowMark();
+        ShowPieRingInfo();
+        ShowAllColumns();
         ShowSummary();
         if (other && ShowsProcesses) Render();
 
@@ -1180,6 +1231,64 @@ public partial class MainWindow : Window
         {
             if (!value.Equals(Processes.Resources[name])) Processes.Resources[name] = value;
         }
+    }
+
+    // Whether the window can't get any wider: it is maximized, or as wide as its monitor.
+    private bool IsWidest
+    {
+        get
+        {
+            if (WindowState == WindowState.Maximized) return true;
+            var (place, monitors) = (Desktop.PlaceOf(this), Desktop.Monitors());
+            return monitors.Count > 0 && place.Width >= Placement.MonitorOf(place, monitors).Width;
+        }
+    }
+
+    // Whether the button above the list is a minus: all columns are there, or as many as the monitor has room for.
+    private bool _offersFewer;
+    // Where the window was before the plus widened it, and where that put it.
+    private (Area Before, Area After)? _widened;
+
+    // Gives that button its sign: a plus while a wider window would show more columns, otherwise a minus.
+    private void ShowAllColumns()
+    {
+        _offersFewer = _starters || IsWidest;
+        // Symbols of Windows' icon font.
+        AllColumns.Content = _offersFewer ? "\uE738" : "\uE710";
+        string tip = _offersFewer ? "Show fewer columns: makes the window narrower" : "Show all columns: makes the window wider";
+        AllColumns.ToolTip = tip;
+        AutomationProperties.SetName(AllColumns, tip);
+    }
+
+    // The plus makes the window just wide enough for all columns, or as wide as its monitor. The minus makes it as wide as it
+    // was before the plus. If that is not known, for example because the user widened the window by hand, or is no longer
+    // narrow enough, only the charts for processor and memory stay.
+    private void AllColumnsClicked(object sender, RoutedEventArgs e)
+    {
+        bool fewer = _offersFewer;
+        if (WindowState == WindowState.Maximized) WindowState = WindowState.Normal;
+        // WPF counts in units of its own, and Windows in screen pixels. The window needs a little more than the list in it, and
+        // one pixel more, so that no column is missing because of rounding.
+        double scale = VisualTreeHelper.GetDpi(this).DpiScaleX, around = ActualWidth - Processes.ActualWidth;
+        int Pixels(double units) => (int)Math.Ceiling((units + around) * scale) + 1;
+        var now = Desktop.PlaceOf(this);
+        int full = Pixels(FullWidth);
+        if (!fewer)
+        {
+            Settings.Current.NarrowWidth = now.Width / scale;
+            Desktop.Move(this, Placement.Widen(now, full, Desktop.Monitors()));
+            _widened = (now, Desktop.PlaceOf(this));
+        }
+        // Not moved or resized since then: back to exactly the same place, because the plus may have moved it to the left.
+        else if (_widened is { } step && step.After == now && step.Before.Width < full) Desktop.Move(this, step.Before);
+        else
+        {
+            int narrow = Settings.Current.NarrowWidth is { } before && before * scale < full ? (int)Math.Round(before * scale) : Pixels(ChartsWidth);
+            Desktop.Move(this, now with { Right = now.Left + Math.Min(now.Width, narrow) });
+        }
+        // The user wanted this place, so it is remembered like one the window was dragged to.
+        (_putAt, _movedByWindows) = (null, false);
+        RememberPlace();
     }
 
     // The dashed 20% line belongs to the bars, so it goes with them.
@@ -1347,6 +1456,8 @@ public partial class MainWindow : Window
     {
         var t = _snapshot.Totals;
         int all = _snapshot.Sessions.Count;
+        // Said whenever the process list is filtered, because the pies are not.
+        string pies = _charts ? "The pies show the whole PC." : WholePc;
         SessionCount.Text = Count(all, "session");
         AgentCount.Text = $"{Count(t.Agents, "agent")} running";
         WorkingCount.Text = $"{t.Working} working";
@@ -1358,9 +1469,9 @@ public partial class MainWindow : Window
             : ShowsStatistics ? "From Claude Code's logs on this PC. The numbers are kept, also after it deletes its logs."
             : ShowsSkills ? Skills.Summary
             : ShowsProcesses && Paused ? "Paused. Press Esc or click to continue."
-            : ShowsProcesses && Sought.Length > 0 ? (_processes.Count > 0 ? "Press Esc to show the whole list again." : $"No program's name contains \"{Sought}\".")
-            : ShowsProcesses && Mine.IsChecked == true ? (_processes.Count == 0 ? "None of your apps is running. " : "Only your own apps. ") + (_charts ? "The pies show the whole PC." : WholePc)
-            : ShowsProcesses && Windowed.IsChecked == true ? "Only programs with a window. " + (_charts ? "The pies show the whole PC." : WholePc)
+            : ShowsProcesses && Sought.Length > 0 ? (_processes.Count > 0 ? $"Press Esc to show the whole list again. Only {Narrowed()}. " : $"No program's name contains \"{Sought}\". ") + pies
+            : ShowsProcesses && Mine.IsChecked == true ? (_processes.Count == 0 ? "None of your apps is running. " : $"Only {Narrowed()}. ") + pies
+            : ShowsProcesses && Windowed.IsChecked == true ? "Only programs with a window. " + pies
             : ShowsProcesses && !_charts ? WholePc
             // Programs share graphics memory, and the GPU has parts that work side by side, so those lines have no fixed sum.
             : ShowsProcesses && _gpuCharts ? "CPU and RAM rows add up to the used part of the pies (+/- rounding). GPU rows don't, because programs share it."
@@ -1375,19 +1486,19 @@ public partial class MainWindow : Window
     }
 
     // Tells that a wider window shows more, and what, in the order in which it appears (see FitColumns). Empty once everything
-    // is there, and in a maximized window, which cannot get wider.
+    // is there, and in a window that can't get wider.
     private string MoreColumns
     {
         get
         {
-            if (WindowState == WindowState.Maximized) return "";
+            if (_offersFewer) return "";
             var missing = new List<string>();
             if (!_charts) missing.Add("charts");
             if (Settings.Current.ShowGpu && !_gpuCharts) missing.Add("GPU");
             if (Settings.Current.ShowGpu && !_gpuMemoryCharts) missing.Add("GPU RAM");
             if (!_files) missing.Add("File");
             if (!_starters) missing.Add("Started by");
-            return missing.Count == 0 ? "" : "Make the window wider to see more: " + string.Join(", ", missing) + ".";
+            return missing.Count == 0 ? "" : "Click + or make the window wider to see more: " + string.Join(", ", missing) + ".";
         }
     }
 
@@ -1415,7 +1526,7 @@ public partial class MainWindow : Window
         ShowPie(MemoryPie, MemorySlice, MemoryPieValue, memory);
 
         // The same share in gigabytes: used of all there is. Worked out from the whole percent, so it matches the pie.
-        double gigabytes = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024.0 * 1024 * 1024);
+        double gigabytes = PcMemory / (1024.0 * 1024 * 1024);
         MemoryGigabytes.Text = memory is { } share ? $"{share / 100.0 * gigabytes:0}/{gigabytes:0} GB" : "";
         (_totalCpu, _totalMemory) = (cpu, memory);
         ShowGpuPies(gpu);

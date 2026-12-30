@@ -24,10 +24,25 @@ public static class Placement
                 return wanted;
         if (monitors.Count == 0) return wanted;
 
-        var near = Nearest(wanted.Left + wanted.Width / 2, wanted.Top + wanted.Height / 2, monitors);
+        var near = MonitorOf(wanted, monitors);
         int width = Math.Min(wanted.Width, near.Width), height = Math.Min(wanted.Height, near.Height);
         int left = Math.Clamp(wanted.Left, near.Left, near.Right - width), top = Math.Clamp(wanted.Top, near.Top, near.Bottom - height);
         return new(left, top, left + width, top + height);
+    }
+
+    // Returns the monitor that holds the middle of a window, or the nearest one.
+    public static Area MonitorOf(Area window, IReadOnlyList<Area> monitors) =>
+        Nearest(window.Left + window.Width / 2, window.Top + window.Height / 2, monitors);
+
+    // Returns the window's place once it is this wide, but never wider than its monitor. It grows to the right, and moves to
+    // the left only as far as needed to stay on the monitor.
+    public static Area Widen(Area window, int width, IReadOnlyList<Area> monitors)
+    {
+        if (monitors.Count == 0) return window with { Right = window.Left + width };
+        var monitor = MonitorOf(window, monitors);
+        width = Math.Min(width, monitor.Width);
+        int left = Math.Min(window.Left, monitor.Right - width);
+        return window with { Left = left, Right = left + width };
     }
 
     // Returns where the strip goes: at the top edge of the monitor that holds the wanted point, or of the nearest one,

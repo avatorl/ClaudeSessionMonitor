@@ -131,12 +131,13 @@ Click the strip to expand it again, or drag it to another place or monitor. `Ctr
 
 Click **CPU** or **RAM** in the strip, the **chip** in the window's title bar, or **Processes →** in the bottom right corner of the sessions. You get a short list of what is busy right now, without opening Task Manager.
 
-![The process list with pie charts of CPU and memory use, the buttons for averaging, pausing and programs with a window, a search field, and programs with their icons and their CPU and memory use as numbers and bars. Chrome is expanded into its processes](images/processes.png)
+![The process list with pie charts of CPU and memory use, the buttons for averaging, pausing and programs with a window, a search field, and programs with their icons and their CPU and memory use as numbers and bars, and the total below them. Chrome is expanded into its processes](images/processes.png)
 
 *Made-up programs*
 
 - **Each program has its icon and full name**, such as **Desktop Window Manager** for `dwm.exe`, both taken from the program's file. Point at a name to see the file's name and what started it, or [make the window wider](#more-columns-in-a-wide-window) to see both as columns. In a narrow window the pie charts and bars are hidden, and the CPU and RAM columns show only numbers. Search finds a program by either name. A program whose file has no icon gets an outline of a window instead, and one without a description keeps its file name.
 - **The two pie charts** show how much of the whole PC's processor and memory is in use, the memory also in gigabytes.
+- **TOTAL**, below the list, adds up what the table shows. For the memory it also says how many percent of the PC's memory that is. While you search, or list only your own apps or programs with a window, it is the total of just those, and a thin ring around each pie shows how much of the whole PC they use together. An information icon beside **TOTAL** then says what the table is filtered to and explains the ring.
 - **Only the programs that use much are listed:** more than 1% of the processor or more than 100 MB of memory. All processes of one program are added up, and their number is shown in brackets. Click the text above the table to see every program, and again to go back. While every program is listed, those under both limits are in darker grey (paler in light colours).
 - **A program with several processes** has an arrow in front of its name. Click it to see each process with its own CPU and memory use, its process number (PID), the name of the Claude session it is or, for a helper of Claude Code, was started by, and, where Windows tells, what it is: for Chrome, Edge and programs built like them, a tab or page, an extension, the graphics process and so on. A process that uses less than 1% of the processor and less than 100 MB of memory is in darker grey (paler in light colours). While only the busy programs are listed, the processes under both limits share one line, such as **SMALL PROCESSES (18)**; a process that does not respond always has its own line. Only one program is open at a time. Chrome does not tell which tab a process belongs to; its own task manager (`Shift+Esc`) does.
 - **Click a program's name** to bring its window to the front. With several windows, each further click shows the next one. A program that only runs in the background has none.
@@ -145,7 +146,7 @@ Click **CPU** or **RAM** in the strip, the **chip** in the window's title bar, o
 - **What counts as small** can be changed in the settings (**Small process: CPU** and **RAM**). Which programs are listed follows at the next refresh.
 - **Click a column heading** to sort by name or by any of the numbers. The dashed line marks 20% of the processor.
 - **Only your own apps:** set **My apps folder** in the settings to the folder where your apps are, and a button with a person appears above the list. It shows only the programs that run from that folder, however little they use. A script run by a program installed elsewhere, such as `node`, is not included.
-- **Search by name** in the field at the top of the table. The cross in it, or `Esc`, shows the whole list again.
+- **Search by name** in the field at the top of the table. The cross in it, or `Esc`, shows the whole list again. The total then counts only what was found; the pies still show the whole PC.
 - **A frozen program**, one that does not respond, is red, and is listed however little it uses.
 - **A red dot with a number** in the strip, after **RAM**, says how many processes are frozen. It can take about 10 seconds to appear. Click it to open the list.
 - **Stop frozen processes:** while something is frozen, a red button above the list names it. After a question it stops only the frozen processes, not the others of the same program. Unsaved work in them is lost.
@@ -160,7 +161,7 @@ Click **CPU** or **RAM** in the strip, the **chip** in the window's title bar, o
 
 ### More columns in a wide window
 
-Make the window wider, and more columns appear by themselves. The line at the bottom of the list names those that are still hidden. For the two **GPU** columns, first tick **Show GPU use** in the settings; it is off by default.
+Click the **+** at the right end of the column headings, and the window becomes just wide enough for all columns, or as wide as your screen. The **−** that is there afterwards makes it as narrow as before. You can also drag the window wider, and the columns appear one by one. The text at the bottom of the window names those that are still hidden. For the two **GPU** columns, first tick **Show GPU use** in the settings; it is off by default.
 
 ![A wide process list with four pie charts and four columns with bars: CPU, RAM, GPU and GPU RAM. A Python script uses most of the graphics processor and its memory](images/processes-gpu.png)
 
@@ -179,8 +180,8 @@ These widths are for the normal text size and a Windows scaling of 100%. Larger 
 
 *All columns, in a very wide window. Click the picture to enlarge it. Made-up programs*
 
-- **Started by** answers the question where a program came from. In the picture, the Claude session "Build the sales dashboard" runs the Python script that keeps the graphics processor busy. The column is empty if the starter has closed since, and for processes that the program started itself.
-- **The GPU rows don't add up to their pies**, because programs share graphics memory, and a GPU has parts, such as for 3D and video, that work side by side. As in Task Manager, the busiest part counts.
+- **Started by** answers the question where a program came from. In the picture, the Claude session "Build the sales dashboard" runs the Python script that keeps the graphics processor busy. **Claude** stands out in the orange of its logo, and comes first if a program was started by several others, too. The column is empty if the starter has closed since, and for processes that the program started itself.
+- **The GPU rows don't add up to their pies**, because programs share graphics memory, and a GPU has parts, such as for 3D and video, that work side by side. As in Task Manager, the busiest part counts, also in the total.
 - **On a PC without a graphics card**, **GPU RAM** is the normal RAM that the built-in graphics borrow.
 - **With GPU use shown**, a program is also listed if it uses more than 1% of the graphics processor, even if it needs little else. While the setting is off, the app doesn't read any of this.
 
@@ -197,7 +198,7 @@ Click the **chart** in the strip or in the window's title bar. It shows the toke
 - **Choose what is counted:** click a card to leave its kind out of the total and all the charts, and click it again to include it. When the app starts, all are on except **Cache read**, which is usually by far the largest number but costs much less per token. At least one stays on.
 - **By model** and **by session**, as bars in the colours of the cards. The line under the title names the kinds shown, in the same colours. A model you stopped using, or started using during these days, says so behind its name. Subagents count for their session. The 15 sessions that used most are listed, and the rest are added up in one line.
 - **By day**, as a line chart. With one kind chosen, the line has that kind's colour. The shaded end is today, which isn't over yet, so the line usually seems to fall there.
-- **By model and day**, with a line for each model: Haiku is dotted, Sonnet dashed, Opus solid and Fable thick. The newest version you used of each is blue, older ones are white (black in light colours). A dotted vertical line marks where a newer version replaced an older one.
+- **By model and day**, right below it and with each day at the same place, with a line for each model: Haiku is dotted, Sonnet dashed, Opus solid and Fable thick. The newest version you used of each is blue, older ones are white (black in light colours). A dotted vertical line marks where a newer version replaced an older one.
 
 Point at a bar or at the lines of a chart for the exact numbers.
 
