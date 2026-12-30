@@ -669,7 +669,7 @@ public partial class StatisticsView : UserControl
     }
 
     // One line of a bar chart: the name, a bar as long as its share of the biggest with a piece for each kind of tokens, and
-    // the number. The columns are the same in every bar chart, so that all bars start at the same place. A remark stands behind the name in a quieter colour. A "part" is a session below its category, which is grey.
+    // the number. The columns are the same in every bar chart, so that all bars start at the same place. A remark stands behind the name in a quieter colour. Name and number have the same colour. A "part" is a session below its category: grey, with a thin line as its bar, like one process of a program in the process list.
     private FrameworkElement Bar(string name, string about, Tokens tokens, long most, Tokens missing = default, double indent = 0, string remark = "", bool part = false)
     {
         var line = new Grid { Margin = new(0, 3, 0, 3), Background = System.Windows.Media.Brushes.Transparent };
@@ -696,7 +696,7 @@ public partial class StatisticsView : UserControl
         for (int i = 0; i < counts.Length; i++)
         {
             room.ColumnDefinitions.Add(new() { Width = new(most > 0 ? (double)counts[i] / most : 0, GridUnitType.Star), MinWidth = counts[i] > 0 ? 2 : 0 });
-            var piece = new Border { Height = 8 };
+            var piece = new Border { Height = part ? 2 : 8 };
             piece.SetResourceReference(Border.BackgroundProperty, $"Kind{i}");
             Grid.SetColumn(piece, i);
             room.Children.Add(piece);
@@ -705,7 +705,7 @@ public partial class StatisticsView : UserControl
         Grid.SetColumn(room, 1);
         line.Children.Add(room);
 
-        var number = Words(Amount(tokens.Total, missing.Total).Replace("$", ""), "SizeSmall", part ? "Rest" : "Muted");
+        var number = Words(Amount(tokens.Total, missing.Total).Replace("$", ""), "SizeSmall", part ? "Rest" : "Text");
         number.TextAlignment = TextAlignment.Right;
         Grid.SetColumn(number, 2);
         line.Children.Add(number);

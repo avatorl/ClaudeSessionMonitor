@@ -78,7 +78,7 @@ Good to know about the list:
 
 ### Switch between the views
 
-The four icons at the left of the title bar open the four views of the window. The open one is highlighted:
+The four icons at the left of the title bar open the four views of the window. The open one is highlighted, and the title beside the icons names it:
 
 | Icon | View |
 |---|---|
@@ -207,7 +207,7 @@ The numbers come from the logs Claude Code keeps on your PC. It deletes old logs
 
 This is off until you tick **AI assistance in Claude Usage** in the settings. It uses your own Claude Code and counts against your plan. It needs the command-line version, `claude.exe`; the app tells you if it can't find it. Claude is asked only when you click one of these:
 
-- **Categorize** lets Claude Haiku sort the sessions by the project they worked on, such as *Web shop development*, even if they were started in a folder that holds many projects. The view then shows a bar per category; click one to see its sessions, or switch to **By session** to see all sessions in one list. New sessions wait under **Not categorized yet** until you click again. A session keeps its category until you click **Recategorize all**.
+- **Categorize** lets Claude Haiku sort the sessions by the project they worked on, such as *Web shop development*, even if they were started in a folder that holds many projects. The view then shows a bar per category; click one to see its sessions as thin bars below it, or switch to **By session** to see all sessions in one list. New sessions wait under **Not categorized yet** until you click again. A session keeps its category until you click **Recategorize all**.
 - **$ Cost** shows dollars instead of tokens, and a table with the prices of each model below the cards. Amounts are in whole dollars; **<$1** means less than one:
 
 ![The same view in dollars: a note about the prices, the estimated cost in total, a table with the prices of each model, and the same charts](images/statistics-cost.png)

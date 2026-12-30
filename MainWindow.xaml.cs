@@ -68,6 +68,10 @@ public partial class MainWindow : Window
         InitializeComponent();
         ShowWays();
         ((FrameworkElement)Bottom.Parent).SizeChanged += BottomSizeChanged;
+        // What fits in the title bar changes with the width of the window, with the text size and with the sound button.
+        HeadingRoom.SizeChanged += (_, e) => { if (e.WidthChanged) ShowHeading(); };
+        Heading.SizeChanged += (_, _) => ShowHeading();
+        Sound.IsVisibleChanged += (_, _) => ShowHeading();
         List.ItemsSource = _rows;
         ProcessList.ItemsSource = _processes;
         Skills.Say = Say;
@@ -1255,10 +1259,10 @@ public partial class MainWindow : Window
     }
 
     // The least width: more with large text, so that buttons and headings keep their room in every view and in the settings.
-    // Never more than the screen offers.
+    // Never more than the screen offers. With 470, "Processes" just fits in the title bar beside the sound button.
     private void FitMinimumWidth()
     {
-        MinWidth = Math.Min(SystemParameters.WorkArea.Width, 460 + 24 * Math.Max(0, Settings.Current.FontSize - Settings.NormalFont));
+        MinWidth = Math.Min(SystemParameters.WorkArea.Width, 470 + 24 * Math.Max(0, Settings.Current.FontSize - Settings.NormalFont));
         // The columns depend on the text size, too.
         if (ShowsProcesses) FitColumns();
     }
@@ -1284,23 +1288,38 @@ public partial class MainWindow : Window
         Dispatcher.BeginInvoke(FitBottom, System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
-    // The title says which view is open. In a narrow window a shorter one fits beside the icons.
+    // The title says which view is open, followed by the app's name if there is room for both. If even the name of the view
+    // doesn't fit, a shorter one stands there.
     private void ShowHeading()
     {
-        bool narrow = ActualWidth > 0 && ActualWidth < 380 + 14 * Settings.Current.FontSize;
-        Heading.Text = ShowsSettings ? "Settings"
-            : ShowsProcesses ? "Processes"
-            : ShowsStatistics ? narrow ? "Usage" : "Claude Usage"
-            : ShowsSkills ? narrow ? $"{Skills.Kind}" : $"Extensions: {Skills.Kind}"
-            : narrow ? "Sessions" : Product.Name;
+        var (name, shorter) = ShowsSettings ? ("Settings", "Settings")
+            : ShowsProcesses ? ("Processes", "Processes")
+            : ShowsStatistics ? ("Claude Usage", "Usage")
+            : ShowsSkills ? ($"Extensions: {Skills.Kind}", $"{Skills.Kind}")
+            : ("Claude Code sessions", "Sessions");
+        AppName.Text = $"·  {Product.Name}";
+        // What the room holds besides the text of the title: its margins, and the sound button if there is one.
+        double room = HeadingRoom.ActualWidth - Heading.Margin.Left - Heading.Margin.Right - (Sound.Visibility == Visibility.Visible ? Sound.Width : 0);
+        // Before the window has a width, the name of the view is assumed to fit. This runs again as soon as it has one.
+        bool unknown = HeadingRoom.ActualWidth <= 0;
+        double width = WidthOf(Heading, name);
+        Heading.Text = unknown || width <= room ? name : shorter;
+        AppName.Visibility = !unknown && width + WidthOf(AppName, AppName.Text) + AppName.Margin.Right <= room ? Visibility.Visible : Visibility.Collapsed;
+
+        // How wide a text would be in the font of one of the two, rounded up. It is measured with a text that is not in the
+        // window, so that nothing in the window has to be arranged again.
+        static double WidthOf(TextBlock like, string text)
+        {
+            var sample = new TextBlock { Text = text, FontFamily = like.FontFamily, FontSize = like.FontSize, FontWeight = like.FontWeight };
+            sample.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
+            return Math.Ceiling(sample.DesiredSize.Width) + 1;
+        }
     }
 
-    // With another width, the title may have to be shorter and the bottom arranged differently.
+    // With another width, the bottom may have to be arranged differently.
     private void BottomSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (!e.WidthChanged) return;
-        ShowHeading();
-        FitBottom();
+        if (e.WidthChanged) FitBottom();
     }
 
     // Puts the buttons for closed and new sessions beside the totals, or on a line of their own above them if the window is
