@@ -11,8 +11,8 @@ namespace VitalSignsStrip;
 
 // One line: a value for each day, its colour (a name from Theme), its thickness and its pattern of dashes. It is drawn from
 // day "From" to day "To", with a gap at the days that "Unknown" names, whose value is not known. With a name, the name stands
-// to the right of the chart.
-public sealed record ChartLine(string Name, IReadOnlyList<long> Values, string Ink, double Thickness, double[] Dashes, int From, int To, IReadOnlySet<int>? Unknown = null)
+// to the right of the chart: in a list with those of the other lines, or, with "NameAtEnd", right where the line ends.
+public sealed record ChartLine(string Name, IReadOnlyList<long> Values, string Ink, double Thickness, double[] Dashes, int From, int To, IReadOnlySet<int>? Unknown = null, bool NameAtEnd = false)
 {
     // Whether the line has a value on this day.
     public bool IsThere(int day) => day >= From && day <= To && Unknown?.Contains(day) != true;
@@ -33,8 +33,10 @@ public sealed class LineChart
     private IReadOnlyList<ChartMark> _marks = [];
     private Func<long, string> _amount = n => n.ToString();
     private Func<int, string> _about = _ => "";
-    // The space kept at the top and right, and the value at the top of the grid.
-    private double _above, _right, _top = 1;
+    // The space kept at the top and right, how much of the latter this chart needs itself, and the value at the top of the grid.
+    private double _above, _right, _needed, _top = 1;
+    // The chart above or below this one, whose days stand at the same places.
+    private LineChart? _partner;
     // The parts that follow the mouse.
     private Line? _pointer;
     private Border? _note;
@@ -49,11 +51,17 @@ public sealed class LineChart
         canvas.MouseLeave += (_, _) => Point(false);
     }
 
+    // Lines up the days of two charts of the same width and period, so that a day stands at the same place in both. Each then
+    // keeps as much space at the right as the one that needs more.
+    public static void LineUp(LineChart one, LineChart other) => (one._partner, other._partner) = (other, one);
+
     // The last day is today. "amount" writes a value as text, and "about" gives the note for a day.
     public void Show(IReadOnlyList<DateOnly> days, IReadOnlyList<ChartLine> lines, IReadOnlyList<ChartMark> marks, Func<long, string> amount, Func<int, string> about)
     {
         (_days, _lines, _marks, _amount, _about) = (days, lines, marks, amount, about);
         Draw();
+        // Other names can need more or less space than before, and the other chart follows.
+        if (_partner != null && _partner._right != _right) _partner.Draw();
     }
 
     // Where a day and a value are in the chart.
@@ -69,17 +77,23 @@ public sealed class LineChart
         if (_days.Count < 2) return;
 
         // The name of a blue line is blue, too. The names need room at the right, and each mark a line of text at the top.
-        var names = _lines.Where(l => l.Name != "").Select(l => (Line: l, Text: Words(l.Name, l.Ink == "Accent" ? "AccentText" : "Text"))).ToList();
-        foreach (var (_, text) in names) text.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
+        var all = _lines.Where(l => l.Name != "").Select(l => (Line: l, Text: Words(l.Name, l.Ink == "Accent" ? "AccentText" : "Text"))).ToList();
         double row = Settings.Current.FontSize + 3;
-        _right = names.Count == 0 ? SmallestRight : Sample + 16 + names.Max(n => n.Text.DesiredSize.Width);
+        _needed = SmallestRight;
+        foreach (var (line, text) in all)
+        {
+            text.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
+            _needed = Math.Max(_needed, (line.NameAtEnd ? 16 : Sample + 16) + text.DesiredSize.Width);
+        }
+        var names = all.Where(n => !n.Line.NameAtEnd).ToList();
         // The text of a mark stands to the right of its line, so the last ones may need more room there.
         var meanings = _marks.Select(m => Words(m.Meaning, "Muted")).ToList();
         foreach (var text in meanings)
         {
             text.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
-            _right = Math.Max(_right, text.DesiredSize.Width + 8);
+            _needed = Math.Max(_needed, text.DesiredSize.Width + 8);
         }
+        _right = Math.Max(_needed, _partner?._needed ?? 0);
         // Marks are in the order of their days. One whose text would reach the next line stands a level higher than that
         // one, with a longer line. So no text covers another text or a line, however many marks there are.
         var levels = new int[_marks.Count];
@@ -163,6 +177,15 @@ public sealed class LineChart
             Style(sample, line);
             Add(sample, line.Ink);
             Place(text, left + Sample + 2, y);
+        }
+
+        // A name at the end of its line stands at the height of the last value that is known, but never over the dates below.
+        foreach (var (line, text) in all.Except(names))
+        {
+            int last = Enumerable.Range(0, _days.Count).LastOrDefault(line.IsThere, -1);
+            if (last < 0) continue;
+            double height = text.DesiredSize.Height;
+            Place(text, _canvas.ActualWidth - _right + 10, Math.Clamp(Y(line.Values[last]) - height / 2, 0, _canvas.Height - Bottom - height));
         }
 
         _pointer = new Line { Y1 = _above, Y2 = _canvas.Height - Bottom, StrokeThickness = 1, Visibility = Visibility.Hidden };

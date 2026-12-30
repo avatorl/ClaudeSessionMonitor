@@ -68,6 +68,7 @@ public partial class StatisticsView : UserControl
     {
         InitializeComponent();
         (_byDay, _byModel) = (new(Chart), new(ModelDays));
+        LineChart.LineUp(_byDay, _byModel);
         foreach (int days in Periods)
         {
             var button = new ToggleButton { Style = (Style)Resources["Card"], Content = $"{days} days", Tag = days };
@@ -730,7 +731,8 @@ public partial class StatisticsView : UserControl
         // Days on which only models without a price were used get a gap, not a zero.
         var gaps = Enumerable.Range(0, s.Days.Count).Where(day => s.Days[day].Tokens.Total == 0 && _missing?.Days[day].Tokens.Total > 0).ToHashSet();
         if (gaps.Count > 0 && !unknown) ChartNote.Inlines.Add(new Run(" Where the line is missing, the price is not known."));
-        var line = new ChartLine("", s.Days.Select(d => d.Tokens.Total).ToList(), ink, 2, [], 0, s.Days.Count - 1, gaps);
+        // The name tells it apart from the lines of the chart below, which are one model each.
+        var line = new ChartLine("All models", s.Days.Select(d => d.Tokens.Total).ToList(), ink, 2, [], 0, s.Days.Count - 1, gaps, NameAtEnd: true);
         _byDay.Show(s.Days.Select(d => d.Day).ToList(), unknown ? [] : [line], [], OnGrid, day => Parts(s.Days[day].Tokens, _missing?.Days[day].Tokens ?? default));
     }
 
