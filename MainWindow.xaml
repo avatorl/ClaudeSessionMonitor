@@ -512,16 +512,27 @@
                                     <ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" SharedSizeGroup="Time" />
                                 </Grid.ColumnDefinitions>
                                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                <!-- The dot stands in the middle between the number and the sign: 16 on either side. On the right these are the rest of
+                                     the dot's column and the margin of the sign (HostMargin). -->
                                 <Border Grid.RowSpan="2" Visibility="{Binding NumberVisibility}" Background="{DynamicResource Badge}" CornerRadius="5"
-                                        MinWidth="28" Padding="6,3" Margin="0,0,12,0" VerticalAlignment="Center">
+                                        MinWidth="28" Padding="6,3" Margin="0,0,16,0" VerticalAlignment="Center">
                                     <TextBlock Text="{Binding Number}" FontWeight="SemiBold" TextAlignment="Center" />
                                 </Border>
                                 <Ellipse Grid.RowSpan="2" Grid.Column="1" Width="11" Height="11" Fill="{Binding Dot}" Visibility="{Binding DotVisibility}" HorizontalAlignment="Left" VerticalAlignment="Center"
                                          local:Blinking.On="{Binding NeedsYou}" />
                                 <!-- Where the session runs: a terminal, the desktop app or another program. Like the number and the dot, it stands in the
-                                     middle of the two lines of text. -->
+                                     middle of the two lines of text. The sign of a terminal has the colour of the session's tab, if that has one. -->
                                 <TextBlock Grid.RowSpan="2" Grid.Column="2" Text="{Binding HostIcon}" Visibility="{Binding HostVisibility}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                           FontSize="{DynamicResource SizeTitle}" Foreground="{DynamicResource Muted}" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                           FontSize="{DynamicResource SizeTitle}" Margin="{Binding HostMargin}" VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasTabColour}" Value="True"><Setter Property="Foreground" Value="{Binding TabInk}" /></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                                 <TextBlock Grid.Column="3" Text="{Binding Title}" TextTrimming="CharacterEllipsis">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">

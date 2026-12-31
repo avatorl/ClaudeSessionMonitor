@@ -26,6 +26,14 @@ public static class Theme
     public static Brush Dot(Tone tone) => Dots[tone];
     public static Brush Ink(Tone tone) => Inks[tone];
 
+    // The colour of a terminal tab as the ink of a sign. One that could hardly be seen on the window is made lighter or darker.
+    // The two colours are those of the window itself; see "Tint" below.
+    public static Brush TabInk(TabColour tab)
+    {
+        var c = tab.VisibleOn(IsDark ? new(0x16, 0x1A, 0x21) : new(0xF3, 0xF7, 0xFC));
+        return Frozen(new SolidColorBrush(Color.FromRgb(c.R, c.G, c.B)));
+    }
+
     // The colour of the processor and memory use: orange from 75%, red from 90%, otherwise the normal text colour (nothing).
     public static Brush? UsageInk(int? percent) => percent switch
     {

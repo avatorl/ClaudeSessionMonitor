@@ -417,6 +417,9 @@ public partial class MainWindow : Window
     // Whether another view than the sessions is shown.
     private bool ShowsOther => ShowsProcesses || ShowsStatistics || ShowsSkills;
 
+    // Whether the list of sessions can be seen.
+    public bool ShowsSessions => IsVisible && WindowState != WindowState.Minimized && !ShowsOther && !ShowsSettings;
+
     // Shows the newest look at the processes, the biggest first. Rows are reused so that scrolling stays put.
     public void ShowProcesses(List<ProcessUse> processes, bool sortOnly = false, bool quick = false, Moment? taken = null, int seconds = 1)
     {
@@ -1330,7 +1333,7 @@ public partial class MainWindow : Window
             position++;
             string number = position < 10 ? position.ToString() : position == 10 ? "0" : "";
             var visible = s.Agents.Where(IsShown).ToList();
-            wanted.Add((s.SessionId, r => r.Show(s, number, browser.SignOf(s, now))));
+            wanted.Add((s.SessionId, r => r.Show(s, number, browser.SignOf(s, now), App.TabColourOf(s))));
             foreach (var a in visible) wanted.Add(($"{s.SessionId}/{a.Id}", r => r.Show(s, a, browser.SignOf(s, a, now))));
             // Agents that ended too long ago are only counted, in a line below the others. No agent has an empty name.
             if (visible.Count < s.Agents.Count)

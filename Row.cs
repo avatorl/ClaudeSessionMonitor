@@ -21,12 +21,22 @@ public sealed class Row(string key) : INotifyPropertyChanged
     public string Status { get; private set; } = "";
     public string Time { get; private set; } = "";
     public string Tip { get; private set; } = "";
-    public string Spoken => IsNote ? Title : $"{Title}, {(IsSession ? HostName + ", " : "")}{Status}, {(Browser == BrowserSign.None ? "" : BrowserText + ", ")}{Time}, {Detail}";
+    public string Spoken => IsNote ? Title : $"{Title}, {(IsSession ? HostName + ", " : "")}{(_tabColour is { } colour ? $"{colour.Name} tab, " : "")}{Status}, {(Browser == BrowserSign.None ? "" : BrowserText + ", ")}{Time}, {Detail}";
 
     // The sign that tells where a session runs, from Windows' own icon font. Agents have none.
     public string HostIcon { get; private set; } = "";
     public string HostName { get; private set; } = "";
     public Visibility HostVisibility => IsSession ? Visibility.Visible : Visibility.Collapsed;
+    // The room around the sign. In the icon font, all signs but that of the desktop app have an empty edge of about 1, so that one
+    // gets 1 more at the left. All of them then look equally far from the dot, and all names begin at the same place.
+    public Thickness HostMargin => Session.Host == SessionHost.Desktop ? new(5, 0, 9, 0) : new(4, 0, 10, 0);
+
+    // The colour of the session's terminal tab, in which the sign of a terminal is drawn. It is empty if the tab has no colour; the
+    // sign then looks like those of the other sessions.
+    private TabColour? _tabColour;
+    private bool _tabInkIsForDark;
+    public Brush? TabInk { get; private set; }
+    public bool HasTabColour => TabInk != null;
 
     // The globe: Claude has tabs open in Chrome or works there. Its colours are those of the dots, and orange blinks like the dot.
     public BrowserSign Browser { get; private set; }
@@ -62,10 +72,15 @@ public sealed class Row(string key) : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 
     // Fills the row with a session's current state.
-    public void Show(SessionInfo s, string number, BrowserSign browser)
+    public void Show(SessionInfo s, string number, BrowserSign browser, TabColour? tabColour)
     {
         Session = s;
         IsSession = true;
+        // Other signs don't stand for a terminal tab.
+        if (s.Host != SessionHost.Terminal) tabColour = null;
+        // The ink also depends on whether the window is dark or light.
+        if (tabColour != _tabColour || _tabInkIsForDark != Theme.IsDark)
+            (_tabColour, _tabInkIsForDark, TabInk) = (tabColour, Theme.IsDark, tabColour is { } c ? Theme.TabInk(c) : null);
         (Browser, BrowserUse) = (browser, s.LatestBrowserUse);
         Number = number;
         Title = s.Name;
@@ -83,7 +98,7 @@ public sealed class Row(string key) : INotifyPropertyChanged
         if (s.Activity != "") parts.Add(s.Activity);
         Detail = string.Join("  ·  ", parts);
         string orPress = number != "" ? $" (or press {number})" : "";
-        Tip = $"{s.Name}\n{s.Folder}\nStarted {s.StartedUtc.ToLocalTime():g}  ·  process {s.Pid}\n{HostName}. " +
+        Tip = $"{s.Name}\n{s.Folder}\nStarted {s.StartedUtc.ToLocalTime():g}  ·  process {s.Pid}\n{HostName}{(tabColour is { } own ? $", {own.Name} tab" : "")}. " +
               (s.Host == SessionHost.Desktop ? "Click to open it in the Claude desktop app" + orPress
                : s.TerminalWindow != IntPtr.Zero ? "Click to go to its terminal tab" + orPress
                : s.JobId != "" ? "Runs in the background. Click to show it in a terminal" + orPress
@@ -131,19 +146,19 @@ public sealed class Row(string key) : INotifyPropertyChanged
     }
 
     // Each agent stands further to the right than the one that started it, up to five levels.
-    private static Thickness AgentIndent(int depth) => new(48 + 28 * Math.Min(depth, 5), 0, 0, 0);
+    private static Thickness AgentIndent(int depth) => new(56 + 28 * Math.Min(depth, 5), 0, 0, 0);
 
     // Redraws the row, but only if something visible differs from last time. This keeps processor use low.
     // An empty name tells the window that every value may have changed.
     private void Changed()
     {
-        var now = (Title, Detail, Status, Time, Tip, Number, HostIcon, Dot, Ink, Indent, Browser);
+        var now = (Title, Detail, Status, Time, Tip, Number, HostIcon, Dot, Ink, Indent, Browser, TabInk);
         if (now.Equals(_shown)) return;
         _shown = now;
         PropertyChanged?.Invoke(this, new(string.Empty));
     }
     // The values that are on the screen now.
-    private (string, string, string, string, string, string, string, Brush, Brush, Thickness, BrowserSign) _shown;
+    private (string, string, string, string, string, string, string, Brush, Brush, Thickness, BrowserSign, Brush?) _shown;
 
     // Writes a length of time in its largest useful units, such as "48s", "3m" or "2h 5m".
     public static string Ago(TimeSpan t) =>

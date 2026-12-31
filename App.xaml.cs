@@ -27,6 +27,8 @@ public partial class App : Application
     private readonly HashSet<string> _seenErrors = [];
     private readonly CpuMeter _cpu = new();
     private readonly TerminalLocator _terminals = new();
+    // The colours of the terminal tabs, for the list of sessions.
+    private readonly TabColours _tabColours;
     private readonly ProcessMeter _processes = new();
     // Watches Claude's tabs in Chrome by itself, at its own pace.
     private BrowserWatch? _browser;
@@ -77,6 +79,9 @@ public partial class App : Application
     private string? _lastWaitingShown;
     // The colour and number in the tray icon now. It is only drawn again when they change.
     private (Drawing.Color, int)? _iconShown;
+
+    // The colours are read from the tabs that the other part finds.
+    public App() => _tabColours = new TabColours(_terminals);
 
     // Prepares everything when the app starts: settings, both views, shortcuts and the tray icon. Then the watching begins.
     protected override void OnStartup(StartupEventArgs e)
@@ -172,6 +177,9 @@ public partial class App : Application
     // The latest that is known about Claude's tabs in Chrome.
     public BrowserLook Browser => _browser?.Latest ?? BrowserLook.Empty;
 
+    // The latest that is known about the colour of a session's terminal tab.
+    public TabColour? TabColourOf(SessionInfo session) => _tabColours.Of(session);
+
     // Decides what happens after an unexpected error, wherever in the app it occurs. Each one is noted in the error log.
     private void WatchForErrors()
     {
@@ -251,7 +259,13 @@ public partial class App : Application
                 _strip!.Show(snapshot);
                 UpdateIcon(snapshot);
                 // Separate from the rest, so that a terminal that does not answer cannot delay the list.
-                if (learning.IsCompleted) learning = Task.Run(() => _terminals.LearnTabs(snapshot.Sessions));
+                // The colours of the tabs are only looked at while the list that shows them is open.
+                bool needsColours = !_locked && _window.ShowsSessions;
+                if (learning.IsCompleted) learning = Task.Run(() =>
+                {
+                    _terminals.LearnTabs(snapshot.Sessions);
+                    if (needsColours) _tabColours.Look(snapshot.Sessions);
+                });
             });
             // Every second while the process list is open, every 10 seconds behind the strip or the sessions, and not at all
             // while the app is only next to the clock or the PC is locked.

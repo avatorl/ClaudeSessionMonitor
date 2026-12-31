@@ -20,6 +20,8 @@ if (args is ["skills" or "agents" or "plugins", ..])
 }
 // "-- servers" lists the real MCP servers on this PC. It only reads.
 if (args is ["servers"]) { McpTests.ShowLive(); return 0; }
+// "-- tabs" shows the colours of the real terminal tabs for 20 seconds, and the time per look. It only reads.
+if (args is ["tabs"]) { TabTests.ShowLive(); return 0; }
 // "-- browser" shows Claude's groups of tabs in the real Chrome; "-- chrome <number>" is for a Chrome started only for a test.
 if (args is ["browser"]) { BrowserTests.ShowLive(); return 0; }
 if (args is ["chrome", var chromePid]) { BrowserTests.Drive(int.Parse(chromePid)); return 0; }
@@ -87,6 +89,7 @@ try
     McpTests.Run(root, Check);
     AuthorTests.Run(root, Check);
     BrowserTests.Run(root, Check);
+    TabTests.Run(Check);
 }
 finally
 {

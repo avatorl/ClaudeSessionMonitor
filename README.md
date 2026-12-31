@@ -69,12 +69,20 @@ The icon in front of the name shows where the session runs:
 | <img src="images/icon-desktop-app.png" width="32" alt="Screen"> | In the Claude desktop app (**Code** tab) |
 | <img src="images/icon-other-program.png" width="32" alt="Curly brackets"> | In another program, such as an editor or a script. Clicking it can't take you there |
 
+If the session's tab in Windows Terminal has a colour, the terminal icon is drawn in the same one, so you can see at a glance which tab belongs to which session. See [Tab colours](#recognise-a-session-by-the-colour-of-its-tab).
+
 Good to know about the list:
 
 - **Sessions** appear within a second or two of starting Claude, and disappear when you close them. If a session you thought was closed is still listed, it is still open somewhere, perhaps in a terminal tab behind another window. Click it to find it.
 - **Subagents** stay in the list for 10 minutes after they end. In the settings you can choose 0 to 60 minutes, or **Unlimited** to keep all of them for as long as their session is open. A grey line below the others says how many have already left the list, such as *and 4 more agents already finished*.
 - **The time on the right** shows how long a session has been in its current state, how long a running subagent has been working, or how long ago a subagent was last active.
 - **"No folder"** means that you started the session in the desktop app or in VS Code's own chat without choosing a folder. Point at the session to see the folder that was made for it.
+
+### Recognise a session by the colour of its tab
+
+Windows Terminal lets you give each tab a colour: right-click the tab and choose the colour there. The list then draws the session's terminal icon in the same colour, made a little lighter or darker if it would be hard to see on the window. Point at the session to read the name of the colour, such as *Terminal session, green tab*.
+
+It makes no difference where the colour comes from: the menu of the tab, the settings of Windows Terminal, or a script that colours tabs by itself. A new colour appears in the list after about two seconds while you are working in the terminal, otherwise within 15 seconds. A tab without a colour keeps the plain icon.
 
 ### See when Claude uses your browser
 
@@ -459,6 +467,7 @@ The two shortcuts for any program can be changed to `Ctrl+Shift+F12` and `Ctrl+S
 - **It only reads,** unless you allow one exception. The app looks at the files that Claude Code already keeps on your PC. It never changes them, except for one entry in Claude Code's settings when you [switch a skill, agent, plugin or MCP server](#see-and-switch-your-skills-agents-plugins-and-mcp-servers), which is possible only after you tick it in the settings. Otherwise it doesn't affect your running sessions. The only thing it can stop is a program that you choose to stop in the [process list](#see-what-is-using-your-pc), after you confirm.
 - **It sends nothing over the network by itself.** Your sessions stay on your PC. If you click **Check connections** in the list of MCP servers, Claude Code connects to your servers once. If you click **Categorize** or **Recategorize all** in Claude Usage, the titles of your sessions, the names of the folders they started in and worked in, and your **Category wishes** go to Anthropic. **$ Cost** sends the model names and reads one page of platform.claude.com, once a day and again when a new model appears. Only when you click a **What …?** item in the process list does it open your browser with a question that names the programs and their CPU and memory use. Set **Assistant** to **None** to remove those items.
 - **In Chrome it only looks at the row of tabs,** and only if a running session has used Chrome: the names of the tabs and groups, never the pages. It keeps none of that. Only a click on the globe changes something there: it opens Claude's tab.
+- **In Windows Terminal it only looks at the row of tabs:** their titles and their colours, never the text below. For the colours, Windows draws the upper edge of the terminal's window for the app. That picture is never saved and is gone after a few milliseconds.
 - **It doesn't use up your Claude limits by itself.** Only **Categorize**, **Recategorize all** and **$ Cost** ask Claude, through your own Claude Code.
 - **It is made to run all day,** with low processor and memory use.
 
@@ -471,6 +480,7 @@ What the app stores on your PC is listed under [Technical details](#what-the-app
 | The window is gone | Click the round icon next to the clock, or start the app again |
 | A keyboard shortcut does nothing | Another program may be using it. Choose the other pair in the settings |
 | Clicking a session shows the terminal but not the right tab | The app recognises a tab the first time it sees the session's name as the tab's title. This fails if two tabs have the same title, or if you renamed the tab before that |
+| A session doesn't show the colour of its tab | The app first has to recognise the tab, see the line above. While the terminal is minimized or in full screen, a new colour can't be seen. With your own theme for Windows Terminal that colours all tabs, the colours in the list can be wrong |
 | Clicking a session only shows a message | The session runs neither in Windows Terminal nor in the Claude desktop app, but for example in an editor. See [which terminals and shells work](#which-terminals-and-shells-work) |
 | A session is missing from the list | It may run in WSL or on another computer, which the app [can't see](#which-terminals-and-shells-work), or use another Claude folder, see [Limitations](#limitations) |
 | Clicking a desktop session opens the app but not that session | Pick the session in the app yourself, and check for updates of both apps. The link that opens a session belongs to the desktop app and may change |
@@ -497,6 +507,8 @@ If you find another problem or have an idea for a new feature, please [open an i
 While Claude Code runs, it keeps notes on your PC: which sessions are open, and what each one does. Once a second this app looks at those notes (in the `.claude` folder of your user folder) and shows what it finds. Once a day, and while Claude Usage is open, it also adds up the token numbers in the conversation logs and counts the calls of MCP servers. The list of MCP servers does that, too. The app opens all of these files for reading only. When you open the Extensions view, it also reads the headers of the skill and agent files, Claude Code's lists of plugins and, from its file `.claude.json` in your user folder, when each skill was last used, which MCP servers are set up and which of them are off in a folder. The settings of a server can contain passwords and keys. The app shows and keeps none of them: it takes only the server's name, its author if there is one, its website and its command, and uses the command only to find the running copies. What a server's tools are called and whether it could connect comes from the beginning of the newest conversation logs. Nothing else in `.claude.json` is used. While you look at the plugins, it runs Claude Code's own commands `claude plugin list` and `claude plugin details`, because only Claude Code knows its built-in plugins and the token numbers. The button **Check connections** runs `claude mcp list`. None of these commands asks Claude a question or uses tokens. When you click a session of the desktop app, it asks Windows to open that app's own link to the session (`claude://…`).
 
 If the notes say that a session has used Chrome, the app also reads the names of Chrome's tabs, through the same Windows service that screen readers use. The sign that Claude's extension puts in front of its group (⌛, 🔔 or ✅) tells what is going on, and the titles of the tabs, which are in Claude Code's notes as well, tell which session the group belongs to. This runs on a thread of its own, so a busy Chrome can't slow down the list.
+
+Windows Terminal doesn't tell other programs which colours its tabs have. So while the list of sessions is open, the app asks Windows for a picture of the row of tabs, which also works if the terminal is covered by other windows. It compares one line of points above the titles with the last look. Only if that line has changed does it ask the terminal for the places of its tabs and read their colours. A tab that is not selected is drawn paler, and the app calculates the real colour from that.
 
 The app is written in C# with .NET 10 and WPF, and uses no other packages. For the process list it asks Windows which programs are running and how much processor time and memory each has used. While the strip or the sessions are shown, it does that every 10 seconds, so that the list has values as soon as you open it. Nothing of this is measured while the app is only an icon in the tray or the PC is locked. While it is locked, the app also looks for sessions only once a minute. When the app starts as the strip, it prepares the full window out of sight, so that the first click opens it quickly.
 

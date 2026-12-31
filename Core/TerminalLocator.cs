@@ -4,6 +4,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Windows;
 using System.Windows.Automation;
 
 namespace VitalSignsStrip.Core;
@@ -78,6 +79,10 @@ public sealed class TerminalLocator
             catch (Exception) { }
         }
     }
+
+    // Windows' number for the tab a session is in, if it was found already, and a way to have it looked for again.
+    internal string? TabOf(int pid) => _tabOf.GetValueOrDefault(pid);
+    internal void ForgetTab(int pid) => _tabOf.TryRemove(pid, out _);
 
     // Whether no other session in the same window has this name. Otherwise the title of a tab doesn't tell whose it is.
     private static bool HasOwnName(SessionInfo session, IReadOnlyList<SessionInfo> sessions) =>
@@ -154,16 +159,25 @@ public sealed class TerminalLocator
         return matches.Count == 1 ? matches[0] : null;
     }
 
-    // Asks Windows' accessibility service for the tabs of a terminal window.
-    private static List<Tab> TabsOf(IntPtr window) =>
-        AutomationElement.FromHandle(window)
-            .FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TabItem))
-            .Cast<AutomationElement>()
-            .Select(t => new Tab(string.Join('.', t.GetRuntimeId()), t.Current.Name.Trim(), t))
-            .ToList();
+    // Asks Windows' accessibility service for the tabs of a terminal window. Everything about them is requested together with the
+    // tabs, because a question of its own for each value takes more than twice the processor time.
+    internal static List<Tab> TabsOf(IntPtr window)
+    {
+        var root = AutomationElement.FromHandle(window);
+        var ask = new CacheRequest();
+        foreach (var value in new[] { AutomationElement.NameProperty, AutomationElement.BoundingRectangleProperty, AutomationElement.IsOffscreenProperty, SelectionItemPattern.IsSelectedProperty })
+            ask.Add(value);
+        using (ask.Activate())
+            return root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TabItem))
+                .Cast<AutomationElement>()
+                .Select(t => new Tab(string.Join('.', t.GetRuntimeId()), t.Cached.Name.Trim(), t, t.Cached.BoundingRectangle,
+                    t.GetCachedPropertyValue(SelectionItemPattern.IsSelectedProperty) is true, t.Cached.IsOffscreen))
+                .ToList();
+    }
 
-    // One terminal tab. Id is Windows' number for it, which stays the same for as long as the tab is open.
-    private sealed record Tab(string Id, string Title, AutomationElement Element);
+    // One terminal tab. Id is Windows' number for it, which stays the same for as long as the tab is open. Bounds is its place on
+    // the screen, and IsHidden says that it is scrolled out of sight.
+    internal sealed record Tab(string Id, string Title, AutomationElement Element, Rect Bounds, bool IsSelected, bool IsHidden);
 
     // Lists a process and the processes that started it, nearest first.
     private static List<int> Ancestors(int pid)
