@@ -22,7 +22,7 @@ public static partial class DesktopApp
 
     // Whether the desktop app made this folder itself, because the user started a session without choosing one.
     // Such a folder has a long technical path that tells the user nothing.
-    public static bool IsOwnFolder(string folder) => folder.Contains(@"\scratch-workspaces\", StringComparison.OrdinalIgnoreCase);
+    public static bool IsOwnFolder(string folder) => folder.Replace('\\', '/').Contains("/scratch-workspaces/", StringComparison.OrdinalIgnoreCase);
 
     // Asks Windows to open the link, which brings the desktop app to the front. Fails with a Win32Exception if no program is
     // registered for such links. The app gives no answer, so whether it really shows the session can't be known here.

@@ -54,7 +54,7 @@ public sealed record SessionInfo(
         Host == SessionHost.Desktop && DesktopApp.IsOwnFolder(Folder) || Host == SessionHost.Other && IsCopilotChat(Folder) ? "No folder" : Folder;
 
     // Whether this is one of the folders that VS Code's own chat makes: <user folder>\.copilot\chats\<number>.
-    private static bool IsCopilotChat(string folder) => folder.Contains(@"\.copilot\chats\", StringComparison.OrdinalIgnoreCase);
+    private static bool IsCopilotChat(string folder) => folder.Replace('\\', '/').Contains("/.copilot/chats/", StringComparison.OrdinalIgnoreCase);
 }
 
 // Everything seen in one look at the PC. Problem is a plain-language message when something could not be read.

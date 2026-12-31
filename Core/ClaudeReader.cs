@@ -311,8 +311,13 @@ public sealed class ClaudeReader(string claudeFolder, Func<IReadOnlyList<int>, I
         using var _ = process;
         try
         {
-            if (!long.TryParse(expectedStart, out long expected)) return true;
-            return Math.Abs(process.StartTime.ToFileTimeUtc() - expected) < TimeSpan.FromSeconds(2).Ticks;
+            // Windows writes a file time, macOS a UTC date such as "Thu Dec 31 14:23:52 2026".
+            // shortcut: other forms (such as Linux's) are not checked, so a reused process number can keep a dead session listed.
+            DateTime expected;
+            if (OperatingSystem.IsWindows() && long.TryParse(expectedStart, out long fileTime)) expected = DateTime.FromFileTimeUtc(fileTime);
+            else if (!DateTime.TryParseExact(expectedStart, "ddd MMM d HH:mm:ss yyyy", CultureInfo.InvariantCulture,
+                DateTimeStyles.AllowWhiteSpaces | DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out expected)) return true;
+            return (process.StartTime.ToUniversalTime() - expected).Duration() < TimeSpan.FromSeconds(2);
         }
         // It ended just now.
         catch (InvalidOperationException) { return false; }

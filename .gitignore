@@ -1,8 +1,2 @@
 bin/
 obj/
-publish/
-.vs/
-*.user
-CLAUDE.md
-docs-internal/
-.claude/skills/
