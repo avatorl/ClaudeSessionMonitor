@@ -4,13 +4,13 @@
 
 Do you have Claude Code sessions scattered across multiple screens and terminal windows? It is easy to lose track of them. You think a session is still busy, but it finished its task a while ago or has been waiting for your approval behind another window all along.
 
-Vital Signs Strip is a small, free and open-source app for Windows 11. It shows every Claude Code session running on your PC, and the helpers ("subagents") each one has started, in a single list that is updated every second. It includes sessions in Windows Terminal and in the Claude desktop app. When your PC gets slow, the same window also shows [which programs are using it](#see-what-is-using-your-pc), and it can show [how many tokens you used](#see-how-many-tokens-you-use) and what they would cost. It also lists [all your skills, agents, plugins and MCP servers](#see-and-switch-your-skills-agents-plugins-and-mcp-servers), and lets you switch them on and off.
+Vital Signs Strip is a small, free and open-source app for Windows 11. It shows every Claude Code session running on your PC, and the helpers ("subagents") each one has started, in a single list that is updated every second. It includes sessions in Windows Terminal and in the Claude desktop app. When your PC gets slow, the same window also shows [which programs are using it](#see-what-is-using-your-pc), and it can show [how many tokens you used](#see-how-many-tokens-you-use), what they would cost and on which days you worked on what. It also lists [all your skills, agents, plugins and MCP servers](#see-and-switch-your-skills-agents-plugins-and-mcp-servers), and lets you switch them on and off.
 
 Until version 1.16.0, this app was called **Claude Session Monitor**.
 
 ![Vital Signs Strip collapsed to a narrow strip and expanded to a full window with four sessions and their subagents](images/collapsed-expanded.png)
 
-*Collapsed to a strip or expanded to the full window. All pictures on this page show made-up sessions.*
+*Collapsed to a strip or expanded to the full window. The icons of sessions 1 and 3 have the colours of their terminal tabs. All pictures on this page show made-up sessions.*
 
 **On this page:** [Install](#install) · [Terminals and shells](#which-terminals-and-shells-work) · [What every session is doing](#see-what-every-session-is-doing) · [Go to a session](#go-straight-to-the-right-session) · [The strip](#collapse-it-to-a-thin-strip) · [Processes](#see-what-is-using-your-pc) · [Claude Usage](#see-how-many-tokens-you-use) · [Extensions](#see-and-switch-your-skills-agents-plugins-and-mcp-servers) · [The tray icon](#check-the-tray-icon) · [Errors and limits](#notice-errors-and-usage-limits) · [New and closed sessions](#start-new-sessions-and-reopen-closed-ones) · [Sounds](#turn-session-sounds-on-and-off) · [Settings](#make-it-fit-your-desktop) · [Keyboard](#keyboard) · [Privacy](#private-and-lightweight) · [Problems](#if-something-doesnt-work) · [Technical details](#technical-details)
 
@@ -80,7 +80,7 @@ Good to know about the list:
 
 ### Recognise a session by the colour of its tab
 
-Windows Terminal lets you give each tab a colour: right-click the tab and choose the colour there. The list then draws the session's terminal icon in the same colour, made a little lighter or darker if it would be hard to see on the window. Point at the session to read the name of the colour, such as *Terminal session, green tab*.
+Windows Terminal lets you give each tab a colour: right-click the tab and choose the colour there. The list then draws the session's terminal icon in the same colour, made a little lighter or darker if it would be hard to see on the window. In the [picture at the top](#vital-signs-strip), session 1 has a teal tab and session 3 a purple one. Point at the session to read the name of the colour, such as *Terminal session, green tab*.
 
 It makes no difference where the colour comes from: the menu of the tab, the settings of Windows Terminal, or a script that colours tabs by itself. A new colour appears in the list after about two seconds while you are working in the terminal, otherwise within 15 seconds. A tab without a colour keeps the plain icon.
 
