@@ -118,6 +118,21 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- An icon in a line of the session list that can be clicked by itself. The negative margin keeps the line as high as one without it. -->
+        <Style x:Key="RowButton" TargetType="Button">
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" /><Setter Property="FontSize" Value="{DynamicResource SizeTitle}" />
+            <Setter Property="VerticalAlignment" Value="Center" /><Setter Property="Margin" Value="8,-5,-6,-5" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Back" Background="Transparent" CornerRadius="5" Padding="6,5"><ContentPresenter /></Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Background" Value="{DynamicResource Badge}" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <!-- An information icon. It explains something when it is pointed at or reached with the Tab key; a click does nothing. -->
         <Style x:Key="InfoButton" TargetType="Button">
             <Setter Property="Content" Value="&#xE946;" /><Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" /><Setter Property="FontSize" Value="{DynamicResource SizeSmall}" />
@@ -223,7 +238,7 @@
                 <StackPanel Orientation="Horizontal" Margin="12,0,0,0">
                     <Border Width="1" Background="{DynamicResource Line}" Margin="0,10,7,10" />
                     <RadioButton x:Name="ToSessions" Style="{StaticResource WayButton}" Content="&#xE8F2;" Click="ToSessionsClicked" ToolTip="Claude Code sessions (Backspace)" AutomationProperties.Name="Claude Code sessions" />
-                    <RadioButton x:Name="ToSkills" Style="{StaticResource WayButton}" Content="&#xEA86;" Click="ToSkillsClicked" ToolTip="Extensions: your skills, agents and plugins" AutomationProperties.Name="Extensions" />
+                    <RadioButton x:Name="ToSkills" Style="{StaticResource WayButton}" Content="&#xEA86;" Click="ToSkillsClicked" ToolTip="Extensions: your skills, agents, plugins and MCP servers" AutomationProperties.Name="Extensions" />
                     <RadioButton x:Name="ToStatistics" Style="{StaticResource WayButton}" Content="&#xE9D2;" Click="ToStatisticsClicked" ToolTip="Claude Usage: tokens and cost" AutomationProperties.Name="Claude Usage" />
                     <RadioButton x:Name="ToProcesses" Style="{StaticResource WayButton}" Content="&#xE950;" Click="UsageClicked" ToolTip="Processes: what uses the processor and memory" AutomationProperties.Name="Processes" />
                     <Border Width="1" Background="{DynamicResource Line}" Margin="7,10,0,10" />
@@ -335,7 +350,7 @@
                             <Grid.Resources><BooleanToVisibilityConverter x:Key="Shown" /></Grid.Resources>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition /></Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
-                                <RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition Height="Auto" /><RowDefinition />
+                                <RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition MinHeight="42" /><RowDefinition Height="Auto" /><RowDefinition />
                             </Grid.RowDefinitions>
                             <TextBlock Style="{StaticResource Label}" Text="Colours" />
                             <DockPanel Grid.Column="1">
@@ -372,19 +387,23 @@
                                 <TextBlock Text="{Binding DefaultFolder}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,12,0" />
                             </DockPanel>
                             <TextBlock Grid.Row="5" Style="{StaticResource Label}" Text="Keep ended agents" />
-                            <DockPanel Grid.Row="5" Grid.Column="1" VerticalAlignment="Center" ToolTip="How long an agent stays in the list after it has finished, stopped or failed. 0 removes it at once.">
-                                <!-- The time has no effect while all ended agents are shown, so it is greyed out then. -->
-                                <DockPanel.Style>
-                                    <Style TargetType="DockPanel">
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding ShowAllFinished}" Value="True">
-                                                <Setter Property="IsEnabled" Value="False" /><Setter Property="Opacity" Value="0.4" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </DockPanel.Style>
-                                <TextBlock DockPanel.Dock="Right" Text="{Binding KeepEndedMinutes, StringFormat={}{0} min}" MinWidth="64" TextAlignment="Right" />
-                                <Slider Maximum="{x:Static local:Settings.LongestKeepEnded}" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="5" Value="{Binding KeepEndedMinutes}" VerticalAlignment="Center" AutomationProperties.Name="Minutes to keep ended agents" />
+                            <DockPanel Grid.Row="5" Grid.Column="1" VerticalAlignment="Center">
+                                <CheckBox DockPanel.Dock="Left" Content="Unlimited" IsChecked="{Binding ShowAllFinished}" AutomationProperties.Name="Keep ended agents without a time limit"
+                                          ToolTip="Keeps all agents in the list for as long as their session is open, however long ago they ended" />
+                                <DockPanel VerticalAlignment="Center" ToolTip="How long an agent stays in the list after it has finished, stopped or failed. 0 removes it at once.">
+                                    <!-- The time has no effect while there is no limit, so it is greyed out then. -->
+                                    <DockPanel.Style>
+                                        <Style TargetType="DockPanel">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ShowAllFinished}" Value="True">
+                                                    <Setter Property="IsEnabled" Value="False" /><Setter Property="Opacity" Value="0.4" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </DockPanel.Style>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding KeepEndedMinutes, StringFormat={}{0} min}" MinWidth="64" TextAlignment="Right" />
+                                    <Slider Maximum="{x:Static local:Settings.LongestKeepEnded}" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="5" Value="{Binding KeepEndedMinutes}" VerticalAlignment="Center" AutomationProperties.Name="Minutes to keep ended agents" />
+                                </DockPanel>
                             </DockPanel>
                             <TextBlock Grid.Row="6" Style="{StaticResource Label}" Text="Small process: CPU" />
                             <DockPanel Grid.Row="6" Grid.Column="1" VerticalAlignment="Center" ToolTip="A process below this and below the memory limit counts as small in the process list">
@@ -405,9 +424,28 @@
                                 <Button x:Name="ClearMyApps" DockPanel.Dock="Right" Content="Clear" Style="{StaticResource PlainButton}" AutomationProperties.Name="Clear my apps folder" Click="ClearMyAppsClicked" />
                                 <TextBlock x:Name="MyAppsFolderText" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,12,0" />
                             </DockPanel>
+                            <!-- The name that marks the user's own extensions. The grey words go away on typing. -->
+                            <TextBlock Grid.Row="10" Style="{StaticResource Label}" Text="My author name" />
+                            <Grid Grid.Row="10" Grid.Column="1" VerticalAlignment="Center"
+                                  ToolTip="The Extensions view shows skills, agents, plugins and MCP servers as created by me if their metadata names this author">
+                                <TextBox x:Name="Author" Text="{Binding AuthorName, UpdateSourceTrigger=PropertyChanged, Delay=700}" Padding="4,3" MaxLength="100"
+                                         Background="Transparent" BorderBrush="{DynamicResource Line}" Foreground="{DynamicResource Text}" CaretBrush="{DynamicResource Text}"
+                                         FontSize="{DynamicResource SizeSmall}" AutomationProperties.Name="My author name" />
+                                <TextBlock IsHitTestVisible="False" Margin="8,4,8,4" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}"
+                                           Text="The author in your own skills">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=Author}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
                             <!-- Only with AI assistance: what the user wants of the session categories. The grey example goes away on typing. -->
-                            <TextBlock Visibility="{Binding AiAssistance, Converter={StaticResource Shown}}" Grid.Row="10" Style="{StaticResource Label}" Text="Category wishes" />
-                            <Grid Visibility="{Binding AiAssistance, Converter={StaticResource Shown}}" Grid.Row="10" Grid.Column="1" Margin="0,6,0,4"
+                            <TextBlock Visibility="{Binding AiAssistance, Converter={StaticResource Shown}}" Grid.Row="11" Style="{StaticResource Label}" Text="Category wishes" />
+                            <Grid Visibility="{Binding AiAssistance, Converter={StaticResource Shown}}" Grid.Row="11" Grid.Column="1" Margin="0,6,0,4"
                                   ToolTip="Your own wishes for naming and grouping sessions. They are sent to Claude with the titles. Then click Recategorize all in Claude Usage.">
                                 <TextBox x:Name="Hints" Text="{Binding CategoryHints, UpdateSourceTrigger=PropertyChanged, Delay=700}" AcceptsReturn="True" TextWrapping="Wrap"
                                          MinLines="2" MaxLines="6" VerticalScrollBarVisibility="Auto" Padding="4,3" MaxLength="2000"
@@ -425,15 +463,14 @@
                                     </TextBlock.Style>
                                 </TextBlock>
                             </Grid>
-                            <WrapPanel Grid.Row="11" Grid.ColumnSpan="2" Margin="0,6,0,0">
+                            <WrapPanel Grid.Row="12" Grid.ColumnSpan="2" Margin="0,6,0,0">
                                 <CheckBox Content="Start with Windows" IsChecked="{Binding StartWithWindows}" ToolTip="Opens as the small strip when you sign in" />
                                 <CheckBox Content="Always on top" IsChecked="{Binding AlwaysOnTop}" />
                                 <CheckBox Content="Keep space for the strip" IsChecked="{Binding KeepSpace}" ToolTip="Maximized and new windows start below the strip instead of behind it" />
                                 <CheckBox Content="Show GPU use" IsChecked="{Binding ShowGpu}" ToolTip="Adds the graphics processor and its memory to the process list when the window is wide enough. While this is off, they are not measured." />
                                 <CheckBox Content="AI assistance in Claude Usage" IsChecked="{Binding AiAssistance}" ToolTip="Lets the Claude Usage view ask Claude Haiku to group your sessions and to look up model prices, to show cost in dollars. Grouping sends session titles and folder names to Anthropic. It counts against your plan." />
-                                <CheckBox Content="Switch extensions on and off" IsChecked="{Binding SwitchSkills}" ToolTip="Lets you switch your own and copied skills, agents, and plugins in the Extensions view. This changes one entry in Claude Code's settings file, after keeping a copy of the file. While this is off, the view only shows them." />
+                                <CheckBox Content="Switch extensions on and off" IsChecked="{Binding SwitchSkills}" ToolTip="Lets you switch your own and copied skills, agents, plugins and MCP servers in the Extensions view. This changes one entry in Claude Code's settings file, after keeping a copy of the file. While this is off, the view only shows them." />
                                 <CheckBox Content="Collapse after switching to a session" IsChecked="{Binding CollapseAfterSwitch}" />
-                                <CheckBox Content="Show all ended agents" IsChecked="{Binding ShowAllFinished}" ToolTip="Keeps ended agents in the list for as long as their session is open" />
                             </WrapPanel>
                         </Grid>
                     </Border>
@@ -472,14 +509,14 @@
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" /><ColumnDefinition Width="22" /><ColumnDefinition Width="Auto" /><ColumnDefinition />
-                                    <ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" SharedSizeGroup="Time" />
+                                    <ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" SharedSizeGroup="Time" />
                                 </Grid.ColumnDefinitions>
                                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                                 <Border Grid.RowSpan="2" Visibility="{Binding NumberVisibility}" Background="{DynamicResource Badge}" CornerRadius="5"
                                         MinWidth="28" Padding="6,3" Margin="0,0,12,0" VerticalAlignment="Center">
                                     <TextBlock Text="{Binding Number}" FontWeight="SemiBold" TextAlignment="Center" />
                                 </Border>
-                                <Ellipse Grid.RowSpan="2" Grid.Column="1" Width="11" Height="11" Fill="{Binding Dot}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                <Ellipse Grid.RowSpan="2" Grid.Column="1" Width="11" Height="11" Fill="{Binding Dot}" Visibility="{Binding DotVisibility}" HorizontalAlignment="Left" VerticalAlignment="Center"
                                          local:Blinking.On="{Binding NeedsYou}" />
                                 <!-- Where the session runs: a terminal, the desktop app or another program. Like the number and the dot, it stands in the
                                      middle of the two lines of text. -->
@@ -493,13 +530,20 @@
                                                 <DataTrigger Binding="{Binding IsSession}" Value="True">
                                                     <Setter Property="FontSize" Value="{DynamicResource SizeTitle}" /><Setter Property="FontWeight" Value="SemiBold" />
                                                 </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsNote}" Value="True">
+                                                    <Setter Property="FontSize" Value="{DynamicResource SizeSmall}" /><Setter Property="Foreground" Value="{DynamicResource Muted}" />
+                                                </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </TextBlock.Style>
                                 </TextBlock>
-                                <TextBlock Grid.Column="4" Text="{Binding Status}" Foreground="{Binding Ink}" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" Margin="14,0,0,0" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="5" Text="{Binding Time}" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource Muted}" FontSize="{DynamicResource SizeSmall}" Margin="16,0,0,0" TextAlignment="Right" VerticalAlignment="Center" />
-                                <TextBlock Grid.Row="1" Grid.Column="3" Grid.ColumnSpan="3" Text="{Binding Detail}" Visibility="{Binding DetailVisibility}"
+                                <!-- A globe while Claude has tabs open in Chrome or works there. A click opens the tab. The keyboard has the B key for it,
+                                     because the Tab key goes past the inside of a list. -->
+                                <Button Grid.Column="4" Visibility="{Binding BrowserVisibility}" Foreground="{Binding BrowserInk}" ToolTip="{Binding BrowserTip}" AutomationProperties.Name="{Binding BrowserTip}"
+                                        Content="&#xE774;" Focusable="False" Click="BrowserClicked" Style="{StaticResource RowButton}" local:Blinking.On="{Binding BrowserNeedsYou}" />
+                                <TextBlock Grid.Column="5" Text="{Binding Status}" Foreground="{Binding Ink}" FontSize="{DynamicResource SizeSmall}" FontWeight="SemiBold" Margin="14,0,0,0" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="6" Text="{Binding Time}" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource Muted}" FontSize="{DynamicResource SizeSmall}" Margin="16,0,0,0" TextAlignment="Right" VerticalAlignment="Center" />
+                                <TextBlock Grid.Row="1" Grid.Column="3" Grid.ColumnSpan="4" Text="{Binding Detail}" Visibility="{Binding DetailVisibility}"
                                            Foreground="{DynamicResource Muted}" FontSize="{DynamicResource SizeSmall}" TextTrimming="CharacterEllipsis" />
                             </Grid>
                         </DataTemplate>

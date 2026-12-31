@@ -1,7 +1,8 @@
-// Switches skills, agents and plugins in Claude Code's settings, either the general ones or the user's own for one folder: a
-// skill by its entry under "skillOverrides", a plugin by its entry under "enabledPlugins", and an agent by a rule such as
-// "Agent(Explore)" under "permissions" > "deny". This is the only place where the app writes to a file of Claude Code, and only
-// when the user clicks (setting "Switch extensions on and off"). The files of the skills, agents and plugins are never changed.
+// Switches skills, agents, plugins and MCP servers in Claude Code's settings, either the general ones or the user's own for one
+// folder: a skill by its entry under "skillOverrides", a plugin by its entry under "enabledPlugins", an agent by a rule such as
+// "Agent(Explore)" under "permissions" > "deny", and a server by its name under "deniedMcpServers". This is the only place where the
+// app writes to a file of Claude Code, and only when the user clicks (setting "Switch extensions on and off"). The files of the
+// skills, agents and plugins, and what a server is set up with, are never changed.
 using System.IO;
 using System.Text;
 using System.Text.Json;
@@ -116,6 +117,42 @@ public static class SkillSwitch
                 int i = items.FindLastIndex(e => IsRule(e.Name));
                 if (i < 0) break;
                 changed = Cut(changed, items, i, start, deny.End);
+            }
+        }
+        return Checked(expected, changed);
+    }
+
+    // The same for an MCP server: adds an entry with its name to the list of blocked servers, or removes every entry that blocks it
+    // by its name alone. Entries about a command or an address stay as they are.
+    public static string ChangeServer(string text, string name, bool blocked)
+    {
+        if (!McpReader.CanBlock(name)) throw new JsonException($"\"{name}\" can't be used in the list of blocked servers.");
+        const string group = "deniedMcpServers";
+        static bool Names(JsonNode? rule, string name) => rule is JsonObject one && one["serverName"] is JsonValue v && v.TryGetValue(out string? given) && given == name;
+        var expected = Parse(text);
+        if (expected.ContainsKey(group) && expected[group] is not JsonArray) throw new JsonException($"\"{group}\" has an unexpected form.");
+        var rules = expected[group] as JsonArray;
+        var there = (rules ?? []).Where(r => Names(r, name)).ToList();
+        if (blocked == there.Count > 0) return text;
+
+        string changed = text, newLine = NewLine(text), added = $"{{ \"serverName\": {JsonSerializer.Serialize(name, Plain)} }}";
+        if (blocked)
+        {
+            var top = Entries(text, 0, out int start);
+            changed = Find(top, group) is { } list ? Insert(text, Entries(text, list.ValueStart, out start), start, added, "    ", "  ", newLine)
+                : Insert(text, top, start, $"\"{group}\": [{newLine}    {added}{newLine}  ]", "  ", "", newLine);
+            if (rules == null) expected[group] = rules = [];
+            rules.Add(new JsonObject { ["serverName"] = name });
+        }
+        else
+        {
+            foreach (var rule in there) rules!.Remove(rule);
+            while (Find(Entries(changed, 0, out _), group) is { } list)
+            {
+                var items = Entries(changed, list.ValueStart, out int start);
+                int i = items.FindLastIndex(e => changed[e.ValueStart] == '{' && Names(Parse(changed[e.ValueStart..e.End]), name));
+                if (i < 0) break;
+                changed = Cut(changed, items, i, start, list.End);
             }
         }
         return Checked(expected, changed);

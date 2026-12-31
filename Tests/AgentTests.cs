@@ -62,7 +62,7 @@ static class AgentTests
         var all = AgentReader.Read(home, others: [repo, other]);
         Skill Get(SkillReport from, string name) => from.Skills.FirstOrDefault(s => s.Name == name) ?? new(SkillGroup.Mine, "missing: " + name, "", "", SkillState.PluginOff, null);
         var mine = Get(all, "mine");
-        check(mine is { Group: SkillGroup.Mine, Description: "Does things", Remark: "haiku", Details: "Model: haiku\nTools: Read, Bash", State: SkillState.On, Kind: ExtensionKind.Agents }, $"agents: own one with tools below each other: {mine}");
+        check(mine is { Group: SkillGroup.Unknown, Author: "somebody", Description: "Does things", Remark: "haiku", Details: "Model: haiku\nTools: Read, Bash", State: SkillState.On, Kind: ExtensionKind.Agents }, $"agents: own one with tools below each other: {mine}");
         check(Get(all, "copied") is { Group: SkillGroup.Copied, Source: "https://a.example", State: SkillState.Off, Remark: "", Details: "Model: the same as the session\nTools: all except Write, Edit" }, "agents: copied one, blocked with the older word Task");
         check(Get(all, "unknown") is { Group: SkillGroup.Unknown, Details: "Model: the same as the session\nTools: Read, Grep" }, "agents: origin not recorded");
         check(all.Skills.Where(s => s.Name == "twin").Select(s => s.AlsoIn).Order().SequenceEqual(["twin1.md (Claude Code uses only one of them)", "twin2.md (Claude Code uses only one of them)"]), "agents: two of the same name point at each other");

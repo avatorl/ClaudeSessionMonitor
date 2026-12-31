@@ -80,6 +80,7 @@ public partial class MainWindow : Window
         Skills.KindChanged = () => { ShowHeading(); ShowSummary(); };
         // Folders that a program made up for a session without one are left out.
         Skills.OpenFolders = () => _snapshot.Sessions.Where(s => s.FolderLabel == s.Folder && s.Folder != "").Select(s => (s.Folder, s.Name)).ToList();
+        Skills.CountCalls = Statistics.CallsAsync;
         Statistics.RunningNames = () => _snapshot.Sessions.GroupBy(s => s.SessionId).ToDictionary(g => g.Key, g => g.First().Name);
         SettingsPanel.DataContext = Settings.Current;
         ShowFilter();
@@ -1320,6 +1321,8 @@ public partial class MainWindow : Window
 
         // Work out which rows should be visible, in order, and how to fill each one.
         var wanted = new List<(string Key, Action<Row> Fill)>();
+        // What is known about Chrome is only taken over here. Looking at Chrome happens elsewhere, at its own pace.
+        var (browser, now) = (App.Browser, DateTime.UtcNow);
         int position = 0;
         foreach (var s in snapshot.Sessions)
         {
@@ -1327,9 +1330,14 @@ public partial class MainWindow : Window
             position++;
             string number = position < 10 ? position.ToString() : position == 10 ? "0" : "";
             var visible = s.Agents.Where(IsShown).ToList();
-            int hidden = s.Agents.Count - visible.Count;
-            wanted.Add((s.SessionId, r => r.Show(s, hidden, number)));
-            foreach (var a in visible) wanted.Add(($"{s.SessionId}/{a.Id}", r => r.Show(s, a)));
+            wanted.Add((s.SessionId, r => r.Show(s, number, browser.SignOf(s, now))));
+            foreach (var a in visible) wanted.Add(($"{s.SessionId}/{a.Id}", r => r.Show(s, a, browser.SignOf(s, a, now))));
+            // Agents that ended too long ago are only counted, in a line below the others. No agent has an empty name.
+            if (visible.Count < s.Agents.Count)
+            {
+                var gone = s.Agents.Except(visible).ToList();
+                wanted.Add(($"{s.SessionId}/", r => r.ShowEnded(s, gone, visible.Count > 0, Settings.Current.KeepEndedMinutes)));
+            }
         }
 
         // Change the existing list to match, reusing rows so that selection and scroll position are kept.
@@ -1405,7 +1413,7 @@ public partial class MainWindow : Window
         var (name, shorter) = ShowsSettings ? ("Settings", "Settings")
             : ShowsProcesses ? ("Processes", "Processes")
             : ShowsStatistics ? ("Claude Usage", "Usage")
-            : ShowsSkills ? ($"Extensions: {Skills.Kind}", $"{Skills.Kind}")
+            : ShowsSkills ? ($"Extensions: {Skills.KindName}", Skills.KindName)
             : ("Claude Code sessions", "Sessions");
         AppName.Text = $"·  {Product.Name}";
         // What the room holds besides the text of the title: its margins, and the sound button if there is one.
@@ -1577,19 +1585,36 @@ public partial class MainWindow : Window
     // Shows which sounds are on, or hides the button if there is no plugin that makes sounds.
     public void ShowSound(SoundMode? mode) => Theme.ShowSound(Sound, mode);
 
-    // Shows a message in the bottom line for a few seconds.
+    // Shows a message in the bottom line for a few seconds. An empty one takes away the one that is there.
     public void Say(string message)
     {
         _message = message;
-        _messageUntil = Moment.Now + TimeSpan.FromSeconds(8);
+        _messageUntil = Moment.Now + TimeSpan.FromSeconds(message == "" ? 0 : 8);
         ShowSummary();
     }
 
     // A click on a row goes to its session; for an agent, that is the session it belongs to.
     private void RowClicked(object sender, MouseButtonEventArgs e)
     {
+        // The globe in the row has its own meaning; see below.
+        for (var at = e.OriginalSource as DependencyObject; at is Visual && at != sender; at = VisualTreeHelper.GetParent(at))
+            if (at is Button) return;
         if (sender is ListBoxItem { DataContext: Row row }) App.GoTo(row.Session);
     }
+
+    // The globe in a row goes to Claude's tab in Chrome.
+    private void BrowserClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: Row row } globe) GoToBrowser(row, globe);
+    }
+
+    // Goes to the tab. If it is not certain which group of tabs belongs to the session, the user chooses from a menu.
+    private void GoToBrowser(Row row, UIElement place) => App.GoToBrowser(row.Session, row.BrowserUse, groups =>
+        new ContextMenu
+        {
+            PlacementTarget = place, Placement = PlacementMode.Bottom,
+            ItemsSource = groups.Select(g => MenuEntry(g.Tabs.Count > 0 ? g.Tabs[0] : "Empty group", g.Tabs.Count > 1 ? $"and {g.Tabs.Count - 1} more" : "", () => App.ShowInBrowser(g, ""))).ToList(),
+        }.IsOpen = true);
 
     // The orange or red button above the list.
     private void AlertClicked(object sender, RoutedEventArgs e) => App.GoToWaiting();
@@ -1723,6 +1748,12 @@ public partial class MainWindow : Window
         // Otherwise it collapses the window.
         else if (e.Key == Key.Escape) App.Collapse();
         else if (e.Key == Key.Enter && List.IsKeyboardFocusWithin && List.SelectedItem is Row row) App.GoTo(row.Session);
+        // B: go to Claude's tab in Chrome, for the chosen row.
+        else if (e.Key == Key.B && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            if (List.SelectedItem is Row { Browser: not BrowserSign.None } chosen) GoToBrowser(chosen, List.ItemContainerGenerator.ContainerFromItem(chosen) as UIElement ?? List);
+            else Say("Choose a line with a globe first, using the arrow keys. B then goes to its tab in Chrome.");
+        }
         // A: go to the session that needs approval or an answer, or that was stopped by an error.
         else if (e.Key == Key.A && Keyboard.Modifiers == ModifierKeys.None) App.GoToWaiting();
         // N: start a new session.

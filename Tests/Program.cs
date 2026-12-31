@@ -7,15 +7,22 @@ using System.Text.Json;
 using VitalSignsStrip.Core;
 
 if (args is ["live"]) { ShowLive(); return 0; }
-// "-- skills" lists the real skills on this PC, to compare them with the "skill-report" skill. It only reads.
-if (args is ["skills"])
+// "-- skills" lists the real skills on this PC, to compare them with the "skill-report" skill, and "-- agents" and "-- plugins" the others.
+// A name behind it is taken as the author name of the settings. It only reads.
+if (args is ["skills" or "agents" or "plugins", ..])
 {
     var watch = Stopwatch.StartNew();
-    var real = SkillReader.Read(ClaudeReader.DefaultFolder);
+    string home = ClaudeReader.DefaultFolder;
+    var real = (args[0] switch { "agents" => AgentReader.Read(home), "plugins" => PluginReader.Read(home), _ => SkillReader.Read(home) }).ForAuthor(args.ElementAtOrDefault(1) ?? "");
     foreach (var s in real.Skills) Console.WriteLine($"{s.Group}|{s.Name}|{s.State}|{SkillReader.LastUse(s, DateTime.Now)}|{s.Source}|{s.AlsoIn}|{s.Description}");
     Console.WriteLine($"{watch.ElapsedMilliseconds} ms, built-in from {real.BuiltInFrom}. {string.Join(" ", real.Problems)}");
     return 0;
 }
+// "-- servers" lists the real MCP servers on this PC. It only reads.
+if (args is ["servers"]) { McpTests.ShowLive(); return 0; }
+// "-- browser" shows Claude's groups of tabs in the real Chrome; "-- chrome <number>" is for a Chrome started only for a test.
+if (args is ["browser"]) { BrowserTests.ShowLive(); return 0; }
+if (args is ["chrome", var chromePid]) { BrowserTests.Drive(int.Parse(chromePid)); return 0; }
 // The second copy that TestHelpers starts: it starts a helper itself, says which, and then waits to be ended by force.
 if (args is ["helper"])
 {
@@ -77,6 +84,9 @@ try
     TestSkillSwitch();
     AgentTests.Run(root, Check);
     PluginTests.Run(root, Check);
+    McpTests.Run(root, Check);
+    AuthorTests.Run(root, Check);
+    BrowserTests.Run(root, Check);
 }
 finally
 {
@@ -670,9 +680,9 @@ void TestUsageStore()
 
     // A file in an earlier form is filled again from the logs that still exist, and one that is damaged is put aside.
     string path = Path.Combine(usage, $"{today.AddDays(-60):yyyy-MM}.json");
-    File.WriteAllText(path, File.ReadAllText(path).Replace("\"Version\":1", "\"Version\":0"));
+    File.WriteAllText(path, File.ReadAllText(path).Replace("\"Version\":2", "\"Version\":0"));
     Check(new UsageStore(usage).Collected == null, "an earlier form asks for all logs");
-    Check(Look().Long.Total.Output == 165 && File.ReadAllText(path).Contains("\"Version\":1"), "renewing an earlier form loses nothing");
+    Check(Look().Long.Total.Output == 165 && File.ReadAllText(path).Contains("\"Version\":2"), "renewing an earlier form loses nothing");
     // A virus scanner or a backup can hold a file for a moment. That is waited for.
     using (var free = new ManualResetEventSlim())
     {
@@ -962,7 +972,7 @@ void TestSkills()
 
     var report = SkillReader.Read(home);
     var by = report.Skills.ToDictionary(s => s.Name);
-    Check(by["mine"] is { Group: SkillGroup.Mine, State: SkillState.NameOnly, Description: "First line and second" or "First line and second # not a remark" }, "own skill: " + by["mine"]);
+    Check(by["mine"] is { Group: SkillGroup.Unknown, Author: "somebody", State: SkillState.NameOnly, Description: "First line and second" or "First line and second # not a remark" }, "own skill: " + by["mine"]);
     Check(by["mine"].AlsoIn == "claude.ai" && by["anthropic-skills:mine"] is { Group: SkillGroup.Synced, Source: "Anthropic", AlsoIn: "your own skills" }, "a skill in two places is marked");
     Check(by["folder (other-name)"] is { Group: SkillGroup.Copied, State: SkillState.Off, Description: "With: colon and \"quotes\"" } copied && copied.Source.Contains("https://a.example") && copied.Keys.Count == 2, "copied skill with another name: " + by["folder (other-name)"]);
     Check(by["mine"].Setting == SkillState.NameOnly && by["folder (other-name)"].Setting == SkillState.Off && by["typed"].Setting == SkillState.On && by["claude"].Setting == SkillState.On, "the setting is told apart from the header");

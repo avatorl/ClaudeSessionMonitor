@@ -28,6 +28,9 @@ public partial class App : Application
     private readonly CpuMeter _cpu = new();
     private readonly TerminalLocator _terminals = new();
     private readonly ProcessMeter _processes = new();
+    // Watches Claude's tabs in Chrome by itself, at its own pace.
+    private BrowserWatch? _browser;
+    private string _browserError = "";
     // Whether the plugin that makes the sounds is there. Without it, the sound buttons are hidden.
     private bool _hasSounds;
     private bool _readingProcesses;
@@ -153,8 +156,21 @@ public partial class App : Application
         }
         else ShowWindow();
         if (Settings.Current.Problem is { } problem) Say(problem);
+        // Both of these are called on the thread that watches Chrome. The window is only told that there is something new.
+        _browser = new BrowserWatch(
+            changed: () => Dispatcher.BeginInvoke(() => { if (_window.IsVisible) _window.Refresh(); }),
+            failed: error =>
+            {
+                // The same error can come at every look; it is noted once.
+                if (_browserError == error.Message) return;
+                _browserError = error.Message;
+                Errors.Note("Looking at Claude's tabs in Chrome", error);
+            });
         _ = WatchAsync();
     }
+
+    // The latest that is known about Claude's tabs in Chrome.
+    public BrowserLook Browser => _browser?.Latest ?? BrowserLook.Empty;
 
     // Decides what happens after an unexpected error, wherever in the app it occurs. Each one is noted in the error log.
     private void WatchForErrors()
@@ -226,6 +242,8 @@ public partial class App : Application
                 var snapshot = await Task.Run(reader.Read, _stop.Token);
                 if (_stop.IsCancellationRequested) return;
                 _snapshot = snapshot;
+                // Only hands the sessions over. Chrome is looked at on a thread of its own, however long that takes.
+                _browser!.Update(snapshot.Sessions, listIsOpen: !_locked && _window!.IsVisible, stripIsOpen: !_locked && _strip!.IsVisible);
                 // Forget seen errors that are over, so that the same trouble tomorrow is pointed out again.
                 _seenErrors.IntersectWith(snapshot.Sessions.Where(s => s.State == SessionState.Stopped).Select(ErrorKey));
                 _window!.Tick();
@@ -548,6 +566,28 @@ public partial class App : Application
         bool found = await Task.Run(() => _terminals.Show(s, sessions));
         if (!found) Say("The terminal window is in front, but the right tab could not be identified. Please pick the tab yourself this time.");
         else if (Settings.Current.CollapseAfterSwitch && _window!.IsVisible) Collapse();
+    }
+
+    // Goes to the tab in Chrome that a session or agent uses. If it is not certain which group of tabs is the session's, "choose"
+    // gets those it may be.
+    public void GoToBrowser(SessionInfo s, BrowserUse? use, Action<IReadOnlyList<ChromeGroup>> choose)
+    {
+        var groups = Browser.CandidatesFor(s.SessionId);
+        if (groups.Count > 1) choose(groups);
+        else ShowInBrowser(groups.Count == 1 ? groups[0] : null, use?.Title ?? "");
+    }
+
+    // Brings a group of tabs to the front, and in it the tab with this title. Without a group, Chrome itself. Chrome can take
+    // a moment to answer, so this runs separately.
+    public async void ShowInBrowser(ChromeGroup? group, string title)
+    {
+        var names = _snapshot.Sessions.Select(s => s.Name).ToHashSet();
+        if (group != null && await Task.Run(() => ChromeTabs.Show(group, title, names)))
+        {
+            if (Settings.Current.CollapseAfterSwitch && _window!.IsVisible) Collapse();
+        }
+        else if (group != null || await Task.Run(ChromeTabs.ShowAny)) Say("Chrome is in front, but Claude's tab could not be found. It may be closed already. If not, look for the group of tabs called Claude.");
+        else Say("No window of Chrome was found. Claude's tab may be closed already, or it is in another browser.");
     }
 
     // Shows a background session: the tab that already displays it, or otherwise a new terminal window that does.

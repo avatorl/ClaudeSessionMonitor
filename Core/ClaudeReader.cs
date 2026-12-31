@@ -133,7 +133,7 @@ public sealed class ClaudeReader(string claudeFolder, Func<IReadOnlyList<int>, I
         return new(pid, id, name != "" ? name : "Unnamed session",
             cwd, state, text, activity, started, since > 0 ? FromUnix(since) : started, IntPtr.Zero,
             project == null ? [] : ReadAgents(Path.Combine(project, id, "subagents"), started), error,
-            startedBy, root.Text("hostSessionId"), JobId(root));
+            startedBy, root.Text("hostSessionId"), JobId(root), tail?.Browser);
     }
 
     // The short number of a background session. It becomes part of a command, so anything but letters and digits is refused.
@@ -192,6 +192,7 @@ public sealed class ClaudeReader(string claudeFolder, Func<IReadOnlyList<int>, I
         StopError? error = null;
         AgentState state;
         string activity = "";
+        BrowserUse? browser = null;
         if (meta.Finished && !wokenUp)
         {
             // A subagent ended by an error is marked "finished" too. Only the end of its log tells the difference.
@@ -208,12 +209,12 @@ public sealed class ClaudeReader(string claudeFolder, Func<IReadOnlyList<int>, I
                 : tail?.Interrupted == true ? AgentState.Stopped
                 : now - last > QuietAfter ? AgentState.Quiet
                 : AgentState.Running;
-            if (state == AgentState.Running) activity = tail?.Activity ?? "";
+            if (state == AgentState.Running) (activity, browser) = (tail?.Activity ?? "", tail?.Browser);
         }
         if (error != null) activity = $"{error.Title}. {Advice(error)}";
 
         string id = metaFile.Name["agent-".Length..^MetaEnding.Length];
-        return new(id, meta.ParentId, meta.Type, meta.Description, meta.Model, state, activity, started, last, meta.Depth);
+        return new(id, meta.ParentId, meta.Type, meta.Description, meta.Model, state, activity, started, last, meta.Depth, browser);
     }
 
     // Returns a subagent's description, reading the file only if it changed since the last time.

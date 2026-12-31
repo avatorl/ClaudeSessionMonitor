@@ -6,6 +6,9 @@ namespace VitalSignsStrip.Core;
 // One process: its number, and when it started. Numbers are reused, so both are needed to mean the same process later.
 public readonly record struct ProcessKey(long Id, long Started);
 
+// A process with the number of the one that started it and the memory only it uses, in bytes.
+public readonly record struct RunningProcess(long Id, long Started, long Starter, long Memory);
+
 // All processes of one program together. The processor use is empty while it is not known yet. "Hung" counts
 // those with a window that does not respond. The line for all the small ones has no list of processes.
 public sealed record ProcessUse(string Name, int Count, double? Cpu, long? Memory, int Hung, IReadOnlyList<ProcessKey> Processes, bool Listed = true)
@@ -211,6 +214,20 @@ public sealed class ProcessMeter : IDisposable
             shown.Add(use with { Listed = listed });
         }
         return shown;
+    }
+
+    // All processes as they are now, for a single look without measuring anything. Empty if Windows does not tell.
+    public static List<RunningProcess> Now()
+    {
+        using var look = new ProcessMeter();
+        var all = new List<RunningProcess>();
+        if (!look.Ask()) return all;
+        // The places of the values are explained in "Look".
+        for (IntPtr entry = look._buffer; ; entry += Marshal.ReadInt32(entry))
+        {
+            all.Add(new(Marshal.ReadInt64(entry, 80), Marshal.ReadInt64(entry, 32), Marshal.ReadInt64(entry, 88), Marshal.ReadInt64(entry, 8)));
+            if (Marshal.ReadInt32(entry) == 0) return all;
+        }
     }
 
     // The processes with a window that has not reacted for about 5 seconds, which Windows calls "Not responding".

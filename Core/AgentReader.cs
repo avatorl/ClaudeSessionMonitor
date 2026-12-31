@@ -123,13 +123,13 @@ public static class AgentReader
         foreach (string file in SkillReader.CommandsIn(Path.Combine(claudeFolder, "agents")))
         {
             var (fields, about) = SkillReader.Header(file);
-            string name = SkillReader.Value(fields, "name"), source = SkillReader.Value(about, "source");
+            string name = SkillReader.Value(fields, "name"), source = SkillReader.SourceOf(about);
             // Claude Code takes a file without a name for a note.
             if (name == "") continue;
             string wrong = name.Contains(':') ? "its name contains a colon" : SkillReader.Value(fields, "description") == "" ? "it has no description" : "";
             if (wrong != "") { problems.Add($"Claude Code ignores the agent file {file}, because {wrong}."); continue; }
-            var group = source == "" ? SkillGroup.Unknown : source.Equals("original", StringComparison.OrdinalIgnoreCase) ? SkillGroup.Mine : SkillGroup.Copied;
-            var agent = Describe(new(group, name, "", source, SkillState.On, file) { Keys = CanBlock(name) ? [name] : [] }, fields);
+            var group = source == "" ? SkillGroup.Unknown : SkillGroup.Copied;
+            var agent = Describe(new(group, name, "", source, SkillState.On, file) { Author = SkillReader.AuthorOf(fields, about), Keys = CanBlock(name) ? [name] : [] }, fields);
             agents.Add(agent);
         }
         // Claude Code uses only one of several agents of the same name, and does not say which.
@@ -145,25 +145,25 @@ public static class AgentReader
         foreach (var plugin in SkillReader.Installed(claudeFolder, here, problems, "agents"))
         {
             var off = plugin.Elsewhere ? SkillState.ProjectOnly : SkillReader.IsEnabled(enabled, plugin.Id, plugin.About) ? SkillState.On : SkillState.PluginOff;
-            foreach (var (name, file, fields) in OfPlugin(plugin))
+            foreach (var (name, file, fields, author) in OfPlugin(plugin))
             {
                 string full = $"{plugin.Prefix}:{name}";
-                agents.Add(Describe(new(SkillGroup.Plugin, full, "", plugin.Source, off, file) { Keys = off == SkillState.On && CanBlock(full) ? [full] : [], Setting = off }, fields));
+                agents.Add(Describe(new(SkillGroup.Plugin, full, "", plugin.Source, off, file) { Author = SkillReader.FirstOf(author, SkillReader.AuthorOf(plugin.About)), Keys = off == SkillState.On && CanBlock(full) ? [full] : [], Setting = off }, fields));
             }
         }
     }
 
     // The agent files of a plugin: those its description names, else all in its folder "agents".
-    internal static IEnumerable<(string Name, string File, Dictionary<string, string> Fields)> OfPlugin(PluginInstall plugin)
+    internal static IEnumerable<(string Name, string File, Dictionary<string, string> Fields, string Author)> OfPlugin(PluginInstall plugin)
     {
         var named = SkillReader.Texts(SkillReader.Field(plugin.About, "agents"));
         string home = Path.Combine(plugin.Folder, "agents");
         foreach (string file in named.Count > 0 ? named.Select(n => Path.GetFullPath(Path.Combine(plugin.Folder, n))).Where(File.Exists) : SkillReader.CommandsIn(home))
         {
-            var (fields, _) = SkillReader.Header(file);
+            var (fields, about) = SkillReader.Header(file);
             string name = SkillReader.Value(fields, "name") is { Length: > 0 } given ? given : Path.GetFileNameWithoutExtension(file);
             string inside = named.Count > 0 ? "" : Path.GetDirectoryName(Path.GetRelativePath(home, file))!.Replace('\\', ':');
-            yield return (inside == "" ? name : $"{inside}:{name}", file, fields);
+            yield return (inside == "" ? name : $"{inside}:{name}", file, fields, SkillReader.AuthorOf(fields, about));
         }
     }
 

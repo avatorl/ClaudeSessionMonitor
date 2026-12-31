@@ -133,8 +133,8 @@ public sealed class ProcessDetails
     }
 
     // Asks Windows for the command a process was started with. It only asks for the right to look at basic facts, which
-    // is refused for processes of Windows and of administrators; then the answer is empty.
-    private static string CommandOf(long id)
+    // is refused for processes of Windows and of administrators; then the answer is empty. Whoever asks must keep nothing of it.
+    internal static string CommandOf(long id)
     {
         const int basicFacts = 0x1000, commandLine = 60;
         IntPtr process = OpenProcess(basicFacts, false, (int)id);

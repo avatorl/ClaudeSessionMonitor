@@ -19,7 +19,7 @@ public sealed record StopError(string Title, string Advice, DateTime AtUtc, Date
 // One subagent (a helper that a session started for part of its work).
 public sealed record AgentInfo(
     string Id, string? ParentId, string Type, string Description, string Model,
-    AgentState State, string Activity, DateTime StartedUtc, DateTime LastActivityUtc, int Depth)
+    AgentState State, string Activity, DateTime StartedUtc, DateTime LastActivityUtc, int Depth, BrowserUse? Browser = null)
 {
     // Whether the agent still belongs in the list. One that has ended (finished, stopped or failed) stays for a while
     // after its last activity; all others always stay.
@@ -37,8 +37,11 @@ public enum SessionHost { Terminal, Desktop, Other }
 public sealed record SessionInfo(
     int Pid, string SessionId, string Name, string Folder, SessionState State, string StatusText,
     string Activity, DateTime StartedUtc, DateTime StatusSinceUtc, IntPtr TerminalWindow,
-    IReadOnlyList<AgentInfo> Agents, StopError? Error = null, string StartedBy = "", string DesktopId = "", string JobId = "")
+    IReadOnlyList<AgentInfo> Agents, StopError? Error = null, string StartedBy = "", string DesktopId = "", string JobId = "", BrowserUse? Browser = null)
 {
+    // The latest use of Chrome by the session itself or one of its agents. They share their tabs there.
+    public BrowserUse? LatestBrowserUse => Agents.Select(a => a.Browser).Append(Browser).MaxBy(b => b?.AtUtc ?? DateTime.MinValue);
+
     // Older versions of Claude Code don't say what started a session. Then a terminal window is proof enough.
     public SessionHost Host =>
         StartedBy == DesktopApp.StartedBy ? SessionHost.Desktop

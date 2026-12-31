@@ -4,7 +4,7 @@
 
 Do you have Claude Code sessions scattered across multiple screens and terminal windows? It is easy to lose track of them. You think a session is still busy, but it finished its task a while ago or has been waiting for your approval behind another window all along.
 
-Vital Signs Strip is a small, free and open-source app for Windows 11. It shows every Claude Code session running on your PC, and the helpers ("subagents") each one has started, in a single list that is updated every second. It includes sessions in Windows Terminal and in the Claude desktop app. When your PC gets slow, the same window also shows [which programs are using it](#see-what-is-using-your-pc), and it can show [how many tokens you used](#see-how-many-tokens-you-use) and what they would cost. It also lists [all your skills, agents and plugins](#see-and-switch-your-skills-agents-and-plugins), and lets you switch them on and off.
+Vital Signs Strip is a small, free and open-source app for Windows 11. It shows every Claude Code session running on your PC, and the helpers ("subagents") each one has started, in a single list that is updated every second. It includes sessions in Windows Terminal and in the Claude desktop app. When your PC gets slow, the same window also shows [which programs are using it](#see-what-is-using-your-pc), and it can show [how many tokens you used](#see-how-many-tokens-you-use) and what they would cost. It also lists [all your skills, agents, plugins and MCP servers](#see-and-switch-your-skills-agents-plugins-and-mcp-servers), and lets you switch them on and off.
 
 Until version 1.16.0, this app was called **Claude Session Monitor**.
 
@@ -12,7 +12,7 @@ Until version 1.16.0, this app was called **Claude Session Monitor**.
 
 *Collapsed to a strip or expanded to the full window. All pictures on this page show made-up sessions.*
 
-**On this page:** [Install](#install) · [Terminals and shells](#which-terminals-and-shells-work) · [What every session is doing](#see-what-every-session-is-doing) · [Go to a session](#go-straight-to-the-right-session) · [The strip](#collapse-it-to-a-thin-strip) · [Processes](#see-what-is-using-your-pc) · [Claude Usage](#see-how-many-tokens-you-use) · [Extensions](#see-and-switch-your-skills-agents-and-plugins) · [The tray icon](#check-the-tray-icon) · [Errors and limits](#notice-errors-and-usage-limits) · [New and closed sessions](#start-new-sessions-and-reopen-closed-ones) · [Sounds](#turn-session-sounds-on-and-off) · [Settings](#make-it-fit-your-desktop) · [Keyboard](#keyboard) · [Privacy](#private-and-lightweight) · [Problems](#if-something-doesnt-work) · [Technical details](#technical-details)
+**On this page:** [Install](#install) · [Terminals and shells](#which-terminals-and-shells-work) · [What every session is doing](#see-what-every-session-is-doing) · [Go to a session](#go-straight-to-the-right-session) · [The strip](#collapse-it-to-a-thin-strip) · [Processes](#see-what-is-using-your-pc) · [Claude Usage](#see-how-many-tokens-you-use) · [Extensions](#see-and-switch-your-skills-agents-plugins-and-mcp-servers) · [The tray icon](#check-the-tray-icon) · [Errors and limits](#notice-errors-and-usage-limits) · [New and closed sessions](#start-new-sessions-and-reopen-closed-ones) · [Sounds](#turn-session-sounds-on-and-off) · [Settings](#make-it-fit-your-desktop) · [Keyboard](#keyboard) · [Privacy](#private-and-lightweight) · [Problems](#if-something-doesnt-work) · [Technical details](#technical-details)
 
 ## Install
 
@@ -72,9 +72,23 @@ The icon in front of the name shows where the session runs:
 Good to know about the list:
 
 - **Sessions** appear within a second or two of starting Claude, and disappear when you close them. If a session you thought was closed is still listed, it is still open somewhere, perhaps in a terminal tab behind another window. Click it to find it.
-- **Subagents** stay in the list for 10 minutes after they end. You can choose 0 to 60 minutes in the settings, or show all of them.
+- **Subagents** stay in the list for 10 minutes after they end. In the settings you can choose 0 to 60 minutes, or **Unlimited** to keep all of them for as long as their session is open. A grey line below the others says how many have already left the list, such as *and 4 more agents already finished*.
 - **The time on the right** shows how long a session has been in its current state, how long a running subagent has been working, or how long ago a subagent was last active.
 - **"No folder"** means that you started the session in the desktop app or in VS Code's own chat without choosing a folder. Point at the session to see the folder that was made for it.
+
+### See when Claude uses your browser
+
+If you let Claude work in Chrome with the *Claude in Chrome* extension, a globe appears in the line of the session, before its state. When a subagent does the work, the globe is in the subagent's line, too, so you can see which one it is.
+
+| Globe | Meaning |
+|---|---|
+| 🟠 Orange, blinking | Claude needs your permission in Chrome |
+| 🟢 Green (session) or 🟡 yellow (subagent) | Claude is using Chrome |
+| ⚪ Grey | Claude has tabs open in Chrome, but is not using them now |
+
+Click the globe, and Claude's tab in Chrome comes to the front, even if its group is folded up or the window minimized. If the app can't tell which group of tabs belongs to the session, you choose it from a small menu.
+
+The app checks Chrome in the background, every 2 seconds while Claude is using it and otherwise every 15 seconds or not at all. The list never waits for this.
 
 ### Switch between the views
 
@@ -83,7 +97,7 @@ The four icons at the left of the title bar open the four views of the window. T
 | Icon | View |
 |---|---|
 | Speech bubbles | Your sessions |
-| Puzzle piece | [Extensions](#see-and-switch-your-skills-agents-and-plugins): your skills, agents and plugins |
+| Puzzle piece | [Extensions](#see-and-switch-your-skills-agents-plugins-and-mcp-servers): your skills, agents, plugins and MCP servers |
 | Chart | [Claude Usage](#see-how-many-tokens-you-use): tokens and cost |
 | Chip | [Processes](#see-what-is-using-your-pc): what is using your PC |
 
@@ -123,7 +137,7 @@ The dots have the same colours as in the full window, and the number next to eac
 
 The strip never changes its width by itself: when more dots appear, the text gets shorter. To make the strip wider or narrower, drag its left or right edge.
 
-The strip has up to five buttons, which light up under the mouse. The **left part** opens the sessions, the **puzzle piece** opens [Extensions](#see-and-switch-your-skills-agents-and-plugins), the **chart** opens [Claude Usage](#see-how-many-tokens-you-use), **CPU and RAM** open the [list of processes](#see-what-is-using-your-pc), and the loudspeaker switches the [sounds](#turn-session-sounds-on-and-off).
+The strip has up to five buttons, which light up under the mouse. The **left part** opens the sessions, the **puzzle piece** opens [Extensions](#see-and-switch-your-skills-agents-plugins-and-mcp-servers), the **chart** opens [Claude Usage](#see-how-many-tokens-you-use), **CPU and RAM** open the [list of processes](#see-what-is-using-your-pc), and the loudspeaker switches the [sounds](#turn-session-sounds-on-and-off).
 
 Click the strip to expand it again, or drag it to another place or monitor. `Ctrl+Alt+Home` switches between the window and the strip from any program. The window and the strip each reopen where you last left them.
 
@@ -220,24 +234,26 @@ This is off until you tick **AI assistance in Claude Usage** in the settings. It
 
 **About the dollars:** Claude Haiku reads the prices from [Anthropic's pricing page](https://platform.claude.com/docs/en/about-claude/pricing) the first time you click **$ Cost** each day, and again if you have used a model that has no price yet. They are an estimate at that day's API list prices, also for earlier use. **–** instead of an amount, or a gap in a line, means that the price isn't known, not that it was free. On a subscription plan you don't pay them. Extras such as fast mode or web searches are not counted. **Cache read** is left out until you click its card.
 
-## See and switch your skills, agents and plugins
+## See and switch your skills, agents, plugins and MCP servers
 
-Claude Code can be extended in three ways, and it is easy to lose track of what you have:
+Claude Code can be extended in four ways, and it is easy to lose track of what you have:
 
 - **Skills** are instructions that teach it a task, such as writing release notes your way.
 - **Agents** are helpers that Claude can start for a part of its work, such as proofreading a text.
 - **Plugins** are packages that can bring skills, agents and more.
+- **MCP servers** give it more tools, such as access to a database, a website or your browser. Some are programs on your PC, others run online. (MCP is short for Model Context Protocol.)
 
-Click the **puzzle piece** in the strip or in the window's title bar to see them all. The three large buttons at the top right choose what is listed:
+Click the **puzzle piece** in the strip or in the window's title bar to see them all. The four large buttons at the top right choose what is listed:
 
-![The Extensions view with skills: buttons for skills, agents and plugins, a button to choose between all projects and one folder, buttons for all skills, those on and those off, a search field, and the skills in groups by origin, each with its description, a coloured dot for when it was last used and the choice between on, name only, typed only and off](images/skills.png)
+![The Extensions view with skills: buttons for skills, agents, plugins and MCP servers, a button to choose between all projects and one folder, buttons for all skills, those on and those off, a search field, and the skills in groups by origin, each with its description, a coloured dot for when it was last used and the choice between on, name only, typed only and off](images/skills.png)
 
 *Skills grouped by where they came from. The choices at the right appear only if you allow them*
 
-- **The groups** say where something came from: created by you, copied from others, without a recorded origin, from plugins, from your claude.ai account or built into Claude Code. Plugins are grouped by the marketplace they were installed from. Click a heading to close or open its group.
+- **The groups** say where something came from: created by you, copied from others, without a recorded origin, from plugins, from your claude.ai account or built into Claude Code. Plugins of others are grouped by the marketplace they were installed from.
+- **Created by me** lists what has you as its author. For that, enter **My author name** in the settings, see [Which ones are yours](#which-ones-are-yours). Click a heading to close or open its group.
 - **All**, **On** and **Off** choose what is listed, and the search looks in names, descriptions and sources.
 - **Point at the small ⓘ** for the full description, the source and more. Right-click a line to open its folder.
-- **What the settings mean,** the larger ⓘ below the three buttons, explains On, Off and the other choices.
+- **What the settings mean,** the larger ⓘ below the four buttons, explains On, Off and the other choices.
 - **"Also in"** marks a skill that is there twice, for example your own and one from a plugin.
 
 **To switch them on and off**, first tick **Switch extensions on and off** in the settings.
@@ -284,17 +300,44 @@ Every agent can be on or off, also those of plugins and those built into Claude 
 - **The number of tokens** is what the plugin adds to every session while it is on, as Claude Code estimates it. It appears after some seconds.
 - **The built-in plugins** are parts of Claude Code itself. One of them, **Privacy**, can only be switched for all projects.
 
+### MCP servers
+
+![The Extensions view with MCP servers: each with the number of its tools, what it adds to every session, how many copies are running, a coloured dot for when it was last used and the choice between on and off](images/servers.png)
+
+*MCP servers, with their size and use. Made-up examples*
+
+- **Copies and memory:** every session starts its own copy of a server that runs on your PC. "2 running, 84 MB" says how many there are at the moment, and how much memory they use together. For a server that runs online, you see its website instead.
+- **The number of tokens** is about how much the server adds to the start of every session: the names of its tools and what it tells Claude about itself. It is an estimate. A **+** means that it is more, because Claude also gets the full descriptions of some tools from the start.
+- **The coloured dot** shows when a tool of the server was last used, with the same colours as for skills. It appears after some seconds. The ⓘ lists all tools, how often the server was used and which tools were used most.
+- **Orange words** below a name say what is wrong with a server, for example that it did not answer in the last session or needs you to sign in.
+- **Check connections** asks Claude Code to connect to every server once and to say which ones don't answer. That starts servers on your PC for a moment and contacts those online, so it happens only when you click. It doesn't check the servers built into Claude Code.
+- **On or off** counts for new sessions. Those already open keep their servers until they end. While **claude-artifacts** is off, Claude may still publish pages with another tool of its own.
+
+Servers that belong to a single project appear when you choose its folder after **Applies to**. To add a server, remove one or sign in to one, use `claude mcp` or type `/mcp` in a session.
+
+### Which ones are yours
+
+Skills, agents and plugins can name their author. Enter your name as **My author name** in the settings, exactly as it stands there, and everything by this author is listed under **Created by me**. Capital letters make no difference.
+
+| | Where the author stands |
+|---|---|
+| **Skill or agent** | At the top of its file, under `metadata`: `author: your name` |
+| **Plugin** | In its `plugin.json`, as `author`. It also counts for the skills, agents and MCP servers in the plugin, unless they name another author |
+| **MCP server** | There is no official place for it. Those in your own plugins are recognised. For others, you can add `"author": "your name"` to the server's entry in Claude Code's list by hand |
+
+What names another author or a source is listed under **Copied from others**, and what names neither under **Origin not recorded**. As long as **My author name** is empty, nothing is listed as yours. The words `source: original` have no effect.
+
 ### For all projects or only one folder
 
 The button after **Applies to**, at the top, says where the settings count. It always starts with **All projects**. Click it to choose the folder of an open session or one you used recently.
 
-- **A folder's own settings win** over those for all projects. Agents are the exception: a folder can switch more of them off, but not switch on what is off for all projects. Claude Code's `/skills` command saves its choices in the folder, too. The list says how many own settings a folder has.
-- **In a folder,** a filled choice is the folder's own, and an outlined one comes from all projects. **Reset** takes the folder's own setting away, so that the one for all projects counts again. An agent needs no **Reset**, because **On** does that.
+- **A folder's own settings win** over those for all projects. Agents and MCP servers are the exception: a folder can switch more of them off, but not switch on what is off for all projects. Claude Code's `/skills` command saves its choices in the folder, too. What you switch off with `/mcp` in a session is kept elsewhere: the app shows it, but only `/mcp` can change it. The list says how many own settings a folder has.
+- **In a folder,** a filled choice is the folder's own, and an outlined one comes from all projects. **Reset** takes the folder's own setting away, so that the one for all projects counts again. An agent or server needs no **Reset**, because **On** does that.
 - **With All projects chosen,** blue text behind a name says in which folder it is set differently, such as "off in D:\Projects\Web shop".
 - **Only sessions started in exactly that folder** use its settings, not those started in a folder inside it.
 - **If you use Git,** the app tells you when your settings in the folder could end up in a commit by accident.
 
-**Good to know:** a skill or agent counts as created by you if the metadata at the top of its file says `source: original`, and as copied if it names another source. Those that belong to a single project are not shown. The built-in skills and agents are listed as your newest sessions named them, so these groups can be incomplete or slightly out of date.
+**Good to know:** skills and agents that belong to a single project are not shown. The built-in skills, agents and servers are listed as your newest sessions named them, so these groups can be incomplete or slightly out of date.
 
 ## Check the tray icon
 
@@ -365,19 +408,19 @@ Click the gear to open the settings. They fill the window. Click the gear again,
 | **Glass** | How much of the blurred desktop shines through. 0% is solid. Windows mixes grey and a fine grain into this effect, so for a clean dark window, choose 0% |
 | **Shortcuts** | Which two [keyboard shortcuts](#keyboard) work in any program, or none |
 | **Default folder** | The folder that is always offered for a new session |
-| **Keep ended agents** | How many minutes a subagent stays in the list after it has ended |
+| **Keep ended agents** | How long a subagent stays in the list after it has ended: 0 to 60 minutes, or **Unlimited**, which keeps it for as long as its session is open |
 | **Small process: CPU** and **RAM** | Below both of these limits, a program counts as small in the [process list](#see-what-is-using-your-pc) |
 | **Assistant** | Whom the **What …?** items in the process list ask: Claude.ai, ChatGPT, Google or None |
 | **Start with Windows** | Opens the app as the strip when you sign in. You can also switch this off in Task Manager under **Startup apps**. If you move the app to another folder, tick it again |
 | **Keep space for the strip** | Reserves a band at the top of the strip's monitor, so that maximized and new windows start below the strip instead of behind it. If the strip of my ChromeMedia app is on the same monitor with the same setting, both strips share one band. With or without this setting, the two strips never cover each other. The band stays while the full window is open, and goes when you close the window with `X` |
 | **Always on top** | Keeps the window in front of other windows |
 | **My apps folder** | The folder with your own apps, for the button that lists only those. **Clear** removes the button |
+| **My author name** | Your name as it stands in the metadata of your own skills, agents and plugins. The [Extensions view](#which-ones-are-yours) then lists them under **Created by me** |
 | **AI assistance in Claude Usage** | Lets [Claude Usage](#see-how-many-tokens-you-use) ask Claude to group your sessions and to look up model prices. While it is off, nothing is sent |
 | **Show GPU use** | Adds the graphics processor and its memory to the [process list](#see-what-is-using-your-pc) in a [wide window](#more-columns-in-a-wide-window). While it is off, they are not measured |
 | **Category wishes** | Your own wishes for naming and grouping sessions in Claude Usage. Shown with AI assistance |
-| **Switch extensions on and off** | Lets you switch skills, agents and plugins in the [Extensions view](#see-and-switch-your-skills-agents-and-plugins). This changes one entry in Claude Code's settings, for all projects or for the folder you choose. While it is off, the view only shows them |
+| **Switch extensions on and off** | Lets you switch skills, agents, plugins and MCP servers in the [Extensions view](#see-and-switch-your-skills-agents-plugins-and-mcp-servers). This changes one entry in Claude Code's settings, for all projects or for the folder you choose. While it is off, the view only shows them |
 | **Collapse after switching to a session** | Collapses the window to the strip when you go to a session |
-| **Show all ended agents** | Keeps ended subagents in the list for as long as their session is open |
 
 The version number is in the top right corner of the settings. Click it to open this page in your browser.
 
@@ -397,6 +440,7 @@ The version number is in the top right corner of the settings. Click it to open 
 | `A` | Go to the session that needs you (while the window is in use) |
 | `N` | Start a new session (while the window is in use) |
 | `R` | Reopen a closed session (while the window is in use) |
+| `B` | Go to Claude's tab in Chrome, for the chosen line with a globe (while the window is in use) |
 | `Esc` | Continue a paused process list, empty the search field, close the settings, or collapse to the strip |
 | `Backspace` | Go from the process list, Claude Usage or Extensions back to the sessions, or close the settings |
 | `Tab` | Go to the next button, card or list. A frame shows where the keyboard is |
@@ -411,8 +455,9 @@ The two shortcuts for any program can be changed to `Ctrl+Shift+F12` and `Ctrl+S
 
 ## Private and lightweight
 
-- **It only reads,** unless you allow one exception. The app looks at the files that Claude Code already keeps on your PC. It never changes them, except for one entry in Claude Code's settings when you [switch a skill, agent or plugin](#see-and-switch-your-skills-agents-and-plugins), which is possible only after you tick it in the settings. Otherwise it doesn't affect your running sessions. The only thing it can stop is a program that you choose to stop in the [process list](#see-what-is-using-your-pc), after you confirm.
-- **It sends nothing over the network by itself.** Your sessions stay on your PC. If you click **Categorize** or **Recategorize all** in Claude Usage, the titles of your sessions, the names of the folders they started in and worked in, and your **Category wishes** go to Anthropic. **$ Cost** sends the model names and reads one page of platform.claude.com, once a day and again when a new model appears. Only when you click a **What …?** item in the process list does it open your browser with a question that names the programs and their CPU and memory use. Set **Assistant** to **None** to remove those items.
+- **It only reads,** unless you allow one exception. The app looks at the files that Claude Code already keeps on your PC. It never changes them, except for one entry in Claude Code's settings when you [switch a skill, agent, plugin or MCP server](#see-and-switch-your-skills-agents-plugins-and-mcp-servers), which is possible only after you tick it in the settings. Otherwise it doesn't affect your running sessions. The only thing it can stop is a program that you choose to stop in the [process list](#see-what-is-using-your-pc), after you confirm.
+- **It sends nothing over the network by itself.** Your sessions stay on your PC. If you click **Check connections** in the list of MCP servers, Claude Code connects to your servers once. If you click **Categorize** or **Recategorize all** in Claude Usage, the titles of your sessions, the names of the folders they started in and worked in, and your **Category wishes** go to Anthropic. **$ Cost** sends the model names and reads one page of platform.claude.com, once a day and again when a new model appears. Only when you click a **What …?** item in the process list does it open your browser with a question that names the programs and their CPU and memory use. Set **Assistant** to **None** to remove those items.
+- **In Chrome it only looks at the row of tabs,** and only if a running session has used Chrome: the names of the tabs and groups, never the pages. It keeps none of that. Only a click on the globe changes something there: it opens Claude's tab.
 - **It doesn't use up your Claude limits by itself.** Only **Categorize**, **Recategorize all** and **$ Cost** ask Claude, through your own Claude Code.
 - **It is made to run all day,** with low processor and memory use.
 
@@ -428,6 +473,7 @@ What the app stores on your PC is listed under [Technical details](#what-the-app
 | Clicking a session only shows a message | The session runs neither in Windows Terminal nor in the Claude desktop app, but for example in an editor. See [which terminals and shells work](#which-terminals-and-shells-work) |
 | A session is missing from the list | It may run in WSL or on another computer, which the app [can't see](#which-terminals-and-shells-work), or use another Claude folder, see [Limitations](#limitations) |
 | Clicking a desktop session opens the app but not that session | Pick the session in the app yourself, and check for updates of both apps. The link that opens a session belongs to the desktop app and may change |
+| A session uses Chrome, but a click on the globe doesn't find its tab | An update of Chrome or of the extension may have changed the names the app looks for. Look in Chrome for the group of tabs called *Claude* |
 | A program in the process list won't stop | It runs with administrator rights, or Windows needs it. Use Task Manager if you have to |
 | The strip covers something | Drag it aside, or right-click the round icon and choose **Show window**, then close the window with `X` |
 | The app says that something went wrong, or closes with a message | Start it again if it closed. The details are in `errors.log`, see [What the app stores on your PC](#what-the-app-stores-on-your-pc) |
@@ -440,13 +486,16 @@ If you find another problem or have an idea for a new feature, please [open an i
 - Claude Code sessions in WSL, in containers or virtual machines, on other computers or in the cloud are [not shown](#which-terminals-and-shells-work). Neither are ordinary chats in the Claude desktop app, only sessions from its **Code** tab.
 - The app watches one Claude folder: `.claude` in your user folder, or the one named in the environment variable `CLAUDE_CONFIG_DIR` when the app starts. Sessions that use another folder, and those of other Windows users on the same PC, are not shown.
 - The app can't warn you before you reach a usage limit. It only knows about a limit once a session has hit it.
+- The globe works with Google Chrome only, not with Edge or other browsers.
 - Claude Code's files are not an official, documented format. A future version may change them, and the app may then need an update.
 
 ## Technical details
 
 ### How it works
 
-While Claude Code runs, it keeps notes on your PC: which sessions are open, and what each one does. Once a second this app looks at those notes (in the `.claude` folder of your user folder) and shows what it finds. Once a day, and while Claude Usage is open, it also adds up the token numbers in the conversation logs. It opens all of these files for reading only. When you open the Extensions view, it also reads the headers of the skill and agent files, Claude Code's lists of plugins and, from its file `.claude.json` in your user folder, when each skill was last used. Nothing else in that file is used. While you look at the plugins, it runs Claude Code's own commands `claude plugin list` and `claude plugin details`, because only Claude Code knows its built-in plugins and the token numbers. They ask no question to Claude and use no tokens. When you click a session of the desktop app, it asks Windows to open that app's own link to the session (`claude://…`).
+While Claude Code runs, it keeps notes on your PC: which sessions are open, and what each one does. Once a second this app looks at those notes (in the `.claude` folder of your user folder) and shows what it finds. Once a day, and while Claude Usage is open, it also adds up the token numbers in the conversation logs and counts the calls of MCP servers. The list of MCP servers does that, too. The app opens all of these files for reading only. When you open the Extensions view, it also reads the headers of the skill and agent files, Claude Code's lists of plugins and, from its file `.claude.json` in your user folder, when each skill was last used, which MCP servers are set up and which of them are off in a folder. The settings of a server can contain passwords and keys. The app shows and keeps none of them: it takes only the server's name, its author if there is one, its website and its command, and uses the command only to find the running copies. What a server's tools are called and whether it could connect comes from the beginning of the newest conversation logs. Nothing else in `.claude.json` is used. While you look at the plugins, it runs Claude Code's own commands `claude plugin list` and `claude plugin details`, because only Claude Code knows its built-in plugins and the token numbers. The button **Check connections** runs `claude mcp list`. None of these commands asks Claude a question or uses tokens. When you click a session of the desktop app, it asks Windows to open that app's own link to the session (`claude://…`).
+
+If the notes say that a session has used Chrome, the app also reads the names of Chrome's tabs, through the same Windows service that screen readers use. The sign that Claude's extension puts in front of its group (⌛, 🔔 or ✅) tells what is going on, and the titles of the tabs, which are in Claude Code's notes as well, tell which session the group belongs to. This runs on a thread of its own, so a busy Chrome can't slow down the list.
 
 The app is written in C# with .NET 10 and WPF, and uses no other packages. For the process list it asks Windows which programs are running and how much processor time and memory each has used. While the strip or the sessions are shown, it does that every 10 seconds, so that the list has values as soon as you open it. Nothing of this is measured while the app is only an icon in the tray or the PC is locked. While it is locked, the app also looks for sessions only once a minute. When the app starts as the strip, it prepares the full window out of sight, so that the first click opens it quickly.
 
@@ -454,9 +503,9 @@ The app is written in C# with .NET 10 and WPF, and uses no other packages. For t
 
 - **Its settings**, with the positions and sizes of the window and the strip, your **Category wishes** and the model prices it last read, in `%APPDATA%\VitalSignsStrip\settings.json`. You can delete it while the app is closed to go back to the normal settings.
 - **The categories of your sessions**, only after you click **Categorize**, in `%APPDATA%\VitalSignsStrip\categories.json`.
-- **Your token use**, in `%APPDATA%\VitalSignsStrip\usage`, one file for each month, such as `2026-12.json`: for each day, session and model the number of messages and tokens, with the session's title, the folder it started in and the names of the project folders it worked on. Nothing you or Claude wrote is in there, though a title can hint at it. The app never deletes these files. If you delete the whole folder, it is filled again from the logs that still exist.
+- **Your token use**, in `%APPDATA%\VitalSignsStrip\usage`, one file for each month, such as `2026-12.json`: for each day, session and model the number of messages and tokens, with the session's title, the folder it started in and the names of the project folders it worked on, and for each day how often each tool of an MCP server was called. Nothing you or Claude wrote is in there, though a title can hint at it. The app never deletes these files. If you delete the whole folder, it is filled again from the logs that still exist.
 - **An error log**, only if an unexpected error occurs, in `%APPDATA%\VitalSignsStrip\errors.log`: when it was and the technical details, which can contain the names of files and folders. It holds nothing you or Claude wrote, stays below about 200 KB and is never sent anywhere. You can delete it at any time.
-- **What you switch in Extensions**, only if you ticked **Switch extensions on and off**: the entry of a skill under `skillOverrides`, of a plugin under `enabledPlugins`, or a rule such as `Agent(Explore)` under `permissions` and `deny`, in Claude Code's own `settings.json` or, for one folder, in `.claude\settings.local.json` in that folder. The rest of the file stays as it is. The file as it was before the last change is kept in `%APPDATA%\VitalSignsStrip`, as `claude-settings-before-switch.json` or, for a folder, `claude-folder-settings-before-switch.json`. It is a full copy, so if you keep passwords or keys in Claude Code's settings, they are in it, too.
+- **What you switch in Extensions**, only if you ticked **Switch extensions on and off**: the entry of a skill under `skillOverrides`, of a plugin under `enabledPlugins`, the name of an MCP server under `deniedMcpServers`, or a rule such as `Agent(Explore)` under `permissions` and `deny`, in Claude Code's own `settings.json` or, for one folder, in `.claude\settings.local.json` in that folder. The rest of the file stays as it is. The file as it was before the last change is kept in `%APPDATA%\VitalSignsStrip`, as `claude-settings-before-switch.json` or, for a folder, `claude-folder-settings-before-switch.json`. It is a full copy, so if you keep passwords or keys in Claude Code's settings, they are in it, too.
 - **A copy of a damaged settings, category or usage file**, with `.damaged` at the end of its name, so that nothing in it is lost for good.
 - **An entry in your Windows startup list**, only if you tick **Start with Windows**. Unticking removes it again. An entry that the app made under its earlier name, Claude Session Monitor, is replaced once.
 - **The sound setting of the `sound-and-toast` plugin**, the Windows user variable `CLI_SOUND`, only if you click the sound button.

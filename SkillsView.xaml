@@ -1,4 +1,4 @@
-<!-- The skills, agents or plugins of Claude Code on this PC, as chosen at the top: where each came from, what it does and whether it is on, with a switch if the user
+<!-- The skills, agents, plugins or MCP servers of Claude Code on this PC, as chosen at the top: where each came from, what it does and whether it is on, with a switch if the user
      allowed that in the settings. -->
 <UserControl x:Class="VitalSignsStrip.SkillsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -28,7 +28,7 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <!-- One of the states a skill, agent or plugin can be set to. They stand side by side in one frame, and the chosen one is filled:
+        <!-- One of the states a skill, agent, plugin or server can be set to. They stand side by side in one frame, and the chosen one is filled:
              blue, or grey for "off". -->
         <Style x:Key="Part" TargetType="ToggleButton">
             <Setter Property="Cursor" Value="Hand" /><Setter Property="local:KeyFocus.On" Value="True" /><Setter Property="FocusVisualStyle" Value="{StaticResource KeyRing}" />
@@ -56,7 +56,7 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <!-- One of the three buttons at the top. They look like the states, but larger. -->
+        <!-- One of the four buttons at the top. They look like the states, but larger. -->
         <Style x:Key="KindPart" TargetType="ToggleButton" BasedOn="{StaticResource Part}">
             <Setter Property="FontSize" Value="{DynamicResource SizeTitle}" /><Setter Property="Padding" Value="14,5" /><Setter Property="MinWidth" Value="92" /><Setter Property="HorizontalContentAlignment" Value="Center" />
         </Style>
@@ -82,7 +82,7 @@
                 </DockPanel>
             </Button>
         </DataTemplate>
-        <!-- A skill, agent or plugin: its name and source above what it does, and at the right its state and, if allowed, the choice of its setting. -->
+        <!-- A skill, agent, plugin or server: its name and source above what it does, and at the right its state and, if allowed, the choice of its setting. -->
         <DataTemplate DataType="{x:Type local:SkillRow}">
             <local:ProcessLine Background="Transparent" Focusable="True" FocusVisualStyle="{StaticResource KeyRing}"
                                AutomationProperties.Name="{Binding Spoken}" AutomationProperties.HelpText="{Binding Tip}" KeyDown="RowKeyPressed" ContextMenuOpening="RowMenuAsked" MouseRightButtonUp="RowRightClicked">
@@ -95,10 +95,11 @@
                         <TextBlock x:Name="NameLine" TextTrimming="CharacterEllipsis">
                             <Run Text="{Binding Name, Mode=OneTime}" /><Run Text="{Binding Remark, Mode=OneWay}" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" /><Run Text="{Binding Source, Mode=OneTime}" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" /><Run Text="{Binding Elsewhere, Mode=OneWay}" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource AccentText}" />
                         </TextBlock>
-                        <TextBlock Text="{Binding Description, Mode=OneTime}" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" />
+                        <!-- What is wrong comes first, so that it can be read in a narrow window, too. -->
+                        <TextBlock TextTrimming="CharacterEllipsis" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}"><Run Text="{Binding Problem, Mode=OneWay}" Foreground="{DynamicResource Trouble}" /><Run Text="{Binding AfterProblem, Mode=OneWay}" /></TextBlock>
                     </StackPanel>
                     <TextBlock Grid.Column="2" Text="{Binding StateBeside}" Margin="16,0,0,0" VerticalAlignment="Center" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" />
-                    <!-- How long ago a skill was used, from green to yellow, and red after 30 days. The room around the dot also catches the mouse. -->
+                    <!-- How long ago a skill or server was used, from green to yellow, and red after 30 days. The room around the dot also catches the mouse. -->
                     <Border Grid.Column="3" Background="Transparent" Padding="7" Margin="5,0,-3,0" VerticalAlignment="Center" Visibility="{Binding HasUse, Converter={StaticResource Shown}}"
                             ToolTip="{Binding LastUse}" ToolTipService.InitialShowDelay="200">
                         <Ellipse Width="10" Height="10" Fill="{Binding UseDot}" />
@@ -131,13 +132,14 @@
                     <ToggleButton x:Name="ShowSkills" Style="{StaticResource KindPart}" Content="Skills" Tag="{x:Static core:ExtensionKind.Skills}" IsChecked="True" Click="KindClicked" ToolTip="Instructions that Claude follows for a kind of task" />
                     <ToggleButton x:Name="ShowAgents" Style="{StaticResource KindPart}" Content="Agents" Tag="{x:Static core:ExtensionKind.Agents}" Click="KindClicked" ToolTip="Helpers that Claude can start for a part of its work" />
                     <ToggleButton x:Name="ShowPlugins" Style="{StaticResource KindPart}" Content="Plugins" Tag="{x:Static core:ExtensionKind.Plugins}" Click="KindClicked" ToolTip="Packages that can bring skills, agents and more" />
+                    <ToggleButton x:Name="ShowServers" Style="{StaticResource KindPart}" Content="MCP" Tag="{x:Static core:ExtensionKind.Servers}" Click="KindClicked" ToolTip="Servers that give Claude more tools, on this PC or online" AutomationProperties.Name="MCP servers" />
                 </StackPanel>
             </Border>
             <TextBlock Text="Applies to" VerticalAlignment="Center" Margin="0,0,10,0" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" />
             <Button x:Name="Place" HorizontalAlignment="Left" VerticalAlignment="Center" Style="{DynamicResource PlainButton}" Click="PlaceClicked"
                     ToolTip="Choose all projects, or a folder of an open or recent session" AutomationProperties.Name="Applies to" />
         </DockPanel>
-        <!-- The totals, the choice of what is listed, and the search. At the right, below the three buttons, what the settings mean. -->
+        <!-- The totals, the choice of what is listed, and the search. At the right, below the four buttons, what the settings mean. -->
         <DockPanel DockPanel.Dock="Top" Margin="18,12,18,4">
         <!-- A button only so that the Tab key reaches it, which shows the note as well. A click does nothing more. -->
         <Button x:Name="Meaning" DockPanel.Dock="Right" VerticalAlignment="Top" Margin="0,4,0,0" Cursor="Help" local:KeyFocus.On="True" FocusVisualStyle="{StaticResource KeyRing}"
@@ -156,14 +158,16 @@
                 <ToggleButton x:Name="ShowOn" Tag="On" Style="{StaticResource Card}" Click="FilterClicked" />
                 <ToggleButton x:Name="ShowOff" Tag="Off" Style="{StaticResource Card}" Click="FilterClicked" />
             </StackPanel>
-            <Border Background="{DynamicResource Badge}" CornerRadius="4" Width="200" Margin="0,0,12,6">
+            <Border Background="{DynamicResource Badge}" CornerRadius="4" Width="170" Margin="0,0,12,6">
                 <Grid>
                     <TextBlock x:Name="SearchHint" Text="Search" IsHitTestVisible="False" Margin="8,0" VerticalAlignment="Center" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" />
                     <TextBox x:Name="Search" Background="Transparent" BorderThickness="0" Padding="4,2" VerticalContentAlignment="Center" FontSize="{DynamicResource SizeSmall}"
                              Foreground="{DynamicResource Text}" CaretBrush="{DynamicResource Text}" TextChanged="SearchChanged" ToolTip="Finds words in the name, the description and the source. Esc empties the field." AutomationProperties.Name="Search" />
                 </Grid>
             </Border>
-            <Button Content="Refresh" Margin="0,0,0,6" VerticalAlignment="Center" Style="{DynamicResource PlainButton}" Click="RefreshClicked" ToolTip="Look for changes" />
+            <Button Content="Refresh" Margin="0,0,12,6" VerticalAlignment="Center" Style="{DynamicResource PlainButton}" Click="RefreshClicked" ToolTip="Look for changes" />
+            <Button x:Name="CheckServers" Content="Check connections" Margin="0,0,0,6" VerticalAlignment="Center" Style="{DynamicResource PlainButton}" Click="CheckClicked" Visibility="Collapsed"
+                    ToolTip="Claude Code connects to every server for a moment and says which ones don't answer. That starts servers on this PC and contacts those online. It uses no tokens." />
         </WrapPanel>
         </DockPanel>
         <TextBlock x:Name="Note" DockPanel.Dock="Top" Margin="18,0,18,4" TextWrapping="Wrap" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" Visibility="Collapsed" />

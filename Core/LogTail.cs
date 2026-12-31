@@ -3,10 +3,11 @@
 using System.Buffers;
 using System.IO;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace VitalSignsStrip.Core;
 
-public sealed class LogTail(string path, bool isSubagentLog, int firstRead = LogTail.NormalFirstRead)
+public sealed partial class LogTail(string path, bool isSubagentLog, int firstRead = LogTail.NormalFirstRead)
 {
     // How many bytes at the end of a log are read at first, and the most that is read in one go after that.
     public const int NormalFirstRead = 1024 * 1024;
@@ -30,6 +31,18 @@ public sealed class LogTail(string path, bool isSubagentLog, int firstRead = Log
 
     // True while Claude has an open question or a plan waiting for the user's answer.
     public bool AsksUser => _pending.Values.Any(p => p.Tool is "AskUserQuestion" or "ExitPlanMode");
+
+    // The latest use of Chrome in this log, or nothing if there was none.
+    public BrowserUse? Browser
+    {
+        get
+        {
+            bool running = _pending.Values.Any(p => IsBrowserTool(p.Tool));
+            if (_browser != null && _browser.IsRunning != running) _browser = _browser with { IsRunning = running };
+            return _browser;
+        }
+    }
+    private BrowserUse? _browser;
 
     // Reads whatever was added since the last call and updates the properties above. Returns false if there is no log.
     public bool Update()
@@ -82,6 +95,7 @@ public sealed class LogTail(string path, bool isSubagentLog, int firstRead = Log
         Activity = "";
         Interrupted = false;
         Error = null;
+        _browser = null;
     }
 
     // Interprets one log line. Lines that are not conversation messages, or cannot be understood, are ignored.
@@ -100,7 +114,7 @@ public sealed class LogTail(string path, bool isSubagentLog, int firstRead = Log
             if (!message.TryGetProperty("content", out var content)) return;
 
             if (type == "assistant") ReadAssistant(root, message, content);
-            else ReadUser(content);
+            else ReadUser(root, content);
         }
         // Not a line this app understands, or one with an impossible value; the next one may be fine.
         catch (Exception e) when (e is JsonException or InvalidOperationException or ArgumentException) { }
@@ -133,6 +147,7 @@ public sealed class LogTail(string path, bool isSubagentLog, int firstRead = Log
                 case "tool_use":
                     string id = block.Text("id"), tool = block.Text("name");
                     _pending.TryAdd(id, (tool, Describe(tool, block)));
+                    if (IsBrowserTool(tool)) NoteBrowserStep(root, block);
                     break;
                 case "text":
                     Activity = "Writing a reply";
@@ -152,7 +167,7 @@ public sealed class LogTail(string path, bool isSubagentLog, int firstRead = Log
     }
 
     // Input to Claude: either results of tools it started, or a new message or interruption from the user.
-    private void ReadUser(JsonElement content)
+    private void ReadUser(JsonElement root, JsonElement content)
     {
         Interrupted = false;
         Error = null;
@@ -161,17 +176,72 @@ public sealed class LogTail(string path, bool isSubagentLog, int firstRead = Log
             foreach (var block in content.EnumerateArray())
             {
                 if (block.ValueKind != JsonValueKind.Object) continue;
-                if (block.Text("type") == "tool_result") _pending.Remove(block.Text("tool_use_id"));
+                if (block.Text("type") == "tool_result")
+                {
+                    if (_pending.Remove(block.Text("tool_use_id"), out var call) && IsBrowserTool(call.Tool)) NoteBrowserResult(root, block);
+                }
                 else if (block.Text("type") == "text") NoteText(block.Text("text"));
             }
         if (!Interrupted) Activity = "Thinking";
         ShowPending();
     }
 
+    // The tools of the browser extension Claude in Chrome all have names that begin like this.
+    private static bool IsBrowserTool(string tool) => tool.StartsWith("mcp__claude-in-chrome__", StringComparison.Ordinal);
+
+    // Claude starts a step in Chrome. Most steps name the tab; a series of steps ("actions") names it in each of them.
+    private void NoteBrowserStep(JsonElement root, JsonElement block)
+    {
+        long tab = 0;
+        if (block.TryGetProperty("input", out var input) && input.ValueKind == JsonValueKind.Object)
+        {
+            tab = input.Number("tabId");
+            if (tab == 0 && input.TryGetProperty("actions", out var actions) && actions.ValueKind == JsonValueKind.Array)
+                foreach (var action in actions.EnumerateArray())
+                    if (action.ValueKind == JsonValueKind.Object && action.TryGetProperty("input", out var step) && step.Number("tabId") is > 0 and var named) tab = named;
+        }
+        var known = _browser ?? BrowserUse.None;
+        _browser = known with { AtUtc = TimeOf(root), TabId = tab != 0 ? tab : known.TabId };
+    }
+
+    // Chrome answered. With most answers comes a list of the tabs that Claude has there, with their numbers and titles:
+    //   Tab Context:
+    //   - Executed on tabId: 12
+    //   - Available tabs:
+    //     • tabId 12: "Title of the page" (https://...)
+    // Only a text that begins like this counts, because other answers hold the text of web pages, which can say anything.
+    private void NoteBrowserResult(JsonElement root, JsonElement block)
+    {
+        var use = (_browser ?? BrowserUse.None) with { AtUtc = TimeOf(root) };
+        if (block.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Array)
+            foreach (var part in content.EnumerateArray())
+            {
+                string text = part.Text("text").TrimStart();
+                if (text.StartsWith("{\"availableTabs\"", StringComparison.Ordinal) && GroupNumber().Match(text) is { Success: true } group
+                    && long.TryParse(group.Groups[1].Value, out long number)) use = use with { GroupNumber = number };
+                if (!text.StartsWith("Tab Context:", StringComparison.Ordinal)) continue;
+                var tabs = new Dictionary<long, string>();
+                foreach (Match tab in TabLine().Matches(text))
+                    if (long.TryParse(tab.Groups[1].Value, out long id)) tabs[id] = tab.Groups[2].Value.Trim();
+                use = use with { Tabs = tabs };
+                if (TabUsed().Match(text) is { Success: true } used && long.TryParse(used.Groups[1].Value, out long at)) use = use with { TabId = at };
+            }
+        _browser = use;
+    }
+
+    // The patterns for the lines described above.
+    [GeneratedRegex(@"^\s*• tabId (\d+): ""(.*)"" \(", RegexOptions.Multiline)] private static partial Regex TabLine();
+    [GeneratedRegex(@"^- Executed on tabId: (\d+)", RegexOptions.Multiline)] private static partial Regex TabUsed();
+    [GeneratedRegex(@"""tabGroupId"":\s*(\d+)", RegexOptions.RightToLeft)] private static partial Regex GroupNumber();
+
+    // When a line was written. One without a time counts as written now.
+    private static DateTime TimeOf(JsonElement root) =>
+        DateTimeOffset.TryParse(root.Text("timestamp"), out var time) ? time.UtcDateTime : DateTime.UtcNow;
+
     // Turns a recorded error into a short title and plain advice.
     private static StopError ReadError(JsonElement root, JsonElement content)
     {
-        var at = DateTimeOffset.TryParse(root.Text("timestamp"), out var time) ? time.UtcDateTime : DateTime.UtcNow;
+        var at = TimeOf(root);
         string kind = root.Text("error");
 
         // A usage limit of the Claude plan. The record says which one, and when it ends (in seconds since 1970).
@@ -223,6 +293,8 @@ public sealed class LogTail(string path, bool isSubagentLog, int firstRead = Log
     {
         if (tool == "AskUserQuestion") return "Asking you a question";
         if (tool == "ExitPlanMode") return "Waiting for you to approve a plan";
+        // The names of these tools are long and technical, and most steps take only a moment.
+        if (IsBrowserTool(tool)) return "Working in Chrome";
         string detail = "";
         if (block.TryGetProperty("input", out var input) && input.ValueKind == JsonValueKind.Object)
             foreach (string key in (string[])["description", "file_path", "command", "pattern", "query", "url", "skill"])

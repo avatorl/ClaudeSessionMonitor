@@ -1,4 +1,4 @@
-// Keeps the token numbers of every day in the app's own folder, one file per calendar month, because Claude Code deletes
+// Keeps the token numbers of every day, and how often tools of MCP servers were called, in the app's own folder, one file per calendar month, because Claude Code deletes
 // its logs after some weeks. Only numbers, dates, model names, session titles and folder names are kept, never what was
 // written. Nothing is ever deleted from these files.
 using System.IO;
@@ -14,24 +14,29 @@ public sealed record UseRow(DateOnly Day, string Session, string Model, long Ove
     [JsonIgnore] public Tokens Tokens => new(Input, Output, Write5m + Write1h, Read);
 }
 
+// How often one tool of an MCP server was called on one day, in all sessions. "Tool" is its full name, "mcp__server__tool".
+public sealed record CallRow(DateOnly Day, string Tool, int Calls);
+
 // A session's title, the folder it started in, and the project folders whose files it worked on most.
 public sealed record SessionAbout(string Title, string Folder, IReadOnlyList<string> WorkedIn);
 
-// One file. "Collected" is the day on which the logs were last read: every day before it is complete.
-public sealed record UsageMonth(int Version, DateOnly? Collected, Dictionary<string, SessionAbout> Sessions, List<UseRow> Use);
+// One file. "Collected" is the day on which the logs were last read: every day before it is complete. "Calls" is missing in files of
+// an earlier form.
+public sealed record UsageMonth(int Version, DateOnly? Collected, Dictionary<string, SessionAbout> Sessions, List<UseRow> Use, List<CallRow>? Calls = null);
 
 // All days that were ever noted. They are read once and kept in memory; what is new is merged in and saved.
 public sealed class UsageStore
 {
     // The form of the files. Raise it when more is to be kept from the logs: then all logs that still exist are read again
-    // and the days they cover are filled anew, while older days stay as they are.
-    public const int Version = 1;
+    // and the days they cover are filled anew, while older days stay as they are. 2: the calls of MCP servers.
+    public const int Version = 2;
 
     // Message sizes in tokens at which prices are known to change.
     public static readonly long[] Sizes = [100_000, 200_000, 500_000];
 
     private readonly string _folder;
     private readonly SortedDictionary<DateOnly, List<UseRow>> _days = [];
+    private readonly SortedDictionary<DateOnly, List<CallRow>> _calls = [];
     private readonly Dictionary<string, SessionAbout> _sessions = [];
     // The months whose files are out of date, and those still in an earlier form.
     private readonly HashSet<string> _changed = [], _outdated = [];
@@ -70,6 +75,7 @@ public sealed class UsageStore
                 if (!_days.TryGetValue(row.Day, out var rows)) _days[row.Day] = rows = [];
                 rows.Add(row);
             }
+            foreach (var day in (month.Calls ?? []).GroupBy(c => c.Day)) _calls[day.Key] = day.ToList();
             foreach (var (id, about) in month.Sessions) _sessions[id] = about;
             if (month.Version < Version)
             {
@@ -88,10 +94,15 @@ public sealed class UsageStore
     public IEnumerable<UseRow> Between(DateOnly first, DateOnly last) =>
         _days.Where(d => d.Key >= first && d.Key <= last).SelectMany(d => d.Value);
 
+    // The first day on which a tool of an MCP server was called, and all calls from one day to another, both included.
+    public DateOnly? FirstCall => _calls.Count == 0 ? null : _calls.Keys.First();
+    public IEnumerable<CallRow> CallsBetween(DateOnly first, DateOnly last) =>
+        _calls.Where(d => d.Key >= first && d.Key <= last).SelectMany(d => d.Value);
+
     // Takes in what the logs say. A day is replaced as a whole, and only if the logs know of more than was kept: when Claude
     // Code has deleted some of a day's logs, the rest adds up to less, and the kept numbers stay. Replacing whole days also
-    // means that nothing counts twice. "complete" says that every log needed was read.
-    public void Merge(IEnumerable<UseRow> read, IReadOnlyDictionary<string, SessionAbout> about, DateOnly today, bool complete)
+    // means that nothing counts twice. The same goes for the calls. "complete" says that every log needed was read.
+    public void Merge(IEnumerable<UseRow> read, IEnumerable<CallRow> calls, IReadOnlyDictionary<string, SessionAbout> about, DateOnly today, bool complete)
     {
         foreach (var day in read.GroupBy(r => r.Day))
         {
@@ -102,6 +113,14 @@ public sealed class UsageStore
             if (now < before || now == before && !_outdated.Contains(month)) continue;
             _days[day.Key] = rows;
             _changed.Add(month);
+            if (day.Key < today) _earlierDayChanged = true;
+        }
+
+        foreach (var day in calls.GroupBy(c => c.Day))
+        {
+            if (day.Sum(c => c.Calls) <= (_calls.TryGetValue(day.Key, out var kept) ? kept.Sum(c => c.Calls) : 0)) continue;
+            _calls[day.Key] = day.ToList();
+            _changed.Add(MonthOf(day.Key));
             if (day.Key < today) _earlierDayChanged = true;
         }
 
@@ -140,8 +159,9 @@ public sealed class UsageStore
             var use = _days.Where(d => MonthOf(d.Key) == month).SelectMany(d => d.Value)
                 .OrderBy(r => r.Day).ThenBy(r => r.Session, StringComparer.Ordinal).ThenBy(r => r.Model, StringComparer.Ordinal).ThenBy(r => r.Over).ToList();
             var sessions = use.Select(r => r.Session).Distinct().ToDictionary(id => id, About);
+            var calls = _calls.Where(d => MonthOf(d.Key) == month).SelectMany(d => d.Value.OrderBy(c => c.Tool, StringComparer.Ordinal)).ToList();
             // While an earlier form could not be brought up to date completely, the file keeps saying so.
-            var file = new UsageMonth(_outdated.Contains(month) ? Version - 1 : Version, Collected, sessions, use);
+            var file = new UsageMonth(_outdated.Contains(month) ? Version - 1 : Version, Collected, sessions, use, calls);
             OwnFile.Write(Path.Combine(_folder, month + ".json"), JsonSerializer.Serialize(file));
             _changed.Remove(month);
         }

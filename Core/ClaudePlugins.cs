@@ -56,22 +56,26 @@ public static class ClaudePlugins
     // Finds the number of tokens in the answer about one plugin, or returns an empty text.
     public static string CostIn(string answer) => Regex.Match(answer, @"Always-on:\s*~?\s*([\d.,]+k?)\s*tok") is { Success: true } m ? $"~{m.Groups[1].Value}" : "";
 
-    // Runs one "claude plugin" command that only reads, and returns its answer, or nothing if that failed.
-    private static async Task<string?> AskAsync(params string[] words)
+    // Runs one "claude plugin" command that only reads, and returns its answer, or nothing if that failed. The answers are small,
+    // so 30 seconds are plenty.
+    private static Task<string?> AskAsync(params string[] words) => RunAsync(Path.GetTempPath(), TimeSpan.FromSeconds(30), ["plugin", .. words]);
+
+    // Runs a command of Claude Code in a folder and returns its answer, or nothing if that failed or took too long. Only for
+    // commands that end by themselves and change nothing.
+    internal static async Task<string?> RunAsync(string folder, TimeSpan limit, params string[] words)
     {
         if (SessionStarter.FindProgram("claude.exe") is not { } claude) return null;
         var start = new ProcessStartInfo(claude)
         {
-            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetTempPath(),
+            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = folder,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8,
         };
-        start.ArgumentList.Add("plugin");
         foreach (string word in words) start.ArgumentList.Add(word);
         SessionStarter.RemoveClaudeVariables(start.Environment);
         try
         {
-            // The command needs no input. Its answer is small, so 30 seconds are plenty.
-            var (answer, _, exitCode) = await Helpers.AskAsync(start, "", TimeSpan.FromSeconds(30));
+            // The command needs no input.
+            var (answer, _, exitCode) = await Helpers.AskAsync(start, "", limit);
             return exitCode == 0 ? answer : null;
         }
         catch (Exception e) when (e is Win32Exception or InvalidOperationException or IOException or TimeoutException) { return null; }

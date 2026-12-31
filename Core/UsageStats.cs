@@ -1,4 +1,5 @@
-// Adds up how many tokens Claude used in the last days, in total, by model, by session and by day. The numbers come from
+// Adds up how many tokens Claude used in the last days, in total, by model, by session and by day, and how often it called the tools
+// of MCP servers. The numbers come from
 // Claude Code's logs and are kept by UsageStore. Logs can be gigabytes together, so only those written since the last
 // time are read, each once, and after that only what was added to it.
 using System.IO;
@@ -49,13 +50,15 @@ public sealed class UsageStats(string claudeFolder, string storeFolder)
         public long Length = -1;
         public string Session = "", Folder = "", GivenTitle = "", MadeUpTitle = "";
         public readonly Dictionary<string, Message> Messages = [];
+        // The calls of tools of MCP servers, by the number of the call.
+        public readonly Dictionary<string, (DateOnly Day, string Tool)> Calls = [];
         // How often a file in each project folder was opened or changed.
         public readonly Dictionary<string, int> Worked = new(StringComparer.OrdinalIgnoreCase);
     }
 
     private readonly Dictionary<string, Log> _logs = new(StringComparer.OrdinalIgnoreCase);
-    // Each model's name is kept only once, not once per message.
-    private readonly Dictionary<string, string> _models = [];
+    // Each name of a model or tool is kept only once, not once per message.
+    private readonly Dictionary<string, string> _names = [];
     private UsageStore? _store;
 
     // The first day with any use that is known.
@@ -112,8 +115,9 @@ public sealed class UsageStats(string claudeFolder, string storeFolder)
             // A file that is busy is tried again next time. Until then its day does not count as complete.
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { complete = false; }
         }
-        var (rows, about) = Rows(ordered.Select(f => _logs[f.File.FullName]), today);
-        _store.Merge(rows, about, today, complete);
+        var read = ordered.Select(f => _logs[f.File.FullName]).ToList();
+        var (rows, about) = Rows(read, today);
+        _store.Merge(rows, Calls(read, today), about, today, complete);
         try { _store.SaveIfDue(today); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return e.Message; }
         return null;
@@ -123,8 +127,21 @@ public sealed class UsageStats(string claudeFolder, string storeFolder)
     public void Forget()
     {
         _logs.Clear();
-        _models.Clear();
+        _names.Clear();
         _store = null;
+    }
+
+    // The calls of MCP servers in this many days, the last of which is "today".
+    public ServerCalls CallsOf(DateOnly today, int days) => new(_store?.FirstCall, _store?.CallsBetween(today.AddDays(1 - days), today).ToList() ?? []);
+
+    // Counts the calls in the logs by day and tool. A call counts once, however many logs repeat it.
+    private static List<CallRow> Calls(List<Log> logs, DateOnly today)
+    {
+        var all = new Dictionary<string, (DateOnly Day, string Tool)>();
+        foreach (var log in logs)
+            foreach (var (id, call) in log.Calls)
+                if (call.Day <= today) all.TryAdd(id, call);
+        return all.Values.GroupBy(c => c).Select(g => new CallRow(g.Key.Day, g.Key.Tool, g.Count())).ToList();
     }
 
     // Adds up what is in the store for this many days, the last of which is "today". Once counted in tokens, and once in money.
@@ -211,6 +228,7 @@ public sealed class UsageStats(string claudeFolder, string storeFolder)
         {
             log.Offset = 0;
             log.Messages.Clear();
+            log.Calls.Clear();
             log.Worked.Clear();
         }
         file.Position = log.Offset;
@@ -240,14 +258,17 @@ public sealed class UsageStats(string claudeFolder, string storeFolder)
         log.Length = file.Length;
     }
 
-    // Notes in which project folder each file is that Claude opens or changes. Only the folder's name is kept.
-    private static void NoteFiles(JsonElement message, Log log)
+    // Notes which tools of MCP servers Claude calls, and in which project folder each file is that it opens or changes. Only the names
+    // of the tool and of the folder are kept.
+    private void NoteTools(JsonElement message, DateOnly? day, Log log)
     {
         if (!message.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array) return;
         foreach (var block in content.EnumerateArray())
         {
-            if (block.ValueKind != JsonValueKind.Object || block.Text("type") != "tool_use"
-                || !block.TryGetProperty("input", out var input) || input.ValueKind != JsonValueKind.Object) continue;
+            if (block.ValueKind != JsonValueKind.Object || block.Text("type") != "tool_use") continue;
+            if (day is { } when && block.Text("name") is var tool && tool.StartsWith("mcp__", StringComparison.Ordinal) && block.Text("id") is { Length: > 0 } call)
+                log.Calls[call] = (when, Kept(tool));
+            if (!block.TryGetProperty("input", out var input) || input.ValueKind != JsonValueKind.Object) continue;
             string? folder = Path.GetDirectoryName(input.Text("file_path"));
             if (string.IsNullOrEmpty(folder)) continue;
             // Temporary folders say nothing about the project.
@@ -257,6 +278,9 @@ public sealed class UsageStats(string claudeFolder, string storeFolder)
             log.Worked[name] = log.Worked.GetValueOrDefault(name) + 1;
         }
     }
+
+    // The same text as one that is already in memory, if there is one.
+    private string Kept(string name) => _names.TryGetValue(name, out var kept) ? kept : _names[name] = name;
 
     // Takes from one line what counts: the token numbers of one of Claude's messages, or the session's title.
     private void ReadLine(ReadOnlyMemory<byte> line, Log log)
@@ -275,18 +299,18 @@ public sealed class UsageStats(string claudeFolder, string storeFolder)
             else if (type == "ai-title") log.MadeUpTitle = root.Text("aiTitle");
             if (type != "assistant" || !root.TryGetProperty("message", out var message) || message.ValueKind != JsonValueKind.Object) return;
             if (!message.TryGetProperty("usage", out var numbers)) return;
-            NoteFiles(message, log);
+            bool dated = DateTimeOffset.TryParse(root.Text("timestamp"), out var time);
+            NoteTools(message, dated ? DateOnly.FromDateTime(time.LocalDateTime) : null, log);
 
             var tokens = new Tokens(numbers.Number("input_tokens"), numbers.Number("output_tokens"),
                 numbers.Number("cache_creation_input_tokens"), numbers.Number("cache_read_input_tokens"));
             // Errors are written as messages too, with no tokens.
-            if (tokens.Total == 0 || !DateTimeOffset.TryParse(root.Text("timestamp"), out var time)) return;
+            if (tokens.Total == 0 || !dated) return;
             string id = message.Text("id");
             if (id == "") id = root.Text("uuid");
             if (log.Folder == "") log.Folder = root.Text("cwd");
 
-            string model = message.Text("model");
-            if (!_models.TryGetValue(model, out var name)) _models[model] = name = model;
+            string name = Kept(message.Text("model"));
             long write1h = numbers.TryGetProperty("cache_creation", out var writes) ? writes.Number("ephemeral_1h_input_tokens") : 0;
             if (log.Messages.TryGetValue(id, out var known))
                 (tokens, write1h) = (Tokens.Largest(known.Tokens, tokens), Math.Max(known.Write1h, write1h));

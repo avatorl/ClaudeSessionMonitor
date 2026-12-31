@@ -137,6 +137,35 @@ public partial class StatisticsView : UserControl
         });
     }
 
+    // How often the tools of each MCP server were called in the last 30 days, for the Extensions view. Reads the newest logs first,
+    // which can take some seconds. Nothing if they can't be read.
+    public async Task<ServerCalls?> CallsAsync()
+    {
+        // Only one may read at a time.
+        while (_reading) await Task.Delay(100);
+        _reading = true;
+        try
+        {
+            var today = DateOnly.FromDateTime(DateTime.Now);
+            var (calls, problem) = await Task.Run(() =>
+            {
+                string? problem = _stats.Collect(today);
+                var calls = _stats.CallsOf(today, SkillReader.LongUnused);
+                // As after the daily look: unless this view was open and keeps its numbers, the memory is given back.
+                if (_shown == null)
+                {
+                    _stats.Forget();
+                    GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive);
+                }
+                return (calls, problem);
+            });
+            Collected(today, problem);
+            return calls;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        finally { _reading = false; }
+    }
+
     // Notes whether saving worked. After a problem it is tried again an hour later, or when the view is opened.
     private void Collected(DateOnly today, string? problem)
     {

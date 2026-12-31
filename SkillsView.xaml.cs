@@ -1,5 +1,5 @@
-// The extensions view: lists the skills, agents or plugins (found by SkillReader, AgentReader and PluginReader) in groups, and
-// changes their setting through SkillSwitch if the user allowed that. It reads when it opens, on Refresh and after a switch, and
+// The extensions view: lists the skills, agents, plugins or MCP servers (found by SkillReader, AgentReader, PluginReader and
+// McpReader) in groups, and changes their setting through SkillSwitch if the user allowed that. It reads when it opens, on Refresh and after a switch, and
 // otherwise does nothing.
 using System.ComponentModel;
 using System.Diagnostics;
@@ -22,13 +22,19 @@ public partial class SkillsView : UserControl
     // The same for the last change in a folder's own settings.
     private static readonly string CopyOfFolderSettings = Path.Combine(Product.Folder, "claude-folder-settings-before-switch.json");
 
-    // Which of the three is listed, and what Claude Code last said about its plugins, or nothing if it was not asked yet.
+    // Which of the four is listed, and what Claude Code last said about its plugins, or nothing if it was not asked yet.
     private ExtensionKind _kind;
     private IReadOnlyList<ToldPlugin>? _told;
     // True while Claude Code is asked, whether it should be asked again, and whether the last question failed.
     private bool _asking, _askAgain = true, _askFailed;
     // Whether the token numbers are being asked for, and whether the list changed meanwhile.
     private bool _learning, _learnAgain;
+    // How often the servers were called, as long as that is known, and whether it is being counted or should be counted again.
+    private ServerCalls? _calls;
+    private bool _counting, _countAgain;
+    // What Claude Code said about the connections of the servers since the user clicked "Check connections", or nothing.
+    private IReadOnlyDictionary<string, string>? _checked;
+    private bool _checking;
 
     // The folder whose settings are shown and changed, or none for all projects.
     private string? _folder;
@@ -50,9 +56,13 @@ public partial class SkillsView : UserControl
 
     // Shows a message at the bottom of the window.
     public Action<string>? Say { get; set; }
-    // Told when another of the three or another folder is shown, so that the window's title and bottom line follow.
+    // Told when another of the four or another folder is shown, so that the window's title and bottom line follow.
     public Action? KindChanged { get; set; }
     public ExtensionKind Kind => _kind;
+    // The name on the button of what is listed.
+    public string KindName => _kind == ExtensionKind.Servers ? "MCP" : _kind.ToString();
+    // Counts the calls of the MCP servers in Claude Code's logs.
+    public Func<Task<ServerCalls?>>? CountCalls { get; set; }
     // The folders of the open sessions, each with the name of its session.
     public Func<IReadOnlyList<(string Folder, string Session)>>? OpenFolders { get; set; }
 
@@ -77,63 +87,70 @@ public partial class SkillsView : UserControl
         {
             if (e.PropertyName == nameof(Settings.SwitchSkills)) foreach (var row in _rows) row.Update(row.Skill);
             if (e.PropertyName == nameof(Settings.FontSize)) FitWidth();
+            // Another author, other things of one's own.
+            if (e.PropertyName == nameof(Settings.AuthorName) && _report != null) Look();
         };
     }
 
-    // The three buttons at the top.
+    // The four buttons at the top.
     private void KindClicked(object sender, RoutedEventArgs e)
     {
         var wanted = (ExtensionKind)((ToggleButton)sender).Tag;
         bool other = wanted != _kind;
         SetKind(wanted);
-        if (other) LookAnew();
+        if (!other) return;
+        // A message about the list before would be out of place.
+        Say?.Invoke("");
+        LookAnew();
     }
 
-    // Lists another of the three from now on. The chosen folder stays; the search and the choice of on and off start anew.
+    // Lists another of the four from now on. The chosen folder stays; the search and the choice of on and off start anew.
     private void SetKind(ExtensionKind kind)
     {
         bool other = kind != _kind;
         _kind = kind;
-        foreach (var button in new[] { ShowSkills, ShowAgents, ShowPlugins }) button.IsChecked = (ExtensionKind)button.Tag == kind;
+        foreach (var button in new[] { ShowSkills, ShowAgents, ShowPlugins, ShowServers }) button.IsChecked = (ExtensionKind)button.Tag == kind;
         Meaning.ToolTip = MeaningOf(kind);
         System.Windows.Automation.AutomationProperties.SetHelpText(Meaning, MeaningOf(kind));
         if (!other) return;
         _next = null;
         (_report, _rows, List.ItemsSource) = (null, [], null);
-        _askAgain = true;
+        (_askAgain, _countAgain, _checked) = (true, true, null);
+        CheckServers.Visibility = kind == ExtensionKind.Servers ? Visibility.Visible : Visibility.Collapsed;
         foreach (var button in new[] { ShowAll, ShowOn, ShowOff }) { button.IsChecked = button == ShowAll; button.Content = button.Tag; }
         ClearSearch();
         Note.Visibility = Visibility.Collapsed;
-        System.Windows.Automation.AutomationProperties.SetName(List, kind.ToString());
+        System.Windows.Automation.AutomationProperties.SetName(List, KindName);
         FitWidth();
         KindChanged?.Invoke();
     }
 
-    // What the settings mean, for the one icon below the three buttons. The notes of the single lines don't repeat it.
+    // What the settings mean, for the one icon below the four buttons. The notes of the single lines don't repeat it.
     private static string MeaningOf(ExtensionKind kind) => kind switch
     {
         ExtensionKind.Agents => "On: Claude can start the agent.\nOff: a rule in Claude Code's settings keeps Claude from starting it. A folder can switch an agent off, but not on again.",
         ExtensionKind.Plugins => "On: the plugin's skills, agents, servers and what it does by itself can be used.\nOff: nothing in it is loaded.\nOpen sessions follow after /reload-plugins or a restart.",
+        ExtensionKind.Servers => "On: Claude can use the server's tools.\nOff: sessions don't connect to the server, and don't start it on this PC. A folder can switch a server off, but not on again.\nThis counts for new sessions. Open ones keep their servers until they end.",
         _ => "On: Claude can use the skill by itself, and you can type its name.\nName only: as On, but Claude doesn't see the description.\nTyped only: starts only when you type its name.\nOff: neither Claude nor you can use it.",
     };
 
     // The kind in a sentence, such as "skills".
-    private string Things => _kind.ToString().ToLowerInvariant();
+    private string Things => _kind == ExtensionKind.Servers ? "MCP servers" : _kind.ToString().ToLowerInvariant();
 
     // Decides between the two forms of the choice. Larger text needs more room.
     private void FitWidth()
     {
-        // The three buttons stand beside the folder if there is room, else in a line of their own below it.
+        // The four buttons stand beside the folder if there is room, else in a line of their own below it.
         double scale = Settings.Current.FontSize / Settings.NormalFont;
-        // Their margins don't shrink with small text, so they always need at least 500.
-        bool beside = ActualWidth >= Math.Max(500, 580 * scale);
+        // Their margins don't shrink with small text, so they always need at least 595.
+        bool beside = ActualWidth >= Math.Max(595, 675 * scale);
         DockPanel.SetDock(Kinds, beside ? Dock.Right : Dock.Bottom);
         Kinds.HorizontalAlignment = beside ? HorizontalAlignment.Right : HorizontalAlignment.Left;
         Kinds.Margin = beside ? new Thickness(16, 0, 0, 0) : new Thickness(0, 10, 0, 0);
-        // The words beside the icon that explains the settings; without room for them, the icon stands alone.
-        MeaningWords.Visibility = ActualWidth >= 760 * scale ? Visibility.Visible : Visibility.Collapsed;
+        // The words beside the icon that explains the settings; without room for them, the icon stands alone. The MCP servers have a button more.
+        MeaningWords.Visibility = ActualWidth >= (_kind == ExtensionKind.Servers ? 860 : 760) * scale ? Visibility.Visible : Visibility.Collapsed;
         // A long path loses its beginning, not its end, and the arrow stays visible.
-        Place.Content = $"{(_folder == null ? "All projects" : SkillRow.Short(_folder, (int)((ActualWidth - 160 - (beside ? 310 * scale : 0)) / (FontSize * 0.5))))}  ▾";
+        Place.Content = $"{(_folder == null ? "All projects" : SkillRow.Short(_folder, (int)((ActualWidth - 160 - (beside ? 405 * scale : 0)) / (FontSize * 0.5))))}  ▾";
         bool wide = ActualWidth >= ((_folder == null ? 660 : 730) - (_kind == ExtensionKind.Skills ? 0 : 160)) * scale;
         if (wide == SkillRow.Wide) return;
         SkillRow.Wide = wide;
@@ -151,8 +168,9 @@ public partial class SkillsView : UserControl
             do
             {
                 _again = false;
-                var (folder, kind, told) = (_folder, _kind, _told);
+                var (folder, kind, told, calls, wrong) = (_folder, _kind, _told, _calls, _checked);
                 var open = OpenFolders?.Invoke() ?? [];
+                string me = Settings.Current.AuthorName;
                 var (folders, report, exposed) = await Task.Run(() =>
                 {
                     var all = Folders(open);
@@ -161,9 +179,10 @@ public partial class SkillsView : UserControl
                     {
                         ExtensionKind.Agents => AgentReader.Read(ClaudeReader.DefaultFolder, folder, others),
                         ExtensionKind.Plugins => PluginReader.Read(ClaudeReader.DefaultFolder, folder, others, told),
+                        ExtensionKind.Servers => McpReader.Read(ClaudeReader.DefaultFolder, folder, others, calls, wrong, RunningServers.Now(ClaudeReader.DefaultFolder)),
                         _ => SkillReader.Read(ClaudeReader.DefaultFolder, folder, others),
                     };
-                    return (all, found, folder != null && SkillFolders.CouldBeCommitted(folder));
+                    return (all, found.ForAuthor(me), folder != null && SkillFolders.CouldBeCommitted(folder));
                 });
                 // Meanwhile the user may have chosen something else; then this look is already out of date.
                 if (folder != _folder || kind != _kind) { _again = true; continue; }
@@ -177,6 +196,7 @@ public partial class SkillsView : UserControl
         }
         finally { _busy = false; }
         DoNext();
+        if (_kind == ExtensionKind.Servers && _countAgain) Count();
         if (_kind != ExtensionKind.Plugins) return;
         // The token numbers are asked for only now that the list is complete, else plugins that only Claude Code names would be left out.
         if (_askAgain) AskClaudeCode(); else LearnCosts();
@@ -231,6 +251,43 @@ public partial class SkillsView : UserControl
         finally { _learning = false; }
     }
 
+    // Counts how often each server was called. That can take some seconds, so the list is shown before and completed afterwards.
+    private async void Count()
+    {
+        if (_counting || CountCalls == null) return;
+        _counting = true;
+        try
+        {
+            _countAgain = false;
+            _calls = await CountCalls() ?? _calls;
+        }
+        finally { _counting = false; }
+        if (IsVisible && _kind == ExtensionKind.Servers) Look();
+    }
+
+    // The button "Check connections": Claude Code connects to every server once. It does that as for a session in the chosen folder. For
+    // all projects, the folder of a session is taken, because Claude Code only starts servers in folders the user has trusted.
+    private async void CheckClicked(object sender, RoutedEventArgs e)
+    {
+        if (_checking) return;
+        string? chosen = _folder;
+        string folder = chosen ?? _folders.Select(f => f.Folder).FirstOrDefault() ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!Directory.Exists(folder)) { Say?.Invoke($"{folder} is no longer there. Choose another folder."); return; }
+        _checking = true;
+        CheckServers.Content = "Checking …";
+        IReadOnlyDictionary<string, string>? answer;
+        try { answer = await McpCheck.AskAsync(folder); }
+        finally { _checking = false; CheckServers.Content = "Check connections"; }
+        // Meanwhile the user may have gone elsewhere.
+        if (!IsVisible || _kind != ExtensionKind.Servers || chosen != _folder) return;
+        if (answer == null) { Say?.Invoke("Claude Code did not answer, so the connections could not be checked. Check that Claude Code is installed, then try again."); return; }
+        _checked = answer;
+        Look();
+        int wrong = answer.Values.Count(v => v != "");
+        Say?.Invoke(answer.Count == 0 ? "Claude Code named no server that could be checked."
+            : wrong == 0 ? $"All {answer.Count} servers that Claude Code checked are connected. It doesn't check those built into it." : $"{wrong} of {answer.Count} servers have a problem. Orange words below their names say what it is.");
+    }
+
     // Whether the view is open, for the questions that run in the background.
     private volatile bool _visible;
     // Whether the view disappears or comes back only because of the settings page. Set by the window.
@@ -251,6 +308,9 @@ public partial class SkillsView : UserControl
     {
         // A click that still waits was meant for the folder shown before.
         _next = null;
+        // What was checked was meant for it, too, and so was the message about it.
+        _checked = null;
+        Say?.Invoke("");
         _folder = folder;
         SkillRow.InFolder = folder != null;
         Place.ToolTip = (folder == null ? "" : folder + "\n") + "Choose all projects, or a folder of an open or recent session";
@@ -324,6 +384,7 @@ public partial class SkillsView : UserControl
         List.ItemsSource = lines;
         Waiting.Text = lines.Count > 0 ? "" : _rows.Count > 0 ? $"None of the {Things} fits. Choose All or empty the search field."
             : _kind == ExtensionKind.Plugins ? "No plugins were found. In Claude Code, /plugin installs them."
+            : _kind == ExtensionKind.Servers ? "No MCP servers were found. The command \"claude mcp add\" sets one up."
             : $"No {Things} were found. Claude Code keeps them in the folder .claude\\{Things} of your user folder.";
     }
 
@@ -335,7 +396,9 @@ public partial class SkillsView : UserControl
         {
             (true, ExtensionKind.Agents) => "For all projects. A folder can only switch more agents off.",
             (true, ExtensionKind.Plugins) => "For all projects. Open sessions follow after /reload-plugins.",
+            (true, ExtensionKind.Servers) => "For all projects, from the next session on. Open ones keep their servers.",
             (true, _) => "For all projects. A folder with its own setting keeps it.",
+            (false, ExtensionKind.Servers) => "For new sessions started in this folder, not in folders inside it. Outlined: not switched off here.",
             (false, ExtensionKind.Agents) => "For sessions started in this folder, not in folders inside it. Outlined: not switched off here.",
             _ => "For sessions started in this folder, not in folders inside it. Outlined: as in all projects.",
         };
@@ -355,17 +418,17 @@ public partial class SkillsView : UserControl
         Fill();
     }
 
-    // One of the three is always pressed.
+    // One of these buttons is always pressed.
     private void FilterClicked(object sender, RoutedEventArgs e)
     {
         foreach (var button in new[] { ShowAll, ShowOn, ShowOff }) button.IsChecked = button == sender;
         Fill();
     }
 
-    // The Refresh button: reads everything again, and also asks Claude Code again about its plugins.
+    // The Refresh button: reads everything again, also asks Claude Code again about its plugins, and counts the calls of servers again.
     private void RefreshClicked(object sender, RoutedEventArgs e)
     {
-        _askAgain = true;
+        (_askAgain, _countAgain, _checked) = (true, true, null);
         LookAnew();
     }
 
@@ -462,8 +525,8 @@ public partial class SkillsView : UserControl
     {
         // Of several quick clicks the last one counts.
         if (_busy) { _next = (row, state); return; }
-        // An agent has no "on" of its own in a folder, only the absence of "off".
-        if (!row.HasSwitch || state == row.Skill.Setting && (_folder == null || row.Skill.IsOwn || _kind == ExtensionKind.Agents)) return;
+        // An agent or server has no "on" of its own in a folder, only the absence of "off".
+        if (!row.HasSwitch || state == row.Skill.Setting && (_folder == null || row.Skill.IsOwn || row.OnlyBlocked)) return;
         string? folder = _folder;
         string file = folder == null ? SettingsFile : SkillFolders.OwnFile(folder);
         // A folder that was deleted meanwhile must not come back with only this file in it.
@@ -475,6 +538,7 @@ public partial class SkillsView : UserControl
             await Task.Run(() => SkillSwitch.Set(file, folder == null ? CopyOfSettings : CopyOfFolderSettings, text => kind switch
             {
                 ExtensionKind.Agents => SkillSwitch.ChangeAgent(text, keys[0], blocked: state == SkillState.Off),
+                ExtensionKind.Servers => SkillSwitch.ChangeServer(text, keys[0], blocked: state == SkillState.Off),
                 ExtensionKind.Plugins => SkillSwitch.ChangePlugin(text, keys[0], state == null ? null : state == SkillState.On),
                 _ => SkillSwitch.Change(text, keys, state, inFolder: folder != null),
             }));
@@ -516,7 +580,7 @@ public partial class SkillsView : UserControl
         e.Handled = true;
     }
 
-    // Offers the folder of the skill, agent or plugin and, if it can be switched, the states it can have.
+    // Offers the folder of the skill, agent, plugin or server and, if it can be switched, the states it can have.
     private void OpenMenu(FrameworkElement line, PlacementMode place)
     {
         if (line.DataContext is not SkillRow row) return;
@@ -543,8 +607,8 @@ public sealed class SkillGroupRow(Skill first, List<SkillRow> listed, bool open,
 {
     public event PropertyChangedEventHandler? PropertyChanged;
     public string Key { get; } = KeyOf(first);
-    // Plugins are grouped by the marketplace they came from.
-    public static string KeyOf(Skill s) => $"{s.Kind} {s.Group} {(s.Kind == ExtensionKind.Plugins ? s.Market : "")}";
+    // Plugins of others are grouped by the marketplace they came from.
+    public static string KeyOf(Skill s) => $"{s.Kind} {s.Group} {(s.Group == SkillGroup.Plugin ? s.Market : "")}";
     public bool IsOpen => open;
     public string Arrow => open ? "\uE70D" : "\uE76C";
     public string Counts { get; private set; } = "";
@@ -552,31 +616,42 @@ public sealed class SkillGroupRow(Skill first, List<SkillRow> listed, bool open,
     {
         SkillGroup.Mine => "Created by me",
         SkillGroup.Copied => "Copied from others",
+        SkillGroup.Added => "Added for all projects",
         SkillGroup.Unknown => "Origin not recorded",
         SkillGroup.Plugin => first.Kind != ExtensionKind.Plugins ? "From plugins" : first.Market == "" ? "Installed" : $"From {first.Market}",
         SkillGroup.Synced => "From my claude.ai account",
-        SkillGroup.Local => "Loaded from a folder",
+        SkillGroup.Local => first.Kind == ExtensionKind.Servers ? "Added for this folder" : "Loaded from a folder",
         _ => "Built into Claude Code",
     };
     // How the group is recognised, and where its members are switched.
     public string Tip => (first.Kind, first.Group) switch
     {
-        (ExtensionKind.Agents, SkillGroup.Mine) => "Your agents with \"source: original\" in the metadata of their file",
-        (ExtensionKind.Agents, SkillGroup.Copied) => "Agents whose metadata names another source",
-        (ExtensionKind.Agents, SkillGroup.Unknown) => "Agents without a source in their metadata. Add one to their file to see them in another group.",
+        (_, SkillGroup.Mine) => MineTip,
+        (ExtensionKind.Agents, SkillGroup.Copied) => "Agents whose metadata names another author or source" + NameMissing,
+        (ExtensionKind.Agents, SkillGroup.Unknown) => "Agents without an author or source in their metadata. Add one to their file to see them in another group.",
         (ExtensionKind.Agents, SkillGroup.Plugin) => "These came with plugins. Each can be switched by itself while its plugin is on.",
         (ExtensionKind.Agents, _) => "Claude Code names them in the logs of sessions. This is the list of the newest ones" + Since + ", so it can be incomplete or slightly out of date.",
         (ExtensionKind.Plugins, SkillGroup.Plugin) => $"Plugins installed from the marketplace {first.Market}. Switching a plugin off also switches off its skills, agents, servers and what it does by itself.",
         (ExtensionKind.Plugins, SkillGroup.Synced) => "These are switched on claude.ai",
         (ExtensionKind.Plugins, SkillGroup.Local) => "These are not installed, but loaded from a folder on this PC",
         (ExtensionKind.Plugins, _) => "Parts of Claude Code itself that can be switched like plugins. They have no files.",
-        (_, SkillGroup.Mine) => "Your skills with \"source: original\" in the metadata of their SKILL.md",
-        (_, SkillGroup.Copied) => "Skills whose metadata names another source",
-        (_, SkillGroup.Unknown) => "Skills without a source in their metadata. Add one to SKILL.md to see them in another group.",
+        (ExtensionKind.Servers, SkillGroup.Added) => "Servers in Claude Code's list for all projects. They get there with \"claude mcp add --scope user\", or by a setup program.",
+        (ExtensionKind.Servers, SkillGroup.Unknown) => "Servers of recent sessions, or blocked ones, that were not added for all projects",
+        (ExtensionKind.Servers, SkillGroup.Plugin) => "These came with plugins. Each can be switched by itself while its plugin is on.",
+        (ExtensionKind.Servers, SkillGroup.Synced) => "Connectors that are set up on claude.ai. Switching one here changes nothing there.",
+        (ExtensionKind.Servers, SkillGroup.Local) => "Servers that only this project has: from its file .mcp.json, or added for you alone with \"claude mcp add\"",
+        (ExtensionKind.Servers, _) => "Parts of Claude Code itself, as named in the logs of the newest sessions" + Since + ". The list can be incomplete.",
+        (_, SkillGroup.Copied) => "Skills whose metadata names another author or source" + NameMissing,
+        (_, SkillGroup.Unknown) => "Skills without an author or source in their metadata. Add one to SKILL.md to see them in another group.",
         (_, SkillGroup.Plugin) => "A plugin is switched as a whole. Choose Plugins at the top.",
         (_, SkillGroup.Synced) => "These are switched on claude.ai",
         _ => "Claude Code names them in the log of a session. This is the list of the newest session" + Since + ", so it can be incomplete or slightly out of date.",
     };
+    // What makes something the user's own. In a plugin of the user, everything without another author is.
+    private string MineTip => $"The author in their metadata, or in that of the plugin they came with, is {Settings.Current.AuthorName.Trim()}, the author name in the settings."
+        + (first.Kind == ExtensionKind.Skills ? " Skills of a plugin are switched with the plugin." : "");
+    // Without a name in the settings, the user's own are among those of others.
+    private static string NameMissing => Settings.Current.AuthorName.Trim() == "" ? ". Enter your author name in the settings to see your own under \"Created by me\"." : "";
     private string Since => builtInFrom is { } from ? $", started on {from.ToString("d MMMM", System.Globalization.CultureInfo.GetCultureInfo("en-GB"))} at {from:HH:mm}" : "";
     public string Spoken => $"{Title}, {Counts}, {(open ? "open" : "closed")}";
     // Screen readers take the text of a line from here.
@@ -591,7 +666,7 @@ public sealed class SkillGroupRow(Skill first, List<SkillRow> listed, bool open,
     }
 }
 
-// The line of one skill, agent or plugin.
+// The line of one skill, agent, plugin or server.
 public sealed class SkillRow(Skill skill) : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -606,14 +681,18 @@ public sealed class SkillRow(Skill skill) : INotifyPropertyChanged
         (SkillState.On, "On", "Claude and you can use it"), (SkillState.NameOnly, "Name only", "Claude sees no description"),
         (SkillState.TypedOnly, "Typed only", "starts only when you type it"), (SkillState.Off, "Off", "nobody can use it"),
     ];
-    // The same for agents and plugins, which are only on or off.
+    // The same for agents, plugins and servers, which are only on or off.
     private static readonly (SkillState State, string Name, string Meaning)[] OfAgents =
         [(SkillState.On, "On", "Claude can start it"), (SkillState.Off, "Off", "Claude can't start it")];
     private static readonly (SkillState State, string Name, string Meaning)[] OfPlugins =
         [(SkillState.On, "On", "everything in it can be used"), (SkillState.Off, "Off", "nothing in it is loaded")];
+    private static readonly (SkillState State, string Name, string Meaning)[] OfServers =
+        [(SkillState.On, "On", "new sessions connect to it"), (SkillState.Off, "Off", "new sessions don't connect to it")];
     // Those that are possible here.
     public (SkillState State, string Name, string Meaning)[] Options =>
-        Skill.Kind switch { ExtensionKind.Agents => OfAgents, ExtensionKind.Plugins => OfPlugins, _ => Choices };
+        Skill.Kind switch { ExtensionKind.Agents => OfAgents, ExtensionKind.Plugins => OfPlugins, ExtensionKind.Servers => OfServers, _ => Choices };
+    // Agents and servers are switched off by a rule and on by its absence, so a folder can only switch more of them off.
+    public bool OnlyBlocked => Skill.Kind is ExtensionKind.Agents or ExtensionKind.Servers;
     public bool HasFour => Skill.Kind == ExtensionKind.Skills;
     // Whether the window has room for them side by side.
     public static bool Wide { get; set; } = true;
@@ -625,9 +704,9 @@ public sealed class SkillRow(Skill skill) : INotifyPropertyChanged
     public static string Short(string path, int most) =>
         path.Length <= Math.Max(most, 12) ? path : "…" + path[^(Math.Max(most, 12) - 1)..];
     public bool IsInherited => InFolder && !Skill.IsOwn;
-    // An agent has no reset: "On" already takes the folder's own rule away.
-    public bool CanReset => InFolder && Skill.IsOwn && Skill.Kind != ExtensionKind.Agents;
-    public Visibility ResetVisibility => !HasParts || !InFolder || Skill.Kind == ExtensionKind.Agents ? Visibility.Collapsed : Skill.IsOwn ? Visibility.Visible : Visibility.Hidden;
+    // These have no reset: "On" already takes the folder's own rule away.
+    public bool CanReset => InFolder && Skill.IsOwn && !OnlyBlocked;
+    public Visibility ResetVisibility => !HasParts || !InFolder || OnlyBlocked ? Visibility.Collapsed : Skill.IsOwn ? Visibility.Visible : Visibility.Hidden;
     public string ResetTip => $"Take away this folder's own setting. Then the one for all projects counts again: {NameOf(Skill.Inherited)}.";
     public bool HasParts => HasSwitch && Wide;
     public bool HasList => HasSwitch && !Wide;
@@ -638,7 +717,7 @@ public sealed class SkillRow(Skill skill) : INotifyPropertyChanged
     public string SettingWithArrow => $"{NameOf(Skill.Setting)}{(InFolder && Skill.IsOwn ? " (only here)" : "")}  ▾";
     // Beside the choice, the state is only written out if the skill's own header limits it further.
     public string StateBeside => HasSwitch && Skill.State == Skill.Setting && Skill.Why == "" ? "" : State;
-    // The dot that shows how long ago a skill was used, and the words for it when the mouse is on the dot. Without a record,
+    // The dot that shows how long ago a skill or server was used, and the words for it when the mouse is on the dot. Without a record,
     // and for agents and plugins, there is no dot.
     public string LastUse => SkillReader.LastUse(Skill, DateTime.Now);
     public bool HasUse => LastUse != "";
@@ -646,19 +725,23 @@ public sealed class SkillRow(Skill skill) : INotifyPropertyChanged
     // What is off is paler.
     public double Strength => IsOn ? 1 : 0.55;
     public string Description => Skill.Description == "" ? "No description" : Skill.Description;
+    // Below the name of a server: what is wrong with it, and behind that the description if there is one.
+    public string Problem => Skill.Problem == "" ? "" : char.ToUpperInvariant(Skill.Problem[0]) + Skill.Problem[1..];
+    public string AfterProblem => Problem == "" ? Description : Skill.Description == "" ? "" : "   " + Description;
     // Behind the name while all projects are shown: a folder that treats it differently.
     public string Elsewhere => Skill.Elsewhere.Count == 0 ? ""
         : $"   {NameOf(Skill.Elsewhere[0].Setting).ToLowerInvariant()} in {Short(Skill.Elsewhere[0].Folder, 40)}" + (Skill.Elsewhere.Count > 1 ? $" and {Skill.Elsewhere.Count - 1} more" : "");
     // How much a plugin adds to every session, as far as Claude Code has said it.
     private string Cost => Skill.Kind == ExtensionKind.Plugins ? ClaudePlugins.Cost(Skill) ?? "" : "";
-    // Behind the name: the model of an agent, or the version of a plugin and what it adds to a session.
+    // Behind the name: the model of an agent, the version of a plugin and what it adds to a session, or the size of a server.
     public string Remark => string.Concat(new[] { Skill.Remark, Cost == "" ? "" : $"{Cost} tokens" }.Where(t => t != "").Select(t => "   " + t));
-    // Behind the name: the source, where the group does not already say it, and a skill of the same name elsewhere.
+    // Behind the name: the source, or else the author, where the group does not already say it, and a skill of the same name elsewhere. For a server
+    // it is the website it runs on.
     public string Source
     {
         get
         {
-            string source = Skill.Group is SkillGroup.Mine or SkillGroup.Unknown or SkillGroup.BuiltIn ? "" : Skill.Source.Split(' ')[0].Replace("https://", "").Replace("www.", "").TrimEnd('/', ',');
+            string source = Skill.Kind != ExtensionKind.Servers && Skill.Group is SkillGroup.Mine or SkillGroup.Unknown or SkillGroup.BuiltIn ? "" : Skill.Source == "" && Skill.Group == SkillGroup.Copied ? Skill.Author : Skill.Source.Split(' ')[0].Replace("https://", "").Replace("www.", "").TrimEnd('/', ',');
             return (source == "" ? "" : $"   {source}") + (Skill.AlsoIn == "" ? "" : $"   {Also}");
         }
     }
@@ -673,10 +756,10 @@ public sealed class SkillRow(Skill skill) : INotifyPropertyChanged
         SkillState.PluginOff => "plugin is off",
         _ => "only in one project",
     };
-    public string Tip => $"{Name}: {State}\n\n{Description}\n" + (Skill.Source is "" or "original" ? "" : $"\nSource: {Skill.Source}") + (Skill.Details == "" ? "" : $"\n{Skill.Details}")
+    public string Tip => $"{Name}: {State}\n{(Skill.Problem == "" ? "" : $"It {Skill.Problem}.\n")}\n{Description}\n" + (Skill.Source == "" || Skill.Kind == ExtensionKind.Servers ? "" : $"\nSource: {Skill.Source}") + (Skill.Author == "" || Skill.Kind == ExtensionKind.Plugins ? "" : $"\nAuthor: {Skill.Author}") + (Skill.Details == "" ? "" : $"\n{Skill.Details}")
         + (Cost == "" ? "" : $"\nAdds to every session while it is on: {Cost} tokens (Claude Code's estimate)") + (Skill.AlsoIn == "" ? "" : $"\n{char.ToUpperInvariant(Also[0])}{Also[1..]}")
         + (InFolder && Skill.IsOwn ? $"\nOnly in this folder. In all projects: {NameOf(Skill.Inherited)}" : "") + string.Concat(Skill.Elsewhere.Select(o => $"\n{NameOf(o.Setting)} in {o.Folder}")) + (Skill.File == null ? "" : $"\n{Skill.File}");
-    public string Spoken => $"{Name}, {State}{(InFolder && Skill.IsOwn ? ", only in this folder" : "")}{(Elsewhere == "" ? "" : ", " + Elsewhere.Trim())}{(HasUse ? ", " + LastUse.ToLowerInvariant().Replace(">", "for more than ") : "")}. {Description}";
+    public string Spoken => $"{Name}, {State}{(InFolder && Skill.IsOwn ? ", only in this folder" : "")}{(Skill.Problem == "" ? "" : ", " + Skill.Problem)}{(Elsewhere == "" ? "" : ", " + Elsewhere.Trim())}{(HasUse ? ", " + LastUse.ToLowerInvariant().Replace(">", "for more than ") : "")}. {Description}";
     // Screen readers take the text of a line from here.
     public override string ToString() => Spoken;
 
@@ -685,7 +768,7 @@ public sealed class SkillRow(Skill skill) : INotifyPropertyChanged
         (other.Kind, other.Group, other.Id, other.Name, other.Description, other.Source, other.File, other.AlsoIn) == (Skill.Kind, Skill.Group, Skill.Id, Skill.Name, Skill.Description, Skill.Source, Skill.File, Skill.AlsoIn);
 
     // Whether the line contains the text in the search field, in its name or in what is known about it.
-    public bool Matches(string sought) => sought == "" || $"{Skill.Name} {Skill.Description} {Skill.Source} {Skill.Market} {Skill.Details}".Contains(sought, StringComparison.CurrentCultureIgnoreCase);
+    public bool Matches(string sought) => sought == "" || $"{Skill.Name} {Skill.Description} {Skill.Source} {Skill.Market} {Skill.Author} {Skill.Details}".Contains(sought, StringComparison.CurrentCultureIgnoreCase);
 
     // Takes over the newest state. The line stays where it is and only shows other values.
     public void Update(Skill skill)

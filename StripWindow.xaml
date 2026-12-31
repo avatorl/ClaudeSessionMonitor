@@ -38,8 +38,8 @@
              between them gets what is left. -->
         <DockPanel>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                <!-- A click opens the extensions: the skills, agents and plugins. The icon is a piece of a puzzle. -->
-                <Border x:Name="ExtensionsPart" Style="{StaticResource Part}" ToolTip="Click for Extensions: your skills, agents and plugins" AutomationProperties.Name="Extensions">
+                <!-- A click opens the extensions: the skills, agents, plugins and MCP servers. The icon is a piece of a puzzle. -->
+                <Border x:Name="ExtensionsPart" Style="{StaticResource Part}" ToolTip="Click for Extensions: your skills, agents, plugins and MCP servers" AutomationProperties.Name="Extensions">
                     <StackPanel Orientation="Horizontal">
                         <Border Width="1" Background="{DynamicResource Line}" Margin="0,7,0,7" />
                         <TextBlock Text="&#xEA86;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{DynamicResource SizeSmall}" VerticalAlignment="Center" Margin="14,0,14,0" />

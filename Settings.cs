@@ -58,6 +58,7 @@ public sealed class Settings : INotifyPropertyChanged
     private string _myAppsFolder = "";
     private bool _aiAssistance, _switchSkills;
     private string _categoryHints = "";
+    private string _authorName = "";
     private Dictionary<string, ModelPrice>? _prices;
     private DateTime? _pricesFetched;
     private int? _stripLeft, _stripTop;
@@ -104,6 +105,9 @@ public sealed class Settings : INotifyPropertyChanged
 
     // Whether the skills view has switches. They change Claude Code's own settings file, so they are off until the user wants them.
     public bool SwitchSkills { get => _switchSkills; set => Set(ref _switchSkills, value); }
+
+    // The user's name as an author. The extensions with this author in their metadata are shown as "Created by me". Empty unless written.
+    public string AuthorName { get => _authorName; set => Set(ref _authorName, value ?? ""); }
 
     // The user's own wishes for the session categories, sent to Claude along with the titles. Empty unless written.
     public string CategoryHints { get => _categoryHints; set => Set(ref _categoryHints, value ?? ""); }

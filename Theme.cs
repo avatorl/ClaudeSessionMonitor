@@ -94,6 +94,8 @@ public static class Theme
         var r = Application.Current.Resources;
         // The name of a program that does not respond.
         r["Hung"] = Ink(Tone.Stopped);
+        // What is wrong with an MCP server.
+        r["Trouble"] = Ink(Tone.NeedsYou);
         r["Text"] = Solid(IsDark ? "#F4F6F9" : "#12161C");
         // The lines of the process list that add up several things, their bars and their piece of the pies.
         r["Rest"] = Solid(IsDark ? "#C0C6D0" : "#7B8492");

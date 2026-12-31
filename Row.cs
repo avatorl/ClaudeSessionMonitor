@@ -1,4 +1,4 @@
-// One line in the window's list: either a session or one of its subagents.
+// One line in the window's list: a session, one of its subagents, or the note about agents that are not listed any more.
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Media;
@@ -13,17 +13,40 @@ public sealed class Row(string key) : INotifyPropertyChanged
     public SessionInfo Session { get; private set; } = null!;
 
     public bool IsSession { get; private set; }
+    // The note below a session's agents. It has only a text, without a dot, a state or a time.
+    public bool IsNote { get; private set; }
+    public Visibility DotVisibility => IsNote ? Visibility.Hidden : Visibility.Visible;
     public string Title { get; private set; } = "";
     public string Detail { get; private set; } = "";
     public string Status { get; private set; } = "";
     public string Time { get; private set; } = "";
     public string Tip { get; private set; } = "";
-    public string Spoken => $"{Title}, {(IsSession ? HostName + ", " : "")}{Status}, {Time}, {Detail}";
+    public string Spoken => IsNote ? Title : $"{Title}, {(IsSession ? HostName + ", " : "")}{Status}, {(Browser == BrowserSign.None ? "" : BrowserText + ", ")}{Time}, {Detail}";
 
     // The sign that tells where a session runs, from Windows' own icon font. Agents have none.
     public string HostIcon { get; private set; } = "";
     public string HostName { get; private set; } = "";
     public Visibility HostVisibility => IsSession ? Visibility.Visible : Visibility.Collapsed;
+
+    // The globe: Claude has tabs open in Chrome or works there. Its colours are those of the dots, and orange blinks like the dot.
+    public BrowserSign Browser { get; private set; }
+    // The use of Chrome that a click on the globe leads to: an agent's own, or the latest in the whole session.
+    public BrowserUse? BrowserUse { get; private set; }
+    public Visibility BrowserVisibility => Browser == BrowserSign.None ? Visibility.Collapsed : Visibility.Visible;
+    public bool BrowserNeedsYou => Browser == BrowserSign.NeedsYou;
+    public Brush BrowserInk => Theme.Ink(Browser switch
+    {
+        BrowserSign.NeedsYou => Tone.NeedsYou,
+        BrowserSign.Working => IsSession ? Tone.Working : Tone.Agent,
+        _ => Tone.Idle,
+    });
+    public string BrowserTip => BrowserText + ". Click to go to its tab (or press B while this line is chosen)";
+    private string BrowserText => Browser switch
+    {
+        BrowserSign.NeedsYou => "Claude needs your permission in Chrome",
+        BrowserSign.Working => IsSession ? "Claude is using Chrome" : "This agent is using Chrome",
+        _ => "Claude has a tab open in Chrome",
+    };
 
     public Brush Dot { get; private set; } = Theme.Dot(Tone.Idle);
     public Brush Ink { get; private set; } = Theme.Ink(Tone.Idle);
@@ -38,11 +61,12 @@ public sealed class Row(string key) : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    // Fills the row with a session's current state. "hiddenEnded" is how many of its ended agents are not in the list.
-    public void Show(SessionInfo s, int hiddenEnded, string number)
+    // Fills the row with a session's current state.
+    public void Show(SessionInfo s, string number, BrowserSign browser)
     {
         Session = s;
         IsSession = true;
+        (Browser, BrowserUse) = (browser, s.LatestBrowserUse);
         Number = number;
         Title = s.Name;
         Status = s.StatusText;
@@ -57,7 +81,6 @@ public sealed class Row(string key) : INotifyPropertyChanged
         };
         var parts = new List<string> { s.FolderLabel };
         if (s.Activity != "") parts.Add(s.Activity);
-        if (hiddenEnded > 0) parts.Add($"{hiddenEnded} ended earlier");
         Detail = string.Join("  ·  ", parts);
         string orPress = number != "" ? $" (or press {number})" : "";
         Tip = $"{s.Name}\n{s.Folder}\nStarted {s.StartedUtc.ToLocalTime():g}  ·  process {s.Pid}\n{HostName}. " +
@@ -70,9 +93,10 @@ public sealed class Row(string key) : INotifyPropertyChanged
     }
 
     // Fills the row with a subagent's current state.
-    public void Show(SessionInfo s, AgentInfo a)
+    public void Show(SessionInfo s, AgentInfo a, BrowserSign browser)
     {
         Session = s;
+        (Browser, BrowserUse) = (browser, a.Browser);
         Title = a.Description != "" ? a.Description : a.Type;
         Detail = a.Activity != "" ? $"{a.Type}  ·  {a.Activity}" : a.Type;
         // Running agents show how long they have worked; the others show how long ago they were last active.
@@ -87,22 +111,39 @@ public sealed class Row(string key) : INotifyPropertyChanged
         Colour(tone);
         Tip = $"{Title}\n{a.Type}{(a.Model != "" ? $"  ·  {a.Model}" : "")}\nStarted {a.StartedUtc.ToLocalTime():g}\n" +
               $"Last activity {a.LastActivityUtc.ToLocalTime():g}";
-        // Each agent stands further to the right than the one that started it, up to five levels.
-        Indent = new Thickness(48 + 28 * Math.Min(a.Depth, 5), 0, 0, 0);
+        Indent = AgentIndent(a.Depth);
         Changed();
     }
+
+    // Fills the row with the note about agents that ended too long ago to be listed. "afterOthers" says that some agents of the
+    // session are listed above it, and "minutes" is how long they stay.
+    public void ShowEnded(SessionInfo s, IReadOnlyCollection<AgentInfo> gone, bool afterOthers, int minutes)
+    {
+        Session = s;
+        IsNote = true;
+        // Some may have been stopped or failed, and those have not finished.
+        string how = gone.All(a => a.State == AgentState.Finished) ? "finished" : "ended";
+        Title = $"{(afterOthers ? "and " : "")}{gone.Count} {(afterOthers ? "more " : "")}{(gone.Count == 1 ? "agent" : "agents")} already {how}";
+        Tip = $"Agents leave the list {(minutes == 0 ? "as soon as they end" : minutes == 1 ? "a minute after they end" : $"{minutes} minutes after they end")}.\nTo keep them longer or without a limit, change \"Keep ended agents\" in the settings.";
+        // In line with the agents that the session started itself.
+        Indent = AgentIndent(1);
+        Changed();
+    }
+
+    // Each agent stands further to the right than the one that started it, up to five levels.
+    private static Thickness AgentIndent(int depth) => new(48 + 28 * Math.Min(depth, 5), 0, 0, 0);
 
     // Redraws the row, but only if something visible differs from last time. This keeps processor use low.
     // An empty name tells the window that every value may have changed.
     private void Changed()
     {
-        var now = (Title, Detail, Status, Time, Tip, Number, HostIcon, Dot, Ink, Indent);
+        var now = (Title, Detail, Status, Time, Tip, Number, HostIcon, Dot, Ink, Indent, Browser);
         if (now.Equals(_shown)) return;
         _shown = now;
         PropertyChanged?.Invoke(this, new(string.Empty));
     }
     // The values that are on the screen now.
-    private (string, string, string, string, string, string, string, Brush, Brush, Thickness) _shown;
+    private (string, string, string, string, string, string, string, Brush, Brush, Thickness, BrowserSign) _shown;
 
     // Writes a length of time in its largest useful units, such as "48s", "3m" or "2h 5m".
     public static string Ago(TimeSpan t) =>

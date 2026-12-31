@@ -9,22 +9,26 @@ using System.Text.RegularExpressions;
 
 namespace VitalSignsStrip.Core;
 
-// What extends Claude Code. All three are shown by the same view and described by the same record "Skill".
-public enum ExtensionKind { Skills, Agents, Plugins }
+// What extends Claude Code. All four are shown by the same view and described by the same record "Skill". "Servers" are MCP
+// servers.
+public enum ExtensionKind { Skills, Agents, Plugins, Servers }
 
-// Where a skill, agent or plugin came from, in the order in which the groups are shown. "Local" is only for plugins that are
-// loaded from a folder of the user.
-public enum SkillGroup { Mine, Copied, Unknown, Plugin, Synced, Local, BuiltIn }
+// Where a skill, agent, plugin or server came from ("Mine": see SkillReport.ForAuthor), in the order in which the groups are shown. "Local" is only for plugins that
+// are loaded from a folder of the user, and for servers that were added for the chosen folder. "Added" is only for servers that
+// were added for all projects.
+public enum SkillGroup { Mine, Copied, Added, Unknown, Plugin, Synced, Local, BuiltIn }
 
 // Whether and by whom a skill can be used. The last two are only for skills of plugins: the whole plugin is off, or it is
 // installed for one project only.
 public enum SkillState { On, NameOnly, TypedOnly, ClaudeOnly, Off, PluginOff, ProjectOnly }
 
-// One skill, agent or plugin, with everything the view shows about it.
+// One skill, agent, plugin or server, with everything the view shows about it.
 public sealed record Skill(SkillGroup Group, string Name, string Description, string Source, SkillState State, string? File)
 {
     public ExtensionKind Kind { get; init; }
-    // Only for plugins: the full name, the marketplace it came from, and the version.
+    // Who made it, as its own metadata says or else that of the plugin it came with. Empty if nobody is named.
+    public string Author { get; init; } = "";
+    // Only for plugins and servers: the full name. Only for plugins: the marketplace it came from, and the version.
     public string Id { get; init; } = "";
     public string Market { get; init; } = "";
     public string Version { get; init; } = "";
@@ -46,15 +50,32 @@ public sealed record Skill(SkillGroup Group, string Name, string Description, st
     // Where else there is a skill of the same name, or an empty text.
     public string AlsoIn { get; init; } = "";
     // When Claude or the user last used the skill, or nothing if no use is recorded. "UseKnown" says whether there is a record
-    // at all: without one, nothing can be said. Only for skills.
+    // at all: without one, nothing can be said. Only for skills and servers.
     public DateTime? LastUsed { get; init; }
     public bool UseKnown { get; init; }
+    // The day on which the record begins, if that is known. Before it, there may have been uses that nobody noted.
+    public DateTime? KnownSince { get; init; }
+    // Only for servers: what went wrong with it, in plain words, or an empty text.
+    public string Problem { get; init; } = "";
     public bool IsOn => State is SkillState.On or SkillState.NameOnly or SkillState.TypedOnly or SkillState.ClaudeOnly;
 }
 
 // What was found, what could not be read (in plain words), and when the session began whose log named the built-in skills.
 // "Own" says how many settings of its own each of the folders has that were asked about, counting only skills that can be changed.
-public sealed record SkillReport(IReadOnlyList<Skill> Skills, IReadOnlyList<string> Problems, DateTime? BuiltInFrom, IReadOnlyDictionary<string, int> Own);
+public sealed record SkillReport(IReadOnlyList<Skill> Skills, IReadOnlyList<string> Problems, DateTime? BuiltInFrom, IReadOnlyDictionary<string, int> Own)
+{
+    // Puts everything made by this author into the group "Created by me", whatever group it was in. What names another author
+    // comes from others, also if it names no source. Nothing else decides, so without a name nothing is the user's own.
+    public SkillReport ForAuthor(string me)
+    {
+        SkillGroup GroupOf(Skill s) => SkillReader.IsSame(s.Author, me) ? SkillGroup.Mine : s.Group == SkillGroup.Unknown && s.Author != "" ? SkillGroup.Copied : s.Group;
+        return this with
+        {
+            Skills = Skills.Select(s => s with { Group = GroupOf(s) }).OrderBy(s => s.Group).ThenBy(s => s.Group == SkillGroup.Mine ? "" : s.Market, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase).ToList(),
+        };
+    }
+}
 
 // A plugin on the disk: its full name, the marketplace, its folder, what its own description and Claude Code's list say about
 // it, the name its parts begin with, its address, and whether it was installed only for other projects. "All" is every
@@ -128,15 +149,16 @@ public static class SkillReader
         foreach (string file in found)
         {
             var (fields, about) = Header(file);
-            string folder = FolderName(file), name = Value(fields, "name"), source = Value(about, "source");
+            string folder = FolderName(file), name = Value(fields, "name"), source = SourceOf(about);
             bool isSkill = IsSkillFile(file);
             // Claude Code's settings use the folder's name. An entry under the name in the header counts too, unless that is
             // the folder of another skill.
             string[] keys = name != "" && name != folder && !folders.Contains(name) ? [folder, name] : [folder];
-            var group = source == "" ? SkillGroup.Unknown : source.Equals("original", StringComparison.OrdinalIgnoreCase) ? SkillGroup.Mine : SkillGroup.Copied;
+            var group = source == "" ? SkillGroup.Unknown : SkillGroup.Copied;
             string label = !isSkill ? $"{folder} (command)" : name != "" && name != folder ? $"{folder} ({name})" : folder;
-            skills.Add(new(group, label, OneLine(Value(fields, "description")), source, StateOf(fields, overrides, keys), file) 
+            skills.Add(new(group, label, OneLine(Value(fields, "description")), source, StateOf(fields, overrides, keys), file)
             {
+                Author = AuthorOf(fields, about),
                 Keys = keys, Setting = StateOf([], overrides, keys), IsOwn = Choice([overrides[0]], keys) != "", Inherited = StateOf([], overrides[1..], keys),
             });
         }
@@ -150,11 +172,11 @@ public static class SkillReader
             var state = plugin.Elsewhere ? SkillState.ProjectOnly : IsEnabled(enabled, plugin.Id, plugin.About) ? SkillState.On : SkillState.PluginOff;
             foreach (string file in PluginFiles(plugin.Folder, plugin.About))
             {
-                var (fields, _) = Header(file);
+                var (fields, about) = Header(file);
                 bool isSkill = IsSkillFile(file);
                 string name = isSkill && Value(fields, "name") is { Length: > 0 } given ? given : FolderName(file);
                 skills.Add(new(SkillGroup.Plugin, $"{plugin.Prefix}:{name}{(isSkill ? "" : " (command)")}", OneLine(Value(fields, "description")), plugin.Source,
-                    state == SkillState.On ? StateOf(fields, [], []) : state, file));
+                    state == SkillState.On ? StateOf(fields, [], []) : state, file) { Author = FirstOf(AuthorOf(fields, about), AuthorOf(plugin.About)) });
             }
         }
     }
@@ -244,8 +266,9 @@ public static class SkillReader
                 if (name == "" || !seen.Add(full)) continue;
                 string file = Path.Combine(folder, name, "SKILL.md");
                 bool there = File.Exists(file);
+                var (fields, about) = there ? Header(file) : ([], []);
                 skills.Add(new(SkillGroup.Synced, full, OneLine(item.Text("description")), maker.StartsWith("anthropic", StringComparison.OrdinalIgnoreCase) ? "Anthropic" : maker,
-                    StateOf(there ? Header(file).Fields : [], overrides, [full]), there ? file : null));
+                    StateOf(fields, overrides, [full]), there ? file : null) { Author = AuthorOf(fields, about) });
             }
         }
     }
@@ -288,10 +311,7 @@ public static class SkillReader
     // file also holds private things, such as the account; nothing else in it is looked at.
     private static void ReadLastUse(string claudeFolder, List<Skill> skills, List<string> problems)
     {
-        // The file is beside the usual folder ".claude", but inside a folder chosen with CLAUDE_CONFIG_DIR.
-        string file = Path.Combine(claudeFolder, ".claude.json");
-        if (!File.Exists(file) && Path.GetFileName(claudeFolder) == ".claude") file = claudeFolder + ".json";
-        using var state = Json(file, problems);
+        using var state = Json(StateFile(claudeFolder), problems);
         var usage = Field(state?.RootElement, "skillUsage");
         if (usage.ValueKind != JsonValueKind.Object) return;
         for (int i = 0; i < skills.Count; i++)
@@ -305,18 +325,27 @@ public static class SkillReader
         }
     }
 
+    // The file ".claude.json", in which Claude Code notes what it has to remember. It is beside the usual folder ".claude", but
+    // inside a folder chosen with CLAUDE_CONFIG_DIR.
+    internal static string StateFile(string claudeFolder)
+    {
+        string file = Path.Combine(claudeFolder, ".claude.json");
+        return !File.Exists(file) && Path.GetFileName(claudeFolder) == ".claude" ? claudeFolder + ".json" : file;
+    }
+
     // After so many days the exact time no longer matters (decided by the user).
     public const int LongUnused = 30;
 
-    // How many calendar days ago a skill was last used. One without any recorded use counts as unused for longer than anyone
-    // can tell. Nothing if there is no record at all.
+    // How many calendar days ago a skill was last used. One without any recorded use counts as unused since the record began, or
+    // else for longer than anyone can tell. Nothing if there is no record at all.
     public static int? DaysUnused(Skill skill, DateTime now) =>
         // The clock can have been set back since, so a time in the future counts as today.
-        !skill.UseKnown ? null : skill.LastUsed is { } last ? Math.Max(0, (now.Date - last.Date).Days) : int.MaxValue;
+        !skill.UseKnown ? null : (skill.LastUsed ?? skill.KnownSince) is { } last ? Math.Max(0, (now.Date - last.Date).Days) : int.MaxValue;
 
     // Says the same in a few words. Empty if nothing is known.
     public static string LastUse(Skill skill, DateTime now) => DaysUnused(skill, now) switch
     {
+        <= LongUnused when skill is { LastUsed: null, KnownSince: { } since } => $"No use recorded since {since.ToString("d MMMM", System.Globalization.CultureInfo.GetCultureInfo("en-GB"))}",
         null => "", 0 => "Used today", 1 => "Used yesterday", <= LongUnused and var days => $"Used {days} days ago", _ => $"Unused >{LongUnused} days",
     };
 
@@ -448,6 +477,16 @@ public static class SkillReader
     internal static string OneLine(string text) => Regex.Replace(text, @"\s+", " ").Trim();
     // A field of a header, or an empty text.
     internal static string Value(Dictionary<string, string> fields, string name) => fields.GetValueOrDefault(name, "");
+    // Where a skill or agent was copied from. "original" says only that it is no copy, not who made it, so it counts as no source.
+    internal static string SourceOf(Dictionary<string, string> about) => Value(about, "source") is var source && source.Equals("original", StringComparison.OrdinalIgnoreCase) ? "" : source;
+    // Who made a skill or agent, from its header: usually inside "metadata".
+    internal static string AuthorOf(Dictionary<string, string> fields, Dictionary<string, string> about) => FirstOf(Value(about, "author"), Value(fields, "author"));
+    // Who made a plugin or server, from its description: a text, or a name with an address. A server has no official place for it,
+    // but Claude Code keeps an author that somebody wrote there (tested with 2.1.358).
+    internal static string AuthorOf(JsonElement about) =>
+        new[] { Field(about, "author"), Field(Field(about, "metadata"), "author") }.Select(a => a.ValueKind == JsonValueKind.Object ? a.Text("name") : a.TextValue()).FirstOrDefault(a => a != "") ?? "";
+    // Whether an author is the person of this name. An address behind the name, as in "Ann <ann@example.com>", does not matter.
+    internal static bool IsSame(string author, string me) => me.Trim() != "" && Regex.Replace(author, @"\s*[<(].*$", "").Trim().Equals(me.Trim(), StringComparison.OrdinalIgnoreCase);
     // The first of these texts that is not empty.
     internal static string FirstOf(params string[] texts) => texts.FirstOrDefault(t => t != "") ?? "";
 
@@ -489,13 +528,13 @@ public static class SkillReader
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
     }
 
-    // The whole lines with this word in the first part of a log. The rest of it, which can be very large, is not read. The word is
+    // The whole lines with one of these words in the first part of a log. The rest of it, which can be very large, is not read. The word is
     // looked for before a line becomes text, and in small pieces: turning whole parts into text used about 10 MB for each log,
     // which .NET kept long afterwards, because this app does too little to make it clean up.
-    internal static List<string> LinesWith(string log, string word)
+    internal static List<string> LinesWith(string log, params string[] words)
     {
         var found = new List<string>();
-        byte[] sought = Encoding.UTF8.GetBytes(word);
+        byte[][] sought = [.. words.Select(Encoding.UTF8.GetBytes)];
         try
         {
             using var file = ReadOnlyFile.Open(log);
@@ -509,7 +548,8 @@ public static class SkillReader
                 while (Array.IndexOf(piece, (byte)'\n', start, held - start) is var end && end >= 0)
                 {
                     var line = piece.AsSpan(start, end - start);
-                    if (line.IndexOf(sought) >= 0) found.Add(Encoding.UTF8.GetString(line));
+                    foreach (byte[] word in sought)
+                        if (line.IndexOf(word) >= 0) { found.Add(Encoding.UTF8.GetString(line)); break; }
                     start = end + 1;
                 }
                 // Move the unfinished line to the front.

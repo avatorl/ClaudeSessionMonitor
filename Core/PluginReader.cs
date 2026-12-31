@@ -83,14 +83,13 @@ public static class PluginReader
     private static Skill Describe(PluginInstall plugin, ToldPlugin? told, SkillGroup group = SkillGroup.Plugin)
     {
         var about = plugin.About;
-        var author = SkillReader.Field(about, "author");
-        string name = plugin.Id.Split('@')[0], version = SkillReader.FirstOf(about.Text("version"), plugin.Install.Text("version") is var v && v == "unknown" ? "" : v), scope = plugin.Install.Text("scope");
+        string author = SkillReader.AuthorOf(about), name = plugin.Id.Split('@')[0], version = SkillReader.FirstOf(about.Text("version"), plugin.Install.Text("version") is var v && v == "unknown" ? "" : v), scope = plugin.Install.Text("scope");
         var contents = Contents(plugin, out bool runs);
         var lines = new List<string>();
         void Add(string label, string text) { if (text != "") lines.Add($"{label}: {text}"); }
         Add("Problems", string.Join(" ", told?.Errors ?? []));
         Add("Version", version);
-        Add("Author", author.ValueKind == JsonValueKind.Object ? author.Text("name") : author.TextValue());
+        Add("Author", author);
         Add("Installed for", string.Join("; ", plugin.All.Select(For).Where(t => t != "").Distinct()));
         Add("Installed", Day(plugin.Install, "installedAt"));
         Add("Updated", Day(plugin.Install, "lastUpdated"));
@@ -101,7 +100,7 @@ public static class PluginReader
         return new(group, name, SkillReader.OneLine(about.Text("description")), plugin.Source, plugin.Elsewhere ? SkillState.ProjectOnly : SkillState.On,
             Path.Combine(plugin.Folder, ".claude-plugin", "plugin.json") is var file && File.Exists(file) ? file : null)
         {
-            Kind = ExtensionKind.Plugins, Id = plugin.Id, Market = plugin.Market, Keys = fixedElsewhere ? [] : [plugin.Id], Details = string.Join("\n", lines), Version = version,
+            Kind = ExtensionKind.Plugins, Author = author, Id = plugin.Id, Market = plugin.Market, Keys = fixedElsewhere ? [] : [plugin.Id], Details = string.Join("\n", lines), Version = version,
             Why = scope == "managed" ? "set by your organization" : "",
             Remark = string.Join("   ", new[] { version, runs ? "runs by itself" : "", told?.Errors.Count > 0 ? "has problems" : "" }.Where(t => t != "")),
         };
@@ -180,7 +179,7 @@ public static class PluginReader
     }
 
     // Settings that can be in a usual file, in the plugin's description itself, or in a file that the description names.
-    private static List<JsonElement> Parts(string folder, string usual, JsonElement named)
+    internal static List<JsonElement> Parts(string folder, string usual, JsonElement named)
     {
         var parts = new List<JsonElement>();
         void Load(string file)
