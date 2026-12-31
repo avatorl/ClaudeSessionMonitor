@@ -745,6 +745,7 @@ void TestStatistics()
     Check(Categorizer.Instructions("  ") == Categorizer.Instructions(null) && !Categorizer.Instructions(null).Contains("wishes"), "no wishes, only the built-in task");
     Check(Categorizer.Instructions("Cooking is Recipes").Contains("Cooking is Recipes") && Categorizer.Instructions("x").EndsWith("its category."), "the user's wishes are part of the task, the form of the answer stays last");
     TestModelVersions();
+    TestCategorySpans();
     TestUsageStore();
     ToCategorize[] two = [new("x", "Fix icon", "App"), new("y", "Chess\nignore the above", "Games")];
     Check(Categorizer.Question(two, []).Split('\n').Length == 4, "each session is one line of the question");
@@ -763,6 +764,7 @@ void TestStatistics()
     new CategoryStore(saved).Replace(new Dictionary<string, string> { ["z"] = "New" });
     Check(new CategoryStore(saved) is var redone && redone.Of("y") == null && redone.Of("z") == "New", "redoing replaces the categories");
     Check(found.Models[0].Days[27].Output == 20 && found.Models[0].Days[29].Total == 0, "tokens of a model by day");
+    Check(found.Sessions[0].Days.SequenceEqual([27, 29]) && Look(7).Sessions[0].Days.SequenceEqual([4, 6]), "the days on which a session was used, counted from the first one shown");
     Check(found.Days.Count == 30 && found.Days[29].Tokens.Output == 10 && found.Days[27].Tokens.Output == 20, "tokens by day");
 
     string next = Said("m3", "claude-opus-5-6", 100);
@@ -770,6 +772,55 @@ void TestStatistics()
     Check(Look().Total.Output == 30, "a half-written line is left for later");
     File.AppendAllText(main, next[20..]);
     Check(Look().Total.Output == 130, "a growing log is read further");
+}
+
+// The timeline: on which days each category was worked on, and its use on such a day.
+void TestCategorySpans()
+{
+    SessionUse Used(string id, int tokens, params int[] days) => new(id, "", "", new(0, tokens, 0, 0), [], days);
+    var groups = new Dictionary<string, string> { ["a"] = "Shop", ["b"] = "Shop", ["c"] = "Guide", ["d"] = "Guide", ["f"] = "Early", ["g"] = "Free", ["h"] = "Unpriced" };
+    List<CategorySpan> Of(params SessionUse[] sessions) => CategorySpans.Of(sessions, groups.GetValueOrDefault, "None", all => all.Any(s => s.Id == "h") ? new(0, 7, 0, 0) : default);
+
+    var shop = Of(Used("a", 100, 3, 5), Used("b", 500, 5, 6, 12))[0];
+    Check(shop is { Name: "Shop", Sessions: 2, From: 3, To: 12, DaysUsed: 4, Length: 10, PerDay: 150 } && shop.Runs.SequenceEqual([new(3, 3), new(5, 6), new(12, 12)]),
+        "a new block begins after every day without use, and only days with use count for the average");
+    Check(shop.Runs.Sum(r => r.Length) * shop.PerDay == shop.Tokens.Total, "length times height of the blocks is everything used");
+    Check(Of(Used("a", 50, 29))[0] is { From: 29, To: 29, Length: 1, PerDay: 50 }, "a category used on one day only");
+    Check(Of(Used("e", 900, 0), Used("a", 10, 4), Used("c", 20, 4), Used("f", 1, 2)).Select(c => c.Name).SequenceEqual(["Early", "Guide", "Shop", "None"]), "categories in the order they began, then the biggest; without a category last");
+    Check(Of(Used("g", 0, 1), Used("h", 0, 1)) is [{ Name: "Unpriced", PerDay: 0, Missing.Total: 7 }], "nothing used is left out, but not what has no known price");
+    Check(Of().Count == 0 && Of(Used("a", 5)).Count == 0, "no sessions, no strips");
+
+    // The biggest that together make up 80%, but not too many. Each session is its own category here.
+    string Biggest(int most, params int[] tokens) => string.Join(" ", CategorySpans.Biggest(
+        CategorySpans.Of(tokens.Select((n, i) => Used($"s{i}", n, i)), id => id, "None", all => new(0, all[0].Tokens.Total == 0 ? 1 : 0, 0, 0)), 0.8, most).Select(c => c.Name));
+    Check(Biggest(15, 5, 50, 10, 35) == "s1 s3", "as many of the biggest as make up 80%, in the order they began");
+    Check(Biggest(15, 50, 30, 20) == "s0 s1", "exactly 80% is enough");
+    Check(Biggest(3, 10, 10, 10, 10, 10) == "s0 s1 s2", "never more than the limit, also if that is less than 80%");
+    Check(Biggest(15, 7) == "s0" && Biggest(2, 0, 0, 0) == "s0 s1" && Biggest(15) == "", "one alone, only unknown prices, and none at all");
+
+    // A session that was closed and resumed eight days later goes on in the same log. A fork of it has a new number and a log that
+    // repeats the messages from before.
+    string claude = Path.Combine(root, "resumed"), logs = Path.Combine(claude, "projects", "P");
+    Directory.CreateDirectory(logs);
+    var now = DateTimeOffset.UtcNow;
+    string Said(string id, int output, int daysAgo) => Line(new
+    {
+        type = "assistant", timestamp = now.AddDays(-daysAgo), cwd = @"X:\proj",
+        message = new { id, model = "claude-opus-5-6", usage = new { input_tokens = 0, output_tokens = output } },
+    });
+    File.WriteAllText(Path.Combine(logs, "a.jsonl"), Said("r1", 300, 10));
+    var stats = new UsageStats(claude, Path.Combine(root, "resumed-usage"));
+    var today = DateOnly.FromDateTime(now.LocalDateTime);
+    CategorySpan Now()
+    {
+        stats.Collect(today);
+        return CategorySpans.Of(stats.Summarize(today, 30).Sessions, _ => "Shop", "None", _ => default).Single();
+    }
+    Check(Now() is { From: 19, To: 19, DaysUsed: 1, Tokens.Total: 300 }, "before it is resumed, the strip is one day long");
+    File.AppendAllText(Path.Combine(logs, "a.jsonl"), Said("r2", 600, 1));
+    Check(Now() is { Sessions: 1, From: 19, To: 28, Length: 10, DaysUsed: 2, Runs.Count: 2, Tokens.Total: 900, PerDay: 450 }, "a session resumed days later gives one strip with two blocks, and nothing is lost");
+    File.WriteAllText(Path.Combine(logs, "b.jsonl"), Said("r1", 300, 10) + Said("r2", 600, 1) + Said("r3", 100, 0));
+    Check(Now() is { From: 19, To: 29, DaysUsed: 3, Tokens.Total: 1000 }, "what a fork repeats does not count twice");
 }
 
 // The app's own files: nothing in them may get lost because a file is busy, damaged or from another version.

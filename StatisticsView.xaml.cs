@@ -1,4 +1,4 @@
-// Shows the token statistics: reads them while the view is on screen, and draws the numbers, prices, bars and line charts.
+// Shows the token statistics: reads them while the view is on screen, and draws the numbers, prices, bars, line charts and timeline.
 using System.Globalization;
 using System.IO;
 using System.Windows;
@@ -16,6 +16,9 @@ public partial class StatisticsView : UserControl
 {
     // The most sessions of an opened category shown with a bar of their own; the rest are added up in a line of text.
     private const int MostSessions = 15;
+    // The timeline shows as many of the biggest categories or sessions as make up this share of the total, but at most so many.
+    private const double TimelineShare = 0.8;
+    private const int MostRows = 30;
     private const string NoCategory = "Not categorized yet";
     private const string Explanation = "Asks Claude Haiku. Sends session titles and folder names (no file contents) to Anthropic, and counts against your plan.";
     private readonly CategoryStore _categories = new(System.IO.Path.Combine(Product.Folder, "categories.json"));
@@ -30,7 +33,7 @@ public partial class StatisticsView : UserControl
 
     private readonly UsageStats _stats = new(ClaudeReader.DefaultFolder, UsageFolder());
     // The periods to choose from, in days, and the one chosen; 30 days when the app starts.
-    private static readonly int[] Periods = [7, 30, 90];
+    private static readonly int[] Periods = [7, 14, 30, 90];
     private int _days = 30;
     // What was read for each period, so that switching is immediate.
     private Dictionary<int, Statistics> _all = [];
@@ -51,11 +54,14 @@ public partial class StatisticsView : UserControl
     private string? _open;
     // Whether the sessions are in one list although there are categories. Grouped when the app starts.
     private bool _flat;
+    // The same for the timeline, which has buttons of its own.
+    private bool _flatTimeline;
     // Whether the cards stand beside the total, or below it because the window is narrow.
     private bool _wide = true;
     // The width that the total and the cards need beside each other.
     private double _needed;
     private readonly LineChart _byDay, _byModel;
+    private readonly TimelineChart _timeline;
     private string TokensCaption => $"Tokens in the last {_days} days";
     private string CostCaption => $"Estimated cost, last {_days} days";
     private static readonly string[] KindNames = ["input", "output", "cache write", "cache read"];
@@ -69,6 +75,7 @@ public partial class StatisticsView : UserControl
         InitializeComponent();
         (_byDay, _byModel) = (new(Chart), new(ModelDays));
         LineChart.LineUp(_byDay, _byModel);
+        _timeline = new(Timeline, _byModel);
         foreach (int days in Periods)
         {
             var button = new ToggleButton { Style = (Style)Resources["Card"], Content = $"{days} days", Tag = days };
@@ -235,6 +242,8 @@ public partial class StatisticsView : UserControl
 
         DrawDays(s);
         DrawModelDays(all, s);
+        // After the line charts, which decide where the days stand.
+        DrawTimeline(s);
     }
 
     // The total and the cards of the four kinds and, in the dollar view, each model's prices below the cards.
@@ -682,7 +691,11 @@ public partial class StatisticsView : UserControl
                 else
                 {
                     _categories.Add(found);
-                    if (_shown is { } now) DrawSessions(now);
+                    if (_shown is { } now)
+                    {
+                        DrawSessions(now);
+                        DrawTimeline(now);
+                    }
                 }
             }
             if (all && redone.Count > 0) _categories.Replace(redone);
@@ -694,7 +707,11 @@ public partial class StatisticsView : UserControl
         finally
         {
             _categorizing = _redoing = false;
-            if (_shown is { } latest) DrawSessions(latest);
+            if (_shown is { } latest)
+            {
+                DrawSessions(latest);
+                DrawTimeline(latest);
+            }
         }
     }
 
@@ -812,6 +829,67 @@ public partial class StatisticsView : UserControl
                 .Concat(_missing?.Models.Where(m => m.Days[day].Total > 0).Select(m => $"{ModelName(m.Model)}: {NoPrice}") ?? []).ToList();
             return there.Count == 0 ? "Nothing used" : string.Join("\n", there);
         });
+    }
+
+    // The two buttons above the timeline.
+    private void TimelineByCategoryClicked(object sender, RoutedEventArgs e) => GroupTimeline(true);
+    private void TimelineBySessionClicked(object sender, RoutedEventArgs e) => GroupTimeline(false);
+
+    // Shows a strip for each category in the timeline, or for each of the biggest sessions.
+    private void GroupTimeline(bool grouped)
+    {
+        _flatTimeline = !grouped;
+        if (_shown is { } s) DrawTimeline(s);
+    }
+
+    // The timeline: a strip for each category, with blocks on the days it was worked on, as high as its use on such a day. So the
+    // area of the blocks stands for everything the category used. The same for single sessions if the user wants that or none has
+    // a category. Only the biggest are shown, and the first sentence says how much of the total they are.
+    private void DrawTimeline(Statistics s)
+    {
+        bool categories = Settings.Current.AiAssistance && s.Sessions.Any(x => _categories.Of(x.Id) != null), grouped = categories && !_flatTimeline;
+        TimelineGrouping.Visibility = categories ? Visibility.Visible : Visibility.Collapsed;
+        (TimelineByCategory.IsChecked, TimelineBySession.IsChecked) = (grouped, !grouped);
+
+        var days = s.Days.Select(d => d.Day).ToList();
+        var names = RunningNames?.Invoke();
+        var sessions = s.Sessions.ToDictionary(x => x.Id);
+        // For sessions, each is a group of its own, named by its number.
+        var all = CategorySpans.Of(s.Sessions, grouped ? _categories.Of : id => id, NoCategory, MissingOf);
+        var spans = CategorySpans.Biggest(all, TimelineShare, MostRows);
+        // The sessions without a category are a row, but not a category.
+        int count = all.Count(c => c.Name != NoCategory), shown = spans.Count(c => c.Name != NoCategory);
+        TimelineHeading.Text = $"{Measured} by {(grouped ? "category" : "session")} over time ({(shown == count ? "" : $"{shown} of ")}{count})";
+        double most = spans.Select(c => c.PerDay).DefaultIfEmpty().Max();
+        Subtitle(TimelineNote, $"{Share()}The blocks of a {(grouped ? "category" : "session")} stand on the days you worked on it, and a thin line connects them. Their height is the average of these days for ",
+            $", so their area stands for the total. The highest is {Amount((long)most)} a day. The shaded end is today, which is not over yet. Point at a row for its numbers.");
+        _timeline.Show(days, spans.Select(c => new TimelineStrip(NameFor(c), Amount(c.Tokens.Total, c.Missing.Total), c.Runs, c.Tokens.Total > 0 ? c.PerDay : null,
+            [("Kind0", c.Tokens.Input), ("Kind1", c.Tokens.Output), ("Kind2", c.Tokens.CacheWrite), ("Kind3", c.Tokens.CacheRead)], About(c))).ToList());
+
+        // How much of the total the rows are, such as "The 15 biggest sessions make up 45% of the total (79 M of 176 M)." Rounded
+        // down, so that it never says 100% while something is missing.
+        string Share()
+        {
+            long part = spans.Sum(c => c.Tokens.Total), whole = all.Sum(c => c.Tokens.Total);
+            if (whole == 0 || spans.Count == all.Count) return "";
+            string kind = grouped ? shown == 1 ? "category" : "categories" : shown == 1 ? "session" : "sessions";
+            var rows = new List<string>();
+            if (shown > 0) rows.Add(shown == 1 ? $"the biggest {kind}" : $"the {shown} biggest {kind}");
+            if (spans.Count > shown) rows.Add("the sessions not categorized yet");
+            string who = string.Join(" and ", rows);
+            return $"{char.ToUpperInvariant(who[0])}{who[1..]} {(spans.Count == 1 && shown == 1 ? "makes" : "make")} up {(int)(100.0 * part / whole)}% of the total ({Amount(part)} of {Amount(whole)}). ";
+        }
+        string NameFor(CategorySpan c) => grouped ? c.Name : NameOf(sessions[c.Name], names);
+        // The text of the note: what it is, when, how much per day, and how much in total.
+        string About(CategorySpan c)
+        {
+            string from = Day(c.From), to = Day(c.To);
+            string when = c.Length == 1 ? $"Only {from}" : $"{char.ToUpperInvariant(from[0])}{from[1..]} to {to}: used on {(c.DaysUsed == c.Length ? "all" : c.DaysUsed)} of {c.Length} days";
+            string what = grouped ? $"{c.Sessions} {(c.Sessions == 1 ? "session" : "sessions")}" : sessions[c.Name].Folder;
+            string average = c.Tokens.Total > 0 && c.Length > 1 ? $"\nAverage of the days used: {Amount((long)c.PerDay)}" : "";
+            return $"{NameFor(c)}\n{when}{(what == "" ? "" : $"\n{what}")}{average}\n{Parts(c.Tokens, c.Missing)}";
+        }
+        string Day(int day) => day == days.Count - 1 ? "today" : days[day].ToString("d MMMM", CultureInfo.InvariantCulture);
     }
 
     // A text in one of the app's sizes and colours, which follow the settings.

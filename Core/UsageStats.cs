@@ -23,8 +23,9 @@ public readonly record struct Tokens(long Input, long Output, long CacheWrite, l
 
 // "Days" holds the use on each of the days shown.
 public sealed record ModelUse(string Model, Tokens Tokens, IReadOnlyList<Tokens> Days);
-// "WorkedIn" names the project folders whose files the session worked on most, at most three.
-public sealed record SessionUse(string Id, string Title, string Folder, Tokens Tokens, IReadOnlyList<string> WorkedIn);
+// "WorkedIn" names the project folders whose files the session worked on most, at most three. "Days" are the days on which it used
+// anything, in their order, counted from the first day shown.
+public sealed record SessionUse(string Id, string Title, string Folder, Tokens Tokens, IReadOnlyList<string> WorkedIn, IReadOnlyList<int> Days);
 // What was used on one day.
 public sealed record DayUse(DateOnly Day, Tokens Tokens);
 
@@ -198,14 +199,16 @@ public sealed class UsageStats(string claudeFolder, string storeFolder)
     {
         var total = new Tokens();
         var models = new Dictionary<string, Tokens[]>();
-        var sessions = new Dictionary<string, Tokens>();
+        var sessions = new Dictionary<string, (Tokens Tokens, SortedSet<int> Days)>();
         var days = new Tokens[count];
         foreach (var row in rows)
         {
             var one = amount(row);
             total += one;
-            sessions[row.Session] = sessions.GetValueOrDefault(row.Session) + one;
             int day = row.Day.DayNumber - first.DayNumber;
+            var (sum, used) = sessions.TryGetValue(row.Session, out var known) ? known : (default, []);
+            used.Add(day);
+            sessions[row.Session] = (sum + one, used);
             days[day] += one;
             if (!models.TryGetValue(row.Model, out var daily)) models[row.Model] = daily = new Tokens[count];
             daily[day] += one;
@@ -213,7 +216,7 @@ public sealed class UsageStats(string claudeFolder, string storeFolder)
 
         return new(total,
             models.Select(m => new ModelUse(m.Key, m.Value.Aggregate(new Tokens(), (sum, one) => sum + one), m.Value)).OrderByDescending(m => m.Tokens.Total).ToList(),
-            sessions.Select(s => _store!.About(s.Key) is var about ? new SessionUse(s.Key, about.Title, about.Folder, s.Value, about.WorkedIn) : null!)
+            sessions.Select(s => _store!.About(s.Key) is var about ? new SessionUse(s.Key, about.Title, about.Folder, s.Value.Tokens, about.WorkedIn, s.Value.Days.ToList()) : null!)
                 .OrderByDescending(s => s.Tokens.Total).ToList(),
             days.Select((tokens, i) => new DayUse(first.AddDays(i), tokens)).ToList());
     }

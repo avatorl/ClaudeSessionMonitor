@@ -1,4 +1,4 @@
-<!-- "Claude Usage" on screen, the statistics of the last 7, 30 or 90 days: the tokens in total, by model, by session and by day. -->
+<!-- "Claude Usage" on screen, the statistics of the last 7, 14, 30 or 90 days: the tokens in total, by model, by session and by day. -->
 <UserControl x:Class="VitalSignsStrip.StatisticsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -97,6 +97,16 @@
                 <TextBlock x:Name="ModelDaysHeading" Style="{StaticResource Section}" />
                 <TextBlock x:Name="ModelDaysNote" Style="{StaticResource Subtitle}" />
                 <Canvas x:Name="ModelDays" Height="380" Background="Transparent" />
+                <!-- When each category or session was worked on, drawn by TimelineChart. The two buttons are only there if there are categories. -->
+                <StackPanel x:Name="TimelinePanel">
+                    <TextBlock x:Name="TimelineHeading" Style="{StaticResource Section}" />
+                    <TextBlock x:Name="TimelineNote" Style="{StaticResource Subtitle}" />
+                    <WrapPanel x:Name="TimelineGrouping" Margin="0,2,0,10">
+                        <ToggleButton x:Name="TimelineByCategory" Style="{StaticResource Card}" Content="By category" Click="TimelineByCategoryClicked" />
+                        <ToggleButton x:Name="TimelineBySession" Style="{StaticResource Card}" Content="By session" Click="TimelineBySessionClicked" />
+                    </WrapPanel>
+                    <Canvas x:Name="Timeline" Background="Transparent" />
+                </StackPanel>
             </StackPanel>
         </ScrollViewer>
         <!-- Only there while there is nothing to show yet. -->

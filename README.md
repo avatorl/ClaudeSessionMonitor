@@ -210,20 +210,25 @@ These widths are for the normal text size and a Windows scaling of 100%. Larger 
 
 ## See how many tokens you use
 
-Click the **chart** in the strip or in the window's title bar. It shows the tokens (the pieces of text Claude reads and writes) that Claude Code used on this PC in the last 7, 30 or 90 days:
+Click the **chart** in the strip or in the window's title bar. It shows the tokens (the pieces of text Claude reads and writes) that Claude Code used on this PC in the last 7, 14, 30 or 90 days:
 
-![The Claude Usage view: buttons for 7, 30 and 90 days and for tokens or dollars, the total, a card for each kind of tokens, bars for each model and for each category of sessions, a line chart by day and one by model and day](images/statistics.png)
+![The Claude Usage view: buttons for 7, 14, 30 and 90 days and for tokens or dollars, the total, a card for each kind of tokens, bars for each model and for each category of sessions, a line chart by day and one by model and day](images/statistics.png)
 
 *Tokens by model, by category and session, and by day. Categories and the switch to dollars appear with AI assistance*
 
-- **7 days**, **30 days** or **90 days** at the top choose the period of all the numbers and charts. The app starts with 30 days.
+- **7 days**, **14 days**, **30 days** or **90 days** at the top choose the period of all the numbers and charts. The app starts with 30 days.
 - **The total**, and beside it a card for each of the four kinds of tokens: **Input**, **Output**, **Cache write** (text stored for reuse) and **Cache read** (stored text used again).
 - **Choose what is counted:** click a card to leave its kind out of the total and all the charts, and click it again to include it. When the app starts, all are on except **Cache read**, which is usually by far the largest number but costs much less per token. At least one stays on.
 - **By model** and **by session**, as bars in the colours of the cards. The line under the title names the kinds shown, in the same colours. A model you stopped using, or started using during these days, says so behind its name. Subagents count for their session. The 15 sessions that used most are listed, and the rest are added up in one line.
 - **By day**, as a line chart. With one kind chosen, the line has that kind's colour. The shaded end is today, which isn't over yet, so the line usually seems to fall there.
 - **By model and day**, right below it and with each day at the same place, with a line for each model: Haiku is dotted, Sonnet dashed, Opus solid and Fable thick. The newest version you used of each is blue, older ones are white (black in light colours). A dotted vertical line marks where a newer version replaced an older one.
+- **Over time**, at the end: a timeline that shows when you worked on what, with the days at the same places as in the line charts. The blocks of a session stand on the days you used it, and a thin line connects them across the days without use, for example if you resumed it some days later. Their height is the average of the days with use, so their area stands for everything the session used: low blocks over many days are light, steady work, and a single high one is a busy day. The blocks have the colours of the cards. Only the biggest sessions are shown: as many as together make up at least 80% of the total, but at most 30. The text at the top says how much of the total they are.
 
-Point at a bar or at the lines of a chart for the exact numbers.
+![The timeline: a row for each category with blocks in three colours on the days it was used, some of them connected by a thin line, and buttons to switch between categories and sessions](images/timeline.png)
+
+*The timeline at the end of the view, here by category*
+
+Point at a bar, at the lines of a chart or at a row of the timeline for the exact numbers.
 
 The numbers come from the logs Claude Code keeps on your PC. It deletes old logs after some weeks (30 days unless you changed it), so once a day the app saves the numbers in files of its own, one for each month, also if you don't open this view. They stay there for good. What Claude Code had deleted before the app first saved the numbers is not counted, so at first the longer periods may be partly empty; the view then says on which day the numbers start. The very first time, reading all the logs can take some seconds or longer.
 
@@ -232,6 +237,7 @@ The numbers come from the logs Claude Code keeps on your PC. It deletes old logs
 This is off until you tick **AI assistance in Claude Usage** in the settings. It uses your own Claude Code and counts against your plan. It needs the command-line version, `claude.exe`; the app tells you if it can't find it. Claude is asked only when you click one of these:
 
 - **Categorize** lets Claude Haiku sort the sessions by the project they worked on, such as *Web shop development*, even if they were started in a folder that holds many projects. The view then shows a bar per category; click one to see its sessions as thin bars below it, or switch to **By session** to see all sessions in one list. New sessions wait under **Not categorized yet** until you click again. A session keeps its category until you click **Recategorize all**.
+- Once there are categories, the **timeline** at the end of the view shows them instead of the sessions, in the order in which you began to work on them, with the same limits. **By category** and **By session** above it switch between the two.
 - **$ Cost** shows dollars instead of tokens, and a table with the prices of each model below the cards. Amounts are in whole dollars; **<$1** means less than one:
 
 ![The same view in dollars: a note about the prices, the estimated cost in total, a table with the prices of each model, and the same charts](images/statistics-cost.png)

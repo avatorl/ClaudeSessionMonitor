@@ -24,7 +24,9 @@ public sealed record ChartMark(double Day, string Meaning);
 // The chart itself, on a canvas of a view.
 public sealed class LineChart
 {
-    private const double Bottom = 22, LeftEdge = 52, SmallestRight = 10, Sample = 30;
+    // Where the days begin, counted from the left. The timeline below the line charts uses it too.
+    public const double LeftEdge = 52;
+    private const double Bottom = 22, SmallestRight = 10, Sample = 30;
 
     private readonly Canvas _canvas;
     private readonly double _height;
@@ -50,6 +52,9 @@ public sealed class LineChart
         canvas.MouseMove += Pointed;
         canvas.MouseLeave += (_, _) => Point(false);
     }
+
+    // The room kept at the right of the days, known once the chart was drawn.
+    public double Right => _right;
 
     // Lines up the days of two charts of the same width and period, so that a day stands at the same place in both. Each then
     // keeps as much space at the right as the one that needs more.
@@ -126,16 +131,8 @@ public sealed class LineChart
             Place(value, 0, y - 9);
         }
 
-        // A date every week, or every day if there are few, counted back from today. Fewer dates if they would touch.
-        int unitOfDays = _days.Count <= 14 ? 1 : 7, every = unitOfDays;
-        while (every < _days.Count && X(every) - X(0) < 4.2 * Settings.Current.FontSize) every += unitOfDays;
-        for (int day = _days.Count - 1; day >= 0; day -= every)
-        {
-            var date = Words(day == _days.Count - 1 ? "today" : _days[day].ToString("d MMM", CultureInfo.InvariantCulture), "Muted");
-            date.Width = 60;
-            date.TextAlignment = TextAlignment.Center;
-            Place(date, Math.Min(X(day) - 30, _canvas.ActualWidth - 60), _canvas.Height - Bottom + 4);
-        }
+        foreach (var (x, date) in Dates(_days, day => X(day)))
+            Place(date, Math.Min(x - date.Width / 2, _canvas.ActualWidth - date.Width), _canvas.Height - Bottom + 4);
 
         // The marks: a dotted line, with the text beside its upper end.
         for (int i = 0; i < _marks.Count; i++)
@@ -197,11 +194,33 @@ public sealed class LineChart
             _canvas.Children.Add(dot);
             _dots.Add((line, dot));
         }
-        _note = new Border { CornerRadius = new(4), Padding = new(8, 5, 8, 5), Visibility = Visibility.Hidden, IsHitTestVisible = false, BorderThickness = new(1) };
-        _note.SetResourceReference(Border.BackgroundProperty, "Menu");
-        _note.SetResourceReference(Border.BorderBrushProperty, "Line");
-        _note.Child = Words("", "Text");
+        _note = Note();
         _canvas.Children.Add(_note);
+    }
+
+    // The dates below a chart, each with the place of its middle: one every week, or every day if there are few, counted back from
+    // today. Fewer if they would touch. "x" tells where a day stands.
+    internal static IEnumerable<(double X, TextBlock Date)> Dates(IReadOnlyList<DateOnly> days, Func<int, double> x)
+    {
+        int unitOfDays = days.Count <= 14 ? 1 : 7, every = unitOfDays;
+        while (every < days.Count && x(every) - x(0) < 4.2 * Settings.Current.FontSize) every += unitOfDays;
+        for (int day = days.Count - 1; day >= 0; day -= every)
+        {
+            var date = Words(day == days.Count - 1 ? "today" : days[day].ToString("d MMM", CultureInfo.InvariantCulture), "Muted");
+            date.Width = 60;
+            date.TextAlignment = TextAlignment.Center;
+            yield return (x(day), date);
+        }
+    }
+
+    // The note that follows the mouse, still hidden and empty. Its text is in the TextBlock inside.
+    internal static Border Note()
+    {
+        var note = new Border { CornerRadius = new(4), Padding = new(8, 5, 8, 5), Visibility = Visibility.Hidden, IsHitTestVisible = false, BorderThickness = new(1) };
+        note.SetResourceReference(Border.BackgroundProperty, "Menu");
+        note.SetResourceReference(Border.BorderBrushProperty, "Line");
+        note.Child = Words("", "Text");
+        return note;
     }
 
     // Marks the day nearest to the mouse and says what was used on it. Only between the axes: over the names at the right,
