@@ -249,8 +249,8 @@ Click the **puzzle piece** in the strip or in the window's title bar to see them
 
 *Skills grouped by where they came from. The choices at the right appear only if you allow them*
 
-- **The groups** say where something came from: created by you, copied from others, without a recorded origin, from plugins, from your claude.ai account or built into Claude Code. Plugins of others are grouped by the marketplace they were installed from.
-- **Created by me** lists what has you as its author. For that, enter **My author name** in the settings, see [Which ones are yours](#which-ones-are-yours). Click a heading to close or open its group.
+- **The groups** say where something came from: created by you, copied from others, without a recorded origin, from plugins, from your claude.ai account or built into Claude Code. Plugins of others are grouped by the marketplace they were installed from. Click a heading to close or open its group.
+- **Created by me** lists what has you as its author. For that, enter **My author name** in the settings, see [Which ones are yours](#which-ones-are-yours).
 - **All**, **On** and **Off** choose what is listed, and the search looks in names, descriptions and sources.
 - **Point at the small ⓘ** for the full description, the source and more. Right-click a line to open its folder.
 - **What the settings mean,** the larger ⓘ below the four buttons, explains On, Off and the other choices.
@@ -306,6 +306,7 @@ Every agent can be on or off, also those of plugins and those built into Claude 
 
 *MCP servers, with their size and use. Made-up examples*
 
+- **Added for all projects** are the servers in Claude Code's own list. They get there with `claude mcp add --scope user` or by a setup program. The other groups are the servers of plugins, those from your claude.ai account and those built into Claude Code.
 - **Copies and memory:** every session starts its own copy of a server that runs on your PC. "2 running, 84 MB" says how many there are at the moment, and how much memory they use together. For a server that runs online, you see its website instead.
 - **The number of tokens** is about how much the server adds to the start of every session: the names of its tools and what it tells Claude about itself. It is an estimate. A **+** means that it is more, because Claude also gets the full descriptions of some tools from the start.
 - **The coloured dot** shows when a tool of the server was last used, with the same colours as for skills. It appears after some seconds. The ⓘ lists all tools, how often the server was used and which tools were used most.
@@ -313,7 +314,7 @@ Every agent can be on or off, also those of plugins and those built into Claude 
 - **Check connections** asks Claude Code to connect to every server once and to say which ones don't answer. That starts servers on your PC for a moment and contacts those online, so it happens only when you click. It doesn't check the servers built into Claude Code.
 - **On or off** counts for new sessions. Those already open keep their servers until they end. While **claude-artifacts** is off, Claude may still publish pages with another tool of its own.
 
-Servers that belong to a single project appear when you choose its folder after **Applies to**. To add a server, remove one or sign in to one, use `claude mcp` or type `/mcp` in a session.
+Servers that belong to a single project appear under **Added for this folder** when you choose its folder after **Applies to**. To add a server, remove one or sign in to one, use `claude mcp` or type `/mcp` in a session.
 
 ### Which ones are yours
 
@@ -399,7 +400,7 @@ To install the plugin, type these commands in Claude Code. The last one turns th
 
 Click the gear to open the settings. They fill the window. Click the gear again, or press `Esc`, to go back to where you were. Every change is applied and saved at once.
 
-![The settings page with colours, text size, glass, shortcuts, default folder, category wishes and other options](images/settings.png)
+![The settings page with colours, text size, glass, shortcuts, default folder, author name, category wishes and other options](images/settings.png)
 
 | Setting | What it does |
 |---|---|
@@ -501,7 +502,7 @@ The app is written in C# with .NET 10 and WPF, and uses no other packages. For t
 
 ### What the app stores on your PC
 
-- **Its settings**, with the positions and sizes of the window and the strip, your **Category wishes** and the model prices it last read, in `%APPDATA%\VitalSignsStrip\settings.json`. You can delete it while the app is closed to go back to the normal settings.
+- **Its settings**, with the positions and sizes of the window and the strip, **My author name**, your **Category wishes** and the model prices it last read, in `%APPDATA%\VitalSignsStrip\settings.json`. You can delete it while the app is closed to go back to the normal settings.
 - **The categories of your sessions**, only after you click **Categorize**, in `%APPDATA%\VitalSignsStrip\categories.json`.
 - **Your token use**, in `%APPDATA%\VitalSignsStrip\usage`, one file for each month, such as `2026-12.json`: for each day, session and model the number of messages and tokens, with the session's title, the folder it started in and the names of the project folders it worked on, and for each day how often each tool of an MCP server was called. Nothing you or Claude wrote is in there, though a title can hint at it. The app never deletes these files. If you delete the whole folder, it is filled again from the logs that still exist.
 - **An error log**, only if an unexpected error occurs, in `%APPDATA%\VitalSignsStrip\errors.log`: when it was and the technical details, which can contain the names of files and folders. It holds nothing you or Claude wrote, stays below about 200 KB and is never sent anywhere. You can delete it at any time.
