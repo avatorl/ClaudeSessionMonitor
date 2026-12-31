@@ -45,6 +45,16 @@ class Strip : Window
     long _cpuAt;
     bool _blink, _reading;
 
+    static readonly string AppFolder = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify), "VitalSignsStrip");
+    static readonly string PositionFile = Path.Combine(AppFolder, "window.txt");
+    readonly UsageStats _usage = new(ClaudeReader.DefaultFolder, Path.Combine(AppFolder, "usage"));
+    readonly StackPanel _stats = new() { Spacing = 2, Margin = new(8, 0, 8, 8) };
+    readonly TrayIcon _tray = new() { ToolTipText = "Vital Signs Strip" };
+    readonly Dictionary<IBrush, WindowIcon> _icons = [];
+    PixelPoint? _savedPosition;
+    bool _collecting;
+
     public Strip()
     {
         Title = "Vital Signs Strip";
@@ -55,28 +65,120 @@ class Strip : Window
         WindowDecorations = WindowDecorations.BorderOnly;
 
         var toggle = new Button { Content = "▾" };
+        var sum = new Button { Content = "Σ" };
         var close = new Button { Content = "✕" };
+        ToolTip.SetTip(toggle, "Sessions");
+        ToolTip.SetTip(sum, "Token statistics");
+        ToolTip.SetTip(close, "Quit");
         var row = new DockPanel { Margin = new(8, 4) };
         DockPanel.SetDock(close, Dock.Right);
         DockPanel.SetDock(toggle, Dock.Right);
+        DockPanel.SetDock(sum, Dock.Right);
         row.Children.Add(close);
         row.Children.Add(toggle);
+        row.Children.Add(sum);
         row.Children.Add(_summary);
         _bar = new Border { Child = row, Background = Brushes.Transparent };
-        _scroll = new ScrollViewer { Content = _list, MaxHeight = 500, IsVisible = false };
+        _scroll = new ScrollViewer { MaxHeight = 500, IsVisible = false };
 
         close.Click += (_, _) => Close();
-        toggle.Click += (_, _) =>
+        // One panel below the strip: the button of the open one closes it.
+        void Open(Control view)
         {
-            _scroll.IsVisible = !_scroll.IsVisible;
-            toggle.Content = _scroll.IsVisible ? "▴" : "▾";
-        };
+            _scroll.IsVisible = !_scroll.IsVisible || _scroll.Content != view;
+            _scroll.Content = view;
+            toggle.Content = _scroll.IsVisible && view == _list ? "▴" : "▾";
+        }
+        toggle.Click += (_, _) => Open(_list);
+        sum.Click += (_, _) => Open(_stats);
         _bar.PointerPressed += (_, e) => BeginMoveDrag(e);
         Content = new StackPanel { Children = { _bar, _scroll } };
 
-        DispatcherTimer.Run(() => { _ = Refresh(); return true; }, TimeSpan.FromSeconds(1));
+        var show = new NativeMenuItem("Show or hide");
+        show.Click += (_, _) => { if (IsVisible) Hide(); else { Show(); Activate(); } };
+        var quit = new NativeMenuItem("Quit");
+        quit.Click += (_, _) => Close();
+        _tray.Menu = new NativeMenu { Items = { show, quit } };
+        _tray.Icon = DotIcon(Brushes.Gray);
+        TrayIcon.SetIcons(Application.Current!, [_tray]);
+        Closed += (_, _) => _tray.Dispose();
+
+        Opened += (_, _) => RestorePosition();
+        DispatcherTimer.Run(() => { SavePosition(); _ = Refresh(); return true; }, TimeSpan.FromSeconds(1));
+        // Collected also while the view is closed, because Claude Code deletes old logs.
+        DispatcherTimer.Run(() => { _ = RefreshStats(); return true; }, TimeSpan.FromMinutes(1));
         _ = Refresh();
+        _ = RefreshStats();
     }
+
+    WindowIcon DotIcon(IBrush brush)
+    {
+        if (_icons.TryGetValue(brush, out var icon)) return icon;
+        var dot = new Border { Background = brush, CornerRadius = new(16), Width = 32, Height = 32 };
+        dot.Measure(new Size(32, 32));
+        dot.Arrange(new Rect(0, 0, 32, 32));
+        using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(32, 32));
+        bitmap.Render(dot);
+        return _icons[brush] = new WindowIcon(bitmap);
+    }
+
+    void RestorePosition()
+    {
+        try
+        {
+            var parts = File.ReadAllText(PositionFile).Split(' ');
+            var saved = new PixelPoint(int.Parse(parts[0]), int.Parse(parts[1]));
+            // A monitor that was unplugged must not take the strip with it.
+            if (Screens.All.Any(screen => screen.WorkingArea.Contains(saved))) Position = saved;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or OverflowException or IndexOutOfRangeException) { }
+        _savedPosition = Position;
+    }
+
+    void SavePosition()
+    {
+        // Nothing to save before the old position was restored, or while hidden.
+        if (_savedPosition == null || !IsVisible || Position == _savedPosition) return;
+        try
+        {
+            OwnFile.Write(PositionFile, $"{Position.X} {Position.Y}");
+            _savedPosition = Position;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    async Task RefreshStats()
+    {
+        // The statistics are not thread safe either.
+        if (_collecting) return;
+        _collecting = true;
+        try
+        {
+            var today = DateOnly.FromDateTime(DateTime.Now);
+            var (problem, periods) = await Task.Run(() => (_usage.Collect(today),
+                new[] { ("Today", 1), ("7 days", 7), ("30 days", 30) }.Select(p => (p.Item1, _usage.Summarize(today, p.Item2))).ToList()));
+            _stats.Children.Clear();
+            if (problem != null) _stats.Children.Add(new TextBlock { Text = "Can't save the statistics: " + problem, TextWrapping = TextWrapping.Wrap });
+            void Heading(string text) => _stats.Children.Add(new TextBlock { Text = text, FontWeight = FontWeight.Bold, Margin = new(0, 8, 0, 0) });
+            void Add(string name, Tokens t) => _stats.Children.Add(Line(Brushes.SteelBlue, name,
+                $"{Amount(t.Total)}  (input {Amount(t.Input)}, output {Amount(t.Output)}, cache write {Amount(t.CacheWrite)}, cache read {Amount(t.CacheRead)})", 0));
+            Heading("Tokens");
+            foreach (var (name, statistics) in periods) Add(name, statistics.Total);
+            var month = periods[^1].Item2;
+            Heading("By model, 30 days");
+            foreach (var model in month.Models) Add(model.Model, model.Tokens);
+            Heading("Largest sessions, 30 days");
+            foreach (var session in month.Sessions.Take(5)) Add(session.Title != "" ? session.Title : "Unnamed session", session.Tokens);
+        }
+        catch (Exception e)
+        {
+            _stats.Children.Clear();
+            _stats.Children.Add(new TextBlock { Text = "Can't read the statistics: " + e.Message, TextWrapping = TextWrapping.Wrap });
+        }
+        finally { _collecting = false; }
+    }
+
+    static string Amount(long n) => n >= 1_000_000_000 ? $"{n / 1e9:0.0}G" : n >= 1_000_000 ? $"{n / 1e6:0.0}M" : n >= 1000 ? $"{n / 1e3:0.0}k" : $"{n}";
 
     async Task Refresh()
     {
@@ -124,6 +226,8 @@ class Strip : Window
         var t = look.Totals;
         var memory = GC.GetGCMemoryInfo();
         _blink = !_blink;
+        var icon = DotIcon(t.NeedsYou > 0 ? Brushes.Orange : t.Stopped > 0 ? Brushes.Red : t.Working > 0 ? Brushes.LimeGreen : Brushes.Gray);
+        if (_tray.Icon != icon) _tray.Icon = icon;
         _bar.Background = t.NeedsYou > 0 && _blink ? Brushes.DarkOrange : Brushes.Transparent;
 
         _summary.Inlines!.Clear();
@@ -218,6 +322,22 @@ static class SelfTest
             var live = Read(Stamp(start));
             Check(live.Sessions is [{ Name: "demo", StatusText: "Needs approval" }], "a running session is listed");
             Check(Read(Stamp(start.AddHours(-1))).Sessions.Count == 0, "a reused process number is not listed");
+            var today = DateOnly.FromDateTime(DateTime.Now);
+            var project = Directory.CreateDirectory(Path.Combine(folder, "projects", "demo")).FullName;
+            // The same message on two lines, as Claude Code writes it, counts once.
+            var message = JsonSerializer.Serialize(new
+            {
+                type = "assistant", timestamp = DateTime.UtcNow.ToString("o"),
+                message = new { id = "m1", model = "claude-test-1", usage = new { input_tokens = 10, output_tokens = 5 } },
+            });
+            File.WriteAllText(Path.Combine(project, "test.jsonl"), message + "\n" + message + "\n");
+            var store = Path.Combine(folder, "store");
+            var usage = new UsageStats(folder, store);
+            Check(usage.Collect(today) == null && usage.Summarize(today, 1).Total.Total == 15, "tokens are counted once");
+            File.Delete(Path.Combine(project, "test.jsonl"));
+            var later = new UsageStats(folder, store);
+            later.Collect(today);
+            Check(later.Summarize(today, 1).Total.Total == 15, "tokens are kept after the log is deleted");
             Console.WriteLine("Self test passed.");
             return 0;
         }
