@@ -58,7 +58,7 @@ class Strip : Window
     public Strip()
     {
         Title = "Vital Signs Strip";
-        Width = 640;
+        Width = 780;
         SizeToContent = SizeToContent.Height;
         Topmost = true;
         CanResize = false;
@@ -98,7 +98,14 @@ class Strip : Window
         show.Click += (_, _) => { if (IsVisible) Hide(); else { Show(); Activate(); } };
         var quit = new NativeMenuItem("Quit");
         quit.Click += (_, _) => Close();
-        _tray.Menu = new NativeMenu { Items = { show, quit } };
+        var login = new NativeMenuItem("Start at login") { ToggleType = MenuItemToggleType.CheckBox, IsChecked = Autostart.IsOn() };
+        login.Click += (_, _) =>
+        {
+            try { Autostart.Set(!Autostart.IsOn()); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { _summary.Text = "Can't change: " + e.Message; }
+            login.IsChecked = Autostart.IsOn();
+        };
+        _tray.Menu = new NativeMenu { Items = { show, login, quit } };
         _tray.Icon = DotIcon(Brushes.Gray);
         TrayIcon.SetIcons(Application.Current!, [_tray]);
         Closed += (_, _) => _tray.Dispose();
@@ -155,20 +162,27 @@ class Strip : Window
         try
         {
             var today = DateOnly.FromDateTime(DateTime.Now);
-            var (problem, periods) = await Task.Run(() => (_usage.Collect(today),
-                new[] { ("Today", 1), ("7 days", 7), ("30 days", 30) }.Select(p => (p.Item1, _usage.Summarize(today, p.Item2))).ToList()));
+            var (problem, periods) = await Task.Run(() =>
+            {
+                string? problem = _usage.Collect(today);
+                var prices = Prices.Of(_usage.Summarize(today, 30).Models.Select(m => m.Model));
+                return (problem, new[] { ("Today", 1), ("7 days", 7), ("30 days", 30) }.Select(p => (p.Item1, _usage.Summarize(today, p.Item2, prices))).ToList());
+            });
             _stats.Children.Clear();
             if (problem != null) _stats.Children.Add(new TextBlock { Text = "Can't save the statistics: " + problem, TextWrapping = TextWrapping.Wrap });
             void Heading(string text) => _stats.Children.Add(new TextBlock { Text = text, FontWeight = FontWeight.Bold, Margin = new(0, 8, 0, 0) });
-            void Add(string name, Tokens t) => _stats.Children.Add(Line(Brushes.SteelBlue, name,
-                $"{Amount(t.Total)}  (input {Amount(t.Input)}, output {Amount(t.Output)}, cache write {Amount(t.CacheWrite)}, cache read {Amount(t.CacheRead)})", 0));
-            Heading("Tokens");
-            foreach (var (name, statistics) in periods) Add(name, statistics.Total);
+            // Cost comes in millionths of a dollar. Nothing priced at all is shown as unknown, not as free.
+            void Add(string name, Tokens t, Tokens cost) => _stats.Children.Add(Line(Brushes.SteelBlue, name,
+                $"{(cost.Total == 0 ? "$ –" : $"${cost.Total / 1e6:0.00}")}  {Amount(t.Total)} tokens  (input {Amount(t.Input)}, output {Amount(t.Output)}, cache write {Amount(t.CacheWrite)}, cache read {Amount(t.CacheRead)})", 0));
+            Heading("Cost at API list prices, and tokens");
+            foreach (var (name, statistics) in periods) Add(name, statistics.Total, statistics.Cost!.Total);
             var month = periods[^1].Item2;
             Heading("By model, 30 days");
-            foreach (var model in month.Models) Add(model.Model, model.Tokens);
+            foreach (var model in month.Models) Add(model.Model, model.Tokens, month.Cost!.Models.First(m => m.Model == model.Model).Tokens);
             Heading("Largest sessions, 30 days");
-            foreach (var session in month.Sessions.Take(5)) Add(session.Title != "" ? session.Title : "Unnamed session", session.Tokens);
+            foreach (var session in month.Sessions.Take(5))
+                Add(session.Title != "" ? session.Title : "Unnamed session", session.Tokens, month.Cost!.Sessions.First(x => x.Id == session.Id).Tokens);
+            if (month.Unpriced is { Count: > 0 } unpriced) _stats.Children.Add(new TextBlock { Text = "Not in the cost, price unknown: " + string.Join(", ", unpriced) });
         }
         catch (Exception e)
         {
@@ -258,16 +272,20 @@ class Strip : Window
             };
             var line = Line(brush, s.Name, $"{s.StatusText} {Age(s.StatusSinceUtc)}  {s.Activity}", 0);
             ToolTip.SetTip(line, s.FolderLabel);
-            // Only the desktop app has a link to a session; terminals would need code of their own for each system.
-            if (s.Host == SessionHost.Desktop)
+            line.Cursor = new Cursor(StandardCursorType.Hand);
+            line.PointerPressed += async (_, _) =>
             {
-                line.Cursor = new Cursor(StandardCursorType.Hand);
-                line.PointerPressed += (_, _) =>
+                string? problem = null;
+                if (s.Host != SessionHost.Desktop) problem = await Task.Run(() => Jump.To(s.Pid));
+                else
                 {
                     try { DesktopApp.Show(s.DesktopId); }
-                    catch (System.ComponentModel.Win32Exception e) { _summary.Text = $"Can't open: {e.Message}"; }
-                };
-            }
+                    catch (System.ComponentModel.Win32Exception e) { problem = e.Message; }
+                }
+                // A dialog, because the summary line is rewritten every second.
+                if (problem != null) await new Window { Title = "Can't go to the session", Width = 420, SizeToContent = SizeToContent.Height, Topmost = true,
+                    Content = new TextBlock { Text = problem, Margin = new(12), TextWrapping = TextWrapping.Wrap } }.ShowDialog(this);
+            };
             _list.Children.Add(line);
             foreach (var a in s.Agents.Where(a => a.IsRecent(DateTime.UtcNow, KeepEnded)))
             {
@@ -338,6 +356,22 @@ static class SelfTest
             var later = new UsageStats(folder, store);
             later.Collect(today);
             Check(later.Summarize(today, 1).Total.Total == 15, "tokens are kept after the log is deleted");
+            var priced = Prices.Of(["claude-opus-5-5-20260101", "claude-test-1"]);
+            Check(priced.Count == 1 && priced.Values.Single().Input == 4, "prices are found by model name");
+            Check(Jump.To(-1) != null, "a missing session is reported");
+            if (!OperatingSystem.IsWindows())
+            {
+                Autostart.Set(true, folder);
+                Check(File.ReadAllText(Autostart.FileIn(folder)).Contains(Environment.ProcessPath!), "autostart names this program");
+                if (OperatingSystem.IsMacOS())
+                {
+                    using var lint = Process.Start("plutil", ["-lint", "-s", Autostart.FileIn(folder)]);
+                    lint.WaitForExit();
+                    Check(lint.ExitCode == 0, "the autostart file is valid");
+                }
+                Autostart.Set(false, folder);
+                Check(!File.Exists(Autostart.FileIn(folder)), "autostart is removed");
+            }
             Console.WriteLine("Self test passed.");
             return 0;
         }
