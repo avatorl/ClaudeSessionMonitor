@@ -42,6 +42,8 @@ public partial class App : Application
     private long _pieMemory;
     private int _pieSamples;
     private bool _pieStarted;
+    // How fast the processor runs, in which power mode and on which power source. Measured together with the pies.
+    private readonly CpuSpeedMeter _speed = new();
     // Until the first 10-second average is there, the list shows the values of one second. These measure them once;
     // _quickAt is when they began, _quickShown says that they are in the list, and _averaged that an average was there.
     private Moment _quickAt;
@@ -51,7 +53,7 @@ public partial class App : Application
     private bool _averaged;
     // While the strip or the sessions are shown, the processes are looked at every 10 seconds, so that their list can
     // open with an average straight away. This is the latest result and when the last look was.
-    private (List<ProcessUse> Processes, int? Cpu, int? Memory, GpuTotals? Gpu, Moment At, int Seconds)? _latest;
+    private (List<ProcessUse> Processes, int? Cpu, int? Memory, GpuTotals? Gpu, CpuSpeed Speed, Moment At, int Seconds)? _latest;
     private Moment _measuredAt;
     private static readonly TimeSpan BackgroundPace = TimeSpan.FromSeconds(10);
     private EventWaitHandle? _showSignal;
@@ -151,6 +153,7 @@ public partial class App : Application
         HwndSource.FromHwnd(new WindowInteropHelper(_window).EnsureHandle())!.AddHook(OnWindowMessage);
         RegisterShortcut();
         CreateTray();
+        _window.ShowCollapseTip();
         UpdateIcon(Snapshot.Empty);
         // At sign-in a full window would be in the way, so then the app opens as the strip.
         if (arguments.Contains(Autostart.Argument))
@@ -351,9 +354,11 @@ public partial class App : Application
                 if (_averaged || _quickShown || Moment.Now - _quickAt < TimeSpan.FromSeconds(0.9)) return;
                 var now = await Task.Run(() => _quick.Read(TimeSpan.Zero));
                 CountFrozen(now!);
+                int? quickCpu = _quickCpu.Measure();
+                var quickSpeed = await Task.Run(() => _speed.Read(quickCpu));
                 _window.MarkClosed(_processes.Alive);
                 _window.ShowProcesses(now!, quick: true);
-                _window.ShowPies(_quickCpu.Measure(), MemoryMeter.Measure(), _quick.Gpu);
+                _window.ShowPies(quickCpu, MemoryMeter.Measure(), _quick.Gpu, quickSpeed);
                 // The very first look has no processor use yet.
                 _quickShown = now!.Any(p => p.Cpu != null);
                 if (!_quickShown) _quickAt = Moment.Now;
@@ -365,14 +370,15 @@ public partial class App : Application
             _quickCpu.Reset();
             (_quickAt, _quickShown) = (default, false);
             int? pieCpu = _pieCpu.Measure();
+            var speed = await Task.Run(() => _speed.Read(pieCpu));
             int? pieMemory = _pieSamples > 0 ? (int)Math.Round((double)_pieMemory / _pieSamples) : null;
             (_pieMemory, _pieSamples) = (0, 0);
             // With the hourglass pressed a result covers 10 seconds, otherwise the one second since the last look.
             int seconds = every > TimeSpan.Zero ? (int)every.TotalSeconds : 1;
             _window.ShowProcesses(found, seconds: seconds);
-            _window.ShowPies(pieCpu, pieMemory, _processes.Gpu);
+            _window.ShowPies(pieCpu, pieMemory, _processes.Gpu, speed);
             _measuredAt = Moment.Now;
-            _latest = (found, pieCpu, pieMemory, _processes.Gpu, _measuredAt, seconds);
+            _latest = (found, pieCpu, pieMemory, _processes.Gpu, speed, _measuredAt, seconds);
         }
         finally { _readingProcesses = false; }
     }
@@ -389,10 +395,11 @@ public partial class App : Application
             CountFrozen(found);
             _measuredAt = Moment.Now;
             int? pieCpu = _pieCpu.Measure();
+            var speed = await Task.Run(() => _speed.Read(pieCpu));
             (_pieMemory, _pieSamples, _pieStarted) = (0, 0, true);
             // The very first look only starts the measuring: it has no processor use yet.
             if (!found.Any(p => p.Cpu != null)) return;
-            _latest = (found, pieCpu, MemoryMeter.Measure(), _processes.Gpu, _measuredAt, (int)BackgroundPace.TotalSeconds);
+            _latest = (found, pieCpu, MemoryMeter.Measure(), _processes.Gpu, speed, _measuredAt, (int)BackgroundPace.TotalSeconds);
             _averaged = true;
         }
         finally { _readingProcesses = false; }
@@ -415,6 +422,7 @@ public partial class App : Application
         _pieStarted = false;
         _quick.Reset();
         _quickCpu.Reset();
+        _speed.Reset();
         (_quickAt, _quickShown) = (default, false);
         _averaged = false;
         _latest = null;
@@ -466,7 +474,11 @@ public partial class App : Application
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("Show window", null, (_, _) => ShowWindow());
         menu.Items.Add("Go to the session that needs me", null, (_, _) => GoToWaiting());
-        menu.Items.Add("Collapse to strip", null, (_, _) => Collapse());
+        var collapse = menu.Items.Add("Collapse to strip", null, (_, _) => Collapse());
+        // A tick stands before this one while the strip is hidden. There is nothing to collapse to then.
+        var hideStrip = new Forms.ToolStripMenuItem("Hide strip", null, (_, _) => Settings.Current.HideStrip = !Settings.Current.HideStrip);
+        menu.Items.Add(hideStrip);
+        menu.Opening += (_, _) => (hideStrip.Checked, collapse.Enabled) = (Settings.Current.HideStrip, !Settings.Current.HideStrip);
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => Shutdown());
         _tray = new Forms.NotifyIcon { ContextMenuStrip = menu, Visible = true };
@@ -500,19 +512,30 @@ public partial class App : Application
         if (_latest is { } latest && Moment.Now - latest.At < BackgroundPace + TimeSpan.FromSeconds(2))
         {
             _window.ShowProcesses(latest.Processes, taken: latest.At, seconds: latest.Seconds);
-            _window.ShowPies(latest.Cpu, latest.Memory, latest.Gpu);
+            _window.ShowPies(latest.Cpu, latest.Memory, latest.Gpu, latest.Speed);
         }
         else ForgetProcesses();
         await ReadProcessesAsync();
+    }
+
+    // The user switched "Hide strip" next to the clock: the strip and its band go at once, or come back. While the full window
+    // is open, the strip waits until that is collapsed, as always.
+    private void HideOrShowStrip()
+    {
+        _window!.ShowCollapseTip();
+        if (Settings.Current.HideStrip) _strip!.Hide();
+        else if (!_window.IsVisible) Collapse();
+        UpdateBand();
     }
 
     // Shows the strip instead of the full window. Each returns to its own last place.
     public void Collapse()
     {
         if (_strip!.IsVisible) return;
-        _strip.ShowOnMonitorOf(_window!);
+        // While the user has the strip hidden, only the icon next to the clock stays.
+        if (!Settings.Current.HideStrip) _strip.ShowOnMonitorOf(_window!);
         _window!.Conceal();
-        TellUnread();
+        if (_strip.IsVisible) TellUnread();
     }
 
     // The shortcut: collapse if the window is in use, otherwise bring it up from the strip, tray or background.
@@ -740,6 +763,9 @@ public partial class App : Application
             case nameof(Settings.Shortcut):
                 RegisterShortcut();
                 break;
+            case nameof(Settings.HideStrip):
+                HideOrShowStrip();
+                break;
             case nameof(Settings.AlwaysOnTop):
                 _window!.Topmost = Settings.Current.AlwaysOnTop;
                 break;
@@ -774,7 +800,7 @@ public partial class App : Application
     // view closes just before the other opens, and the band should not disappear in between.
     private void UpdateBand() => Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
     {
-        bool wanted = Settings.Current.KeepSpace && (_window!.IsVisible || _strip!.IsVisible);
+        bool wanted = Settings.Current is { KeepSpace: true, HideStrip: false } && (_window!.IsVisible || _strip!.IsVisible);
         _band!.Want(wanted && Settings.Current is { StripLeft: { } left, StripTop: { } top } ? (left, top) : null, Settings.Current.FontSize * 2);
     });
 
@@ -875,6 +901,8 @@ public partial class App : Application
         SystemEvents.SessionSwitch -= LockChanged;
         // Without this the icon would stay next to the clock until the mouse passes over it.
         _tray?.Dispose();
+        // Windows must not report a new power mode to an app that is gone.
+        _speed.Dispose();
         // Give the space at the top of the screen back.
         _band?.Dispose();
         base.OnExit(e);

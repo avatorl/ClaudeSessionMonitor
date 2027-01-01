@@ -75,6 +75,11 @@ public sealed class Settings : INotifyPropertyChanged
 
     // Whether other windows open below the strip instead of behind it. See StripBand.cs.
     public bool KeepSpace { get => _keepSpace; set => Set(ref _keepSpace, value); }
+
+    // Whether the strip and its band stay away until the user wants them back. Switched in the menu of the icon next to the clock.
+    public bool HideStrip { get => _hideStrip; set => Set(ref _hideStrip, value); }
+    private bool _hideStrip;
+
     public bool AlwaysOnTop { get => _alwaysOnTop; set => Set(ref _alwaysOnTop, value); }
     public bool ShowAllFinished { get => _showAllFinished; set => Set(ref _showAllFinished, value); }
 

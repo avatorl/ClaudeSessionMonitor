@@ -20,8 +20,9 @@ public sealed record GpuShare(IReadOnlyDictionary<string, double> Engines, long?
 
 public sealed class GpuMeter : IDisposable
 {
-    // Windows' question with its counters. Zero while closed, or if this PC has no such counters.
-    private IntPtr _query, _use, _memory, _allMemory;
+    // Windows' counters. Closed again if this PC doesn't have all of them.
+    private readonly WindowsCounters _counters = new();
+    private IntPtr _use, _memory, _allMemory;
     private bool _opened;
     // The use is measured between two looks, so the first one gives no result.
     private bool _started;
@@ -32,7 +33,7 @@ public sealed class GpuMeter : IDisposable
     public void Start()
     {
         Open();
-        if (_query != IntPtr.Zero) _started = PdhCollectQueryData(_query) == 0;
+        if (_counters.IsOpen) _started = _counters.Collect();
     }
 
     // The use since the previous look: the whole PC, and each process that has anything to do with the GPU, by its number.
@@ -46,21 +47,21 @@ public sealed class GpuMeter : IDisposable
         // A GPU has several parts ("engines") that work side by side, such as for 3D and for video. Windows counts each
         // one for each process.
         var engines = new Dictionary<long, Dictionary<string, double>>();
-        foreach (var (name, value) in Values(_use))
+        foreach (var (name, value) in WindowsCounters.Values(_use))
         {
             if (value <= 0 || Split(name) is not var (id, engine)) continue;
             if (!engines.TryGetValue(id, out var own)) engines[id] = own = [];
             own[engine] = own.GetValueOrDefault(engine) + value;
         }
         var memory = new Dictionary<long, double>();
-        foreach (var (name, value) in Values(_memory))
+        foreach (var (name, value) in WindowsCounters.Values(_memory))
             if (Split(name) is var (id, _)) memory[id] = memory.GetValueOrDefault(id) + value;
 
         var (total, isOwn) = Capacity.Value;
         var processes = engines.Keys.Union(memory.Keys).ToDictionary(id => id,
             id => new GpuShare(engines.TryGetValue(id, out var own) ? own : GpuShare.None.Engines, Possible(memory.GetValueOrDefault(id), total)));
         // The memory of the whole PC has its own counter: programs share much of it, so their sum would be too high.
-        return (new(Busiest(processes.Values) ?? 0, (long)Values(_allMemory).Sum(one => one.Value), total, isOwn), processes);
+        return (new(Busiest(processes.Values) ?? 0, (long)WindowsCounters.Values(_allMemory).Sum(one => one.Value), total, isOwn), processes);
     }
 
     // The counter for the memory of one process. A graphics card is judged by its own memory ("Dedicated Usage"). Built-in
@@ -102,35 +103,15 @@ public sealed class GpuMeter : IDisposable
     {
         if (_opened) return;
         _opened = true;
-        if (PdhOpenQuery(null, IntPtr.Zero, out _query) != 0) { _query = IntPtr.Zero; return; }
+        if (!_counters.Open()) return;
         // For the whole PC, "Shared Usage" is right; only for single processes it goes wrong (see ProcessCounter).
         bool own = Capacity.Value.Own;
         string whole = own ? "Dedicated Usage" : "Shared Usage";
-        if (PdhAddEnglishCounter(_query, @"\GPU Engine(*)\Utilization Percentage", IntPtr.Zero, out _use) != 0
-            || PdhAddEnglishCounter(_query, @"\GPU Process Memory(*)\" + ProcessCounter(own), IntPtr.Zero, out _memory) != 0
-            || PdhAddEnglishCounter(_query, @"\GPU Adapter Memory(*)\" + whole, IntPtr.Zero, out _allMemory) != 0)
+        _use = _counters.Add(@"\GPU Engine(*)\Utilization Percentage");
+        _memory = _counters.Add(@"\GPU Process Memory(*)\" + ProcessCounter(own));
+        _allMemory = _counters.Add(@"\GPU Adapter Memory(*)\" + whole);
+        if (_use == IntPtr.Zero || _memory == IntPtr.Zero || _allMemory == IntPtr.Zero)
             Close();
-    }
-
-    // All values of one counter with their names. A process that has just started or ended has no valid value and is left out.
-    private static List<(string Name, double Value)> Values(IntPtr counter)
-    {
-        var found = new List<(string, double)>();
-        const int format = 0x200 /* with decimals */ | 0x8000 /* also above 100 */;
-        // The first call only tells how much room the answer needs.
-        int size = 0;
-        if (PdhGetFormattedCounterArray(counter, format, ref size, out _, IntPtr.Zero) != unchecked((int)0x800007D2) || size <= 0) return found;
-        IntPtr buffer = Marshal.AllocHGlobal(size);
-        try
-        {
-            if (PdhGetFormattedCounterArray(counter, format, ref size, out int count, buffer) != 0) return found;
-            // Each entry takes 24 bytes: where its name is, whether the value is valid (0 or 1), and the value.
-            for (IntPtr entry = buffer; count > 0; count--, entry += 24)
-                if (Marshal.ReadInt32(entry, 8) is 0 or 1 && Marshal.PtrToStringUni(Marshal.ReadIntPtr(entry)) is { } name)
-                    found.Add((name, BitConverter.Int64BitsToDouble(Marshal.ReadInt64(entry, 16))));
-        }
-        finally { Marshal.FreeHGlobal(buffer); }
-        return found;
     }
 
     // How much memory the GPU has, asked once because it does not change: that of the graphics cards, or if there is none,
@@ -171,8 +152,7 @@ public sealed class GpuMeter : IDisposable
     // Ends the measuring and gives back what Windows set aside for it.
     private void Close()
     {
-        if (_query != IntPtr.Zero) _ = PdhCloseQuery(_query);
-        _query = IntPtr.Zero;
+        _counters.Dispose();
         _started = false;
     }
 
@@ -182,9 +162,4 @@ public sealed class GpuMeter : IDisposable
     private delegate int EnumAdapters(IntPtr factory, int number, out IntPtr adapter);
     private delegate int Describe(IntPtr adapter, IntPtr description);
     [DllImport("dxgi.dll")] private static extern int CreateDXGIFactory1(ref Guid kind, out IntPtr factory);
-    [DllImport("pdh.dll", EntryPoint = "PdhOpenQueryW", CharSet = CharSet.Unicode)] private static extern int PdhOpenQuery(string? source, IntPtr data, out IntPtr query);
-    [DllImport("pdh.dll", EntryPoint = "PdhAddEnglishCounterW", CharSet = CharSet.Unicode)] private static extern int PdhAddEnglishCounter(IntPtr query, string path, IntPtr data, out IntPtr counter);
-    [DllImport("pdh.dll")] private static extern int PdhCollectQueryData(IntPtr query);
-    [DllImport("pdh.dll", EntryPoint = "PdhGetFormattedCounterArrayW")] private static extern int PdhGetFormattedCounterArray(IntPtr counter, int format, ref int size, out int count, IntPtr buffer);
-    [DllImport("pdh.dll")] private static extern int PdhCloseQuery(IntPtr query);
 }

@@ -149,16 +149,19 @@ The strip has up to five buttons, which light up under the mouse. The **left par
 
 Click the strip to expand it again, or drag it to another place or monitor. `Ctrl+Alt+Home` switches between the window and the strip from any program. The window and the strip each reopen where you last left them.
 
+To have the whole screen for yourself, right-click the round icon next to the clock and choose **Hide strip**. The strip disappears, and so does the [space kept for it](#make-it-fit-your-desktop). Choose it again to bring the strip back.
+
 ## See what is using your PC
 
 Click **CPU** or **RAM** in the strip, the **chip** in the window's title bar, or **Processes →** in the bottom right corner of the sessions. You get a short list of what is busy right now, without opening Task Manager.
 
-![The process list with pie charts of CPU and memory use, the buttons for averaging, pausing and programs with a window, a search field, and programs with their icons and their CPU and memory use as numbers and bars, and the total below them. Chrome is expanded into its processes](images/processes.png)
+![The process list with pie charts of CPU and memory use, a line with the speed of the processor, the power mode and the power source, the buttons for averaging, pausing and programs with a window, a search field, and programs with their icons and their CPU and memory use as numbers and bars, and the total below them. Chrome is expanded into its processes](images/processes.png)
 
 *Made-up programs*
 
 - **Each program has its icon and full name**, such as **Desktop Window Manager** for `dwm.exe`, both taken from the program's file. Point at a name to see the file's name and what started it, or [make the window wider](#more-columns-in-a-wide-window) to see both as columns. In a narrow window the pie charts and bars are hidden, and the CPU and RAM columns show only numbers. Search finds a program by either name. A program whose file has no icon gets an outline of a window instead, and one without a description keeps its file name.
 - **The two pie charts** show how much of the whole PC's processor and memory is in use, the memory also in gigabytes.
+- **The line below the pies** shows how fast the processor runs right now, Windows' power mode, and a plug while the PC is plugged in, or a battery that shows how full it is. It turns orange and says **Held back** when the processor is busy but slower than it should be. See [Is the processor running at full speed?](#is-the-processor-running-at-full-speed)
 - **TOTAL**, below the list, adds up what the table shows. For the memory it also says how many percent of the PC's memory that is. While you search, or list only your own apps or programs with a window, it is the total of just those, and a thin ring around each pie shows how much of the whole PC they use together. An information icon beside **TOTAL** then says what the table is filtered to and explains the ring.
 - **Only the programs that use much are listed:** more than 1% of the processor or more than 100 MB of memory. All processes of one program are added up, and their number is shown in brackets. Click the text above the table to see every program, and again to go back. While every program is listed, those under both limits are in darker grey (paler in light colours).
 - **A program with several processes** has an arrow in front of its name. Click it to see each process with its own CPU and memory use, its process number (PID), the name of the Claude session it is or, for a helper of Claude Code, was started by, and, where Windows tells, what it is: for Chrome, Edge and programs built like them, a tab or page, an extension, the graphics process and so on. A process that uses less than 1% of the processor and less than 100 MB of memory is in darker grey (paler in light colours). While only the busy programs are listed, the processes under both limits share one line, such as **SMALL PROCESSES (18)**; a process that does not respond always has its own line. Only one program is open at a time. Chrome does not tell which tab a process belongs to; its own task manager (`Shift+Esc`) does.
@@ -207,6 +210,22 @@ These widths are for the normal text size and a Windows scaling of 100%. Larger 
 - **On a PC without a graphics card**, **GPU RAM** is the normal RAM that the built-in graphics borrow.
 - **A dash (–) under GPU RAM** means that Windows reported an impossible amount for that program, more than there is. The total leaves it out.
 - **With GPU use shown**, a program is also listed if it uses more than 1% of the graphics processor, even if it needs little else. While the setting is off, the app doesn't read any of this.
+
+### Is the processor running at full speed?
+
+A processor constantly changes its speed. Its **base speed** is what it is made to keep up during long, heavy work. It goes faster, often by far, while heat and power allow, and slower to save power while there is little to do. Point at the line below the pies to see what the present speed means:
+
+| The note says | Meaning |
+|---|---|
+| **Fast: 1.9 times its base speed** | All is well |
+| **Normal speed** | About the base speed, which is normal during long, heavy work |
+| **Slower … to save power** | There is little to do. This is normal, too |
+| **Slower … at the moment** | Busy and slow, but not for long enough to mean anything |
+| **Held back** | At least half of the processor was busy, and yet it ran more than 5% below its base speed for at least 5 seconds. The note names the probable reason: heat, an energy-saving power mode or running on battery. Often Windows doesn't tell why |
+
+Below that, the note lists the power mode, the battery, the power the processor uses and the temperature of the warmest sensor. Not every PC tells all of this; what is unknown is left out. The temperature is that of a sensor somewhere in the PC, not of each processor core.
+
+The speed covers the same seconds as the rest of the list, and only the time in which the processor was working. In a window too narrow for the pies, it stands in the text at the bottom.
 
 ## See how many tokens you use
 
@@ -368,9 +387,11 @@ Even with the window and the strip out of sight, the round icon next to the cloc
 
 **The number** shows how many sessions are working, whatever the colour of the icon. For example, an orange icon with the number 3 means that three sessions are working while another one needs you. There is no number if no session is working.
 
-Point at the icon to see all the counts: open sessions, how many of them are working, need you or were stopped, and running subagents. Click it to open the window, or right-click it for a menu where you can also go to the session that needs you, collapse the window to the strip or exit the app.
+Point at the icon to see all the counts: open sessions, how many of them are working, need you or were stopped, and running subagents. Click it to open the window, or right-click it for a menu where you can also go to the session that needs you, collapse the window to the strip, hide the strip or exit the app.
 
-The `X` of the window only hides it; the app keeps running next to the clock until you choose **Exit** there.
+**Hide strip** has a tick while it is on, also after a restart. You can still open the window then, and collapsing it leaves only the icon.
+
+**Exit** in this menu is the only way to end the app. The window has no close button, and `Alt+F4` only collapses it.
 
 ## Notice errors and usage limits
 
@@ -427,7 +448,7 @@ Click the gear to open the settings. They fill the window. Click the gear again,
 | **Small process: CPU** and **RAM** | Below both of these limits, a program counts as small in the [process list](#see-what-is-using-your-pc) |
 | **Assistant** | Whom the **What …?** items in the process list ask: Claude.ai, ChatGPT, Google or None |
 | **Start with Windows** | Opens the app as the strip when you sign in. You can also switch this off in Task Manager under **Startup apps**. If you move the app to another folder, tick it again |
-| **Keep space for the strip** | Reserves a band at the top of the strip's monitor, so that maximized and new windows start below the strip instead of behind it. If the strip of my ChromeMedia app is on the same monitor with the same setting, both strips share one band. With or without this setting, the two strips never cover each other. The band stays while the full window is open, and goes when you close the window with `X` |
+| **Keep space for the strip** | Reserves a band at the top of the strip's monitor, so that maximized and new windows start below the strip instead of behind it. If the strip of my ChromeMedia app is on the same monitor with the same setting, both strips share one band. With or without this setting, the two strips never cover each other. The band stays while the full window is open, and goes when you choose **Hide strip** in the menu of the round icon next to the clock |
 | **Always on top** | Keeps the window in front of other windows |
 | **My apps folder** | The folder with your own apps, for the button that lists only those. **Clear** removes the button |
 | **My author name** | Your name as it stands in the metadata of your own skills, agents and plugins. The [Extensions view](#which-ones-are-yours) then lists them under **Created by me** |
@@ -439,7 +460,7 @@ Click the gear to open the settings. They fill the window. Click the gear again,
 
 The version number is in the top right corner of the settings. Click it to open this page in your browser.
 
-**CPU and memory usage** of the whole PC are always shown. They are handy when many sessions are running at once. It's not just the Claude sessions themselves that use them, but also the tools they run and the apps they build and test. The numbers turn orange from 75% and red from 90%. If the memory is nearly full, closing sessions or programs you don't need frees some. Task Manager may show a somewhat different CPU number, because it also takes the processor's current speed into account.
+**CPU and memory usage** of the whole PC are always shown. They are handy when many sessions are running at once. It's not just the Claude sessions themselves that use them, but also the tools they run and the apps they build and test. The numbers turn orange from 75% and red from 90%. If the memory is nearly full, closing sessions or programs you don't need frees some. Task Manager may show a different CPU number, often a higher one, because it also takes the processor's [current speed](#is-the-processor-running-at-full-speed) into account.
 
 ![Vital Signs Strip window in light colours](images/light-theme.png)
 
@@ -484,6 +505,7 @@ What the app stores on your PC is listed under [Technical details](#what-the-app
 | Problem | What to do |
 |---|---|
 | The window is gone | Click the round icon next to the clock, or start the app again |
+| The strip is gone | Right-click the round icon next to the clock. If **Hide strip** has a tick, choose it to bring the strip back |
 | A keyboard shortcut does nothing | Another program may be using it. Choose the other pair in the settings |
 | Clicking a session shows the terminal but not the right tab | The app recognises a tab the first time it sees the session's name as the tab's title. This fails if two tabs have the same title, or if you renamed the tab before that |
 | A session doesn't show the colour of its tab | The app first has to recognise the tab, see the line above. While the terminal is minimized or in full screen, a new colour can't be seen. With your own theme for Windows Terminal that colours all tabs, the colours in the list can be wrong |
@@ -492,7 +514,7 @@ What the app stores on your PC is listed under [Technical details](#what-the-app
 | Clicking a desktop session opens the app but not that session | Pick the session in the app yourself, and check for updates of both apps. The link that opens a session belongs to the desktop app and may change |
 | A session uses Chrome, but a click on the globe doesn't find its tab | An update of Chrome or of the extension may have changed the names the app looks for. Look in Chrome for the group of tabs called *Claude* |
 | A program in the process list won't stop | It runs with administrator rights, or Windows needs it. Use Task Manager if you have to |
-| The strip covers something | Drag it aside, or right-click the round icon and choose **Show window**, then close the window with `X` |
+| The strip covers something | Drag it aside, or right-click the round icon next to the clock and choose **Hide strip** |
 | The app says that something went wrong, or closes with a message | Start it again if it closed. The details are in `errors.log`, see [What the app stores on your PC](#what-the-app-stores-on-your-pc) |
 | The app says that a file with your settings or categories is damaged | It goes on without them. Before it saves new ones, it copies the damaged file to one with `.damaged` at the end of its name |
 
@@ -516,7 +538,7 @@ If the notes say that a session has used Chrome, the app also reads the names of
 
 Windows Terminal doesn't tell other programs which colours its tabs have. So while the list of sessions is open, the app asks Windows for a picture of the row of tabs, which also works if the terminal is covered by other windows. It compares one line of points above the titles with the last look. Only if that line has changed does it ask the terminal for the places of its tabs and read their colours. A tab that is not selected is drawn paler, and the app calculates the real colour from that.
 
-The app is written in C# with .NET 10 and WPF, and uses no other packages. For the process list it asks Windows which programs are running and how much processor time and memory each has used. While the strip or the sessions are shown, it does that every 10 seconds, so that the list has values as soon as you open it. Nothing of this is measured while the app is only an icon in the tray or the PC is locked. While it is locked, the app also looks for sessions only once a minute. When the app starts as the strip, it prepares the full window out of sight, so that the first click opens it quickly.
+The app is written in C# with .NET 10 and WPF, and uses no other packages. For the process list it asks Windows which programs are running and how much processor time and memory each has used. While the strip or the sessions are shown, it does that every 10 seconds, so that the list has values as soon as you open it. The speed of the processor, its power and the temperature come from Windows' performance counters, and the power mode and the battery from Windows' power functions, at the same pace. Nothing of this is measured while the app is only an icon in the tray or the PC is locked. While it is locked, the app also looks for sessions only once a minute. When the app starts as the strip, it prepares the full window out of sight, so that the first click opens it quickly.
 
 ### What the app stores on your PC
 

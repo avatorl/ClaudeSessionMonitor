@@ -22,6 +22,20 @@ if (args is ["skills" or "agents" or "plugins", ..])
 if (args is ["servers"]) { McpTests.ShowLive(); return 0; }
 // "-- tabs" shows the colours of the real terminal tabs for 20 seconds, and the time per look. It only reads.
 if (args is ["tabs"]) { TabTests.ShowLive(); return 0; }
+// "-- speed" shows for 20 seconds what the line about the processor's speed says on this PC, and the time per look. It only reads.
+if (args is ["speed"])
+{
+    using var meter = new CpuSpeedMeter();
+    var cpu = new CpuMeter();
+    for (int i = 0; i <= 20; i++, Thread.Sleep(1000))
+    {
+        var watch = Stopwatch.StartNew();
+        var now = meter.Read(cpu.Measure());
+        Console.WriteLine($"{watch.Elapsed.TotalMilliseconds,6:0.0} ms  CPU {now.Use,3}%  {now.Spoken}");
+        if (i is 1 or 20) Console.WriteLine("\n" + now.Explanation + "\n");
+    }
+    return 0;
+}
 // "-- browser" shows Claude's groups of tabs in the real Chrome; "-- chrome <number>" is for a Chrome started only for a test.
 if (args is ["browser"]) { BrowserTests.ShowLive(); return 0; }
 if (args is ["chrome", var chromePid]) { BrowserTests.Drive(int.Parse(chromePid)); return 0; }
@@ -66,6 +80,7 @@ try
     TestUnreadableFile();
     TestManyAgents();
     TestCpuMeter();
+    TestCpuSpeed();
     TestMemoryMeter();
     TestSoundSwitch();
     TestRecentFolders();
@@ -400,6 +415,53 @@ void TestCpuMeter()
     Check(After(2500, 8000) == null, "processor: no time passed");
     meter.Reset();
     Check(readings == 5 && After(9000, 20000) == null && After(9250, 21000) == 75, "processor: starts afresh after a pause");
+}
+
+// What the line about the processor's speed and its note say, in every case, and when the processor counts as held back.
+void TestCpuSpeed()
+{
+    // Numbers are written as on this PC, so the comparison must not depend on its decimal sign.
+    static string Plain(string text) => text.Replace(',', '.').Replace('\u00A0', ' ');
+    var full = new CpuSpeed(1.95, 2.304, 20) { Mode = PowerMode.BestPerformance, Source = new(true, 83, 42, 50, 0), Watts = 9.52, Celsius = 81.2 };
+    Check(Plain(full.Line) == "4.5 GHz  ·  Best performance" && Plain(full.Spoken) == "4.5 GHz  ·  Best performance  ·  Plugged in", "speed: the normal line");
+    Check(CpuSpeed.BatterySign(0) == "\uE850" && CpuSpeed.BatterySign(52) == "\uE855" && CpuSpeed.BatterySign(94) == "\uE859" && CpuSpeed.BatterySign(100) == "\uE83F" && CpuSpeed.BatterySign(null) == "\uE996", "speed: the sign of the battery shows its level");
+    string note = Plain(full.Explanation);
+    Check(note.StartsWith("Fast: 2.0 times its base speed of 2.3 GHz.") || note.StartsWith("Fast: 1.9 times its base speed of 2.3 GHz."), "speed: above the base speed");
+    Check(note.Contains("Power mode: Best performance") && note.Contains("Plugged in. battery 83% (42 of 50 Wh). not charging") && note.Contains("uses 9.5 W") && note.Contains("about 81 °C"), "speed: the facts in the note");
+    Check((full with { Speed = 1.0 }).Explanation.StartsWith("Normal speed"), "speed: at the base speed");
+    Check((full with { Speed = 0.35 }).Explanation.Contains("This is normal"), "speed: slow with little to do is normal");
+    Check((full with { Speed = 0.6, Use = 90 }).Explanation.Contains("at the moment"), "speed: slow and busy for a moment is no warning yet");
+    Check(Plain(new CpuSpeed(null, 2.3, null).Line) == "– GHz" && new CpuSpeed(null, 2.3, null).Explanation.StartsWith("The processor's speed is being measured"), "speed: not known yet, and nothing else known");
+    Check((full with { Speed = null, Measurable = false }).Explanation.StartsWith("Windows doesn't tell the processor's speed"), "speed: a PC that doesn't tell it");
+
+    // The reasons, the surest first.
+    var held = full with { Speed = 0.6, Use = 90, HeldBack = true };
+    Check(Plain(held.Line) == "Held back: 1.4 GHz  ·  Best performance" && held.Explanation.Contains("Windows doesn't tell why"), "speed: held back for an unknown reason");
+    Check((held with { Celsius = 95 }).Explanation.Contains("Heat is the probable"), "speed: held back while hot");
+    Check((held with { Celsius = 95, Mode = PowerMode.BestEfficiency }).Explanation.Contains("\"Best power efficiency\" is the probable"), "speed: held back by the power mode");
+    Check((held with { LimitedByHeat = true, Mode = PowerMode.EnergySaver }).Explanation.Contains("Windows says that this is because of heat"), "speed: held back by heat, says Windows");
+    Check((held with { Source = new(false, 40, 20, 50, -12) }) is var away && Plain(away.Spoken).EndsWith("On battery") && away.Explanation.Contains("may be the reason") && away.Explanation.Contains("On battery, 40% (20 of 50 Wh), using 12 W"), "speed: held back on battery");
+    Check((full with { Source = new(true, 60, null, null, 30) }).Explanation.Contains("battery 60%, charging with 30 W") && !(full with { Source = null }).Spoken.Contains("Plugged"), "speed: charging, and a PC without a battery");
+
+    // Busy and slow has to last, without a break.
+    var watch = new SlowWatch();
+    var second = TimeSpan.FromSeconds(1);
+    Check(!watch.Add(90, 0.6, second * 4) && !watch.Add(90, 1.2, second) && !watch.Add(90, 0.6, second * 4) && watch.Add(90, 0.6, second), "speed: held back only after five seconds on end");
+    Check(!watch.Add(40, 0.6, second * 60) && !watch.Add(90, null, second * 60) && !watch.Add(null, 0.6, second * 60), "speed: never held back with little to do or without a value");
+    Check(watch.Add(50, 0.94, second * 10) && !watch.Add(50, 0.95, second * 10), "speed: the limits of busy and slow");
+
+    Check(CpuSpeedMeter.PackagePower([("RAPL_Package0_PKG", 9515), ("RAPL_Package0_PP0", 7516), ("_Total", 0)]) == 9.515 && CpuSpeedMeter.PackagePower([]) == null, "speed: the power of the whole chip only");
+    Check(CpuSpeedMeter.Warmest([("a", 3542), ("b", 3010), ("c", 0)]) is > 81 and < 81.1 && CpuSpeedMeter.Warmest([("b", 3010)]) == null, "speed: sensors without a sensible value are left out");
+    Check(CpuSpeedMeter.WithEnergy(new(true, 50), 50490, 41980, int.MinValue) is { Full: 50.49, Left: 41.98, Watts: null } && CpuSpeedMeter.WithEnergy(new(true, 50), 100, 50, 0).Full == null, "speed: unknown amounts of the battery are left out");
+
+    // The real one: whatever this PC tells has to make sense.
+    using var meter = new CpuSpeedMeter();
+    Check(meter.Read(null).Speed == null, "speed: nothing to compare the first time");
+    Thread.Sleep(1000);
+    var real = meter.Read(50);
+    Check(!real.Measurable || real is { Speed: > 0.05 and < 5, BaseGhz: > 0.5 and < 8 }, "speed: Windows' own value makes sense");
+    meter.Reset();
+    Check(meter.Read(50).Speed == null, "speed: starts afresh after a pause");
 }
 
 // The memory use Windows reports.

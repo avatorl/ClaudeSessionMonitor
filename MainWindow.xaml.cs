@@ -58,6 +58,8 @@ public partial class MainWindow : Window
     // The processor and memory use of the whole PC that belongs to the values, in percent.
     private int? _totalCpu, _totalMemory;
     private GpuTotals? _totalGpu;
+    // How fast the processor runs. Empty until the first result.
+    private CpuSpeed? _speed;
     // The memory of the whole PC, in bytes.
     private static long PcMemory => GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
     // The line for the use that belongs to no process.
@@ -172,12 +174,23 @@ public partial class MainWindow : Window
         return IntPtr.Zero;
     }
 
-    // Closing the window only hides it; the app stays next to the clock until "Exit" is chosen there.
-    // This also runs when the app ends, so the last place is remembered then too.
+    // The window has no close button, but Windows can still ask it to close, with Alt+F4 or from the taskbar. That collapses it
+    // to the strip, like every other way; only "Exit" next to the clock ends the app.
+    // This also runs when the app ends, so the last place is remembered then too. The strip comes a moment later and not
+    // right here, because an app that is ending never gets to that and so doesn't show it once more.
     protected override void OnClosing(CancelEventArgs e)
     {
         e.Cancel = true;
         Conceal();
+        Dispatcher.BeginInvoke(App.Collapse);
+    }
+
+    // Says what the collapse button does: without the strip, only the icon next to the clock is left.
+    public void ShowCollapseTip()
+    {
+        bool hidden = Settings.Current.HideStrip;
+        CollapseButton.ToolTip = hidden ? "Hide the window (Esc). The icon next to the clock opens it again." : "Collapse to a strip (Esc)";
+        System.Windows.Automation.AutomationProperties.SetName(CollapseButton, hidden ? "Hide the window" : "Collapse to strip");
     }
 
     // Hides the window and remembers where it was.
@@ -1516,7 +1529,7 @@ public partial class MainWindow : Window
     }
 
     // The use of the whole PC in words, for a window too narrow for the pies.
-    private string WholePc => $"Whole PC: CPU {(_totalCpu is { } cpu ? $"{cpu}%" : "–")}, RAM {(_totalMemory is { } memory ? $"{memory}%" : "–")}";
+    private string WholePc => $"Whole PC: CPU {(_totalCpu is { } cpu ? $"{cpu}%" : "–")}{(_speed is { Speed: not null } speed ? $" ({speed.Short})" : "")}, RAM {(_totalMemory is { } memory ? $"{memory}%" : "–")}";
 
     // The use of the graphics processor in whole percent.
     private int? GpuPercent => _totalGpu is { } gpu ? (int)Math.Round(gpu.Percent) : null;
@@ -1532,7 +1545,7 @@ public partial class MainWindow : Window
     }
 
     // Draws the pies above the process list. No value means "not known yet", or for the graphics processor also "not wanted".
-    public void ShowPies(int? cpu, int? memory, GpuTotals? gpu = null)
+    public void ShowPies(int? cpu, int? memory, GpuTotals? gpu = null, CpuSpeed? speed = null)
     {
         if (Paused) return;
         ShowPie(CpuPie, CpuSlice, CpuPieValue, cpu);
@@ -1542,8 +1555,30 @@ public partial class MainWindow : Window
         double gigabytes = PcMemory / (1024.0 * 1024 * 1024);
         MemoryGigabytes.Text = memory is { } share ? $"{share / 100.0 * gigabytes:0}/{gigabytes:0} GB" : "";
         (_totalCpu, _totalMemory) = (cpu, memory);
+        ShowSpeed(speed);
         ShowGpuPies(gpu);
         Render();
+    }
+
+    // The line below the pies: how fast the processor runs, the power mode and the power source. It is quiet grey, and orange
+    // only while the processor is held back, which it then also says in words.
+    private void ShowSpeed(CpuSpeed? speed)
+    {
+        _speed = speed;
+        SpeedLine.Visibility = speed == null ? Visibility.Collapsed : Visibility.Visible;
+        if (speed == null) return;
+        SpeedText.Text = speed.Line + (speed.Source != null ? "  ·  " : "");
+        Plug.Visibility = speed.Source is { PluggedIn: true } ? Visibility.Visible : Visibility.Collapsed;
+        Battery.Visibility = speed.Source is { PluggedIn: false } ? Visibility.Visible : Visibility.Collapsed;
+        Battery.Text = CpuSpeed.BatterySign(speed.Source?.Percent);
+        // Screen readers get words instead of the sign.
+        AutomationProperties.SetName(SpeedLine, speed.Spoken);
+        if (speed.HeldBack) SpeedLine.Foreground = Theme.Ink(Tone.NeedsYou);
+        else SpeedLine.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        (SpeedMeaning.Text, SpeedAbout.Text, SpeedFacts.Text) = (speed.Meaning, speed.About, speed.Facts);
+        // A part without a text takes no room.
+        foreach (var part in new[] { SpeedAbout, SpeedFacts }) part.Visibility = part.Text == "" ? Visibility.Collapsed : Visibility.Visible;
+        AutomationProperties.SetHelpText(SpeedLine, speed.Explanation);
     }
 
     // The two pies of the graphics processor. They have no grey part, because the lines of the list don't add up to them.
@@ -1787,7 +1822,6 @@ public partial class MainWindow : Window
     private void SoundClicked(object sender, RoutedEventArgs e) => App.SwitchSound();
     private void SettingsClicked(object sender, RoutedEventArgs e) => ToggleSettings();
     private void CollapseClicked(object sender, RoutedEventArgs e) => App.Collapse();
-    private void HideClicked(object sender, RoutedEventArgs e) => Conceal();
 
     // The choice buttons carry the name of the setting's value in their Tag.
     private void ThemeChosen(object sender, RoutedEventArgs e) =>

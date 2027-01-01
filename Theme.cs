@@ -147,6 +147,8 @@ public static class Theme
         r["SizeTitle"] = settings.FontSize + 1;
         r["SizeBody"] = settings.FontSize;
         r["SizeSmall"] = settings.FontSize - 2;
+        // Explanations inside a tooltip that only add something.
+        r["SizeNote"] = Math.Max(10, settings.FontSize - 4);
         r["SizePieRingNote"] = Math.Max(10, settings.FontSize - 4);
         r["StripHeight"] = settings.FontSize * 2;
     }

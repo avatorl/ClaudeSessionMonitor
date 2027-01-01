@@ -26,10 +26,28 @@
             <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Thumb"><Border Background="Transparent" /></ControlTemplate></Setter.Value></Setter>
             <EventSetter Event="DragStarted" Handler="ResizeStarted" /><EventSetter Event="DragDelta" Handler="Resizing" />
         </Style>
-        <!-- The parts of the strip light up under the mouse, to show what a click will open. -->
-        <Style x:Key="Part" TargetType="Border">
-            <Setter Property="Background" Value="Transparent" />
+        <!-- The parts of the strip light up under the mouse, to show what a click will hit: exactly the space between two lines, from the
+             top of the strip to the bottom. So no part has an empty margin; its gaps are inside, as padding. A part that is one button
+             may have more lines inside it, like this one. This is the first part, which begins at the left end of the strip. -->
+        <Style x:Key="FirstPart" TargetType="Border">
+            <Setter Property="Background" Value="Transparent" /><Setter Property="SnapsToDevicePixels" Value="True" />
             <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Hover}" /></Trigger></Style.Triggers>
+        </Style>
+        <!-- Every other part: the line before it, and then the space that lights up. The line itself stays dark, but a click on it counts
+             for this part, so that there is no dead spot. -->
+        <Style x:Key="Part" TargetType="ContentControl">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template"><Setter.Value>
+                <ControlTemplate TargetType="ContentControl">
+                    <DockPanel Background="Transparent" SnapsToDevicePixels="True">
+                        <Border DockPanel.Dock="Left" Width="1" Background="{DynamicResource Line}" Margin="0,7,0,7" />
+                        <Border x:Name="Back" Background="Transparent" Padding="{TemplateBinding Padding}"><ContentPresenter /></Border>
+                    </DockPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Background" Value="{DynamicResource Hover}" /></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value></Setter>
         </Style>
     </Window.Resources>
     <Grid Background="{DynamicResource Tint}" Height="{DynamicResource StripHeight}">
@@ -39,23 +57,16 @@
         <DockPanel>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                 <!-- A click opens the extensions: the skills, agents, plugins and MCP servers. The icon is a piece of a puzzle. -->
-                <Border x:Name="ExtensionsPart" Style="{StaticResource Part}" ToolTip="Click for Extensions: your skills, agents, plugins and MCP servers" AutomationProperties.Name="Extensions">
-                    <StackPanel Orientation="Horizontal">
-                        <Border Width="1" Background="{DynamicResource Line}" Margin="0,7,0,7" />
-                        <TextBlock Text="&#xEA86;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{DynamicResource SizeSmall}" VerticalAlignment="Center" Margin="14,0,14,0" />
-                    </StackPanel>
-                </Border>
+                <ContentControl x:Name="ExtensionsPart" Style="{StaticResource Part}" Padding="14,0,14,0" ToolTip="Click for Extensions: your skills, agents, plugins and MCP servers" AutomationProperties.Name="Extensions">
+                    <TextBlock Text="&#xEA86;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{DynamicResource SizeSmall}" VerticalAlignment="Center" />
+                </ContentControl>
                 <!-- Middle part: a click opens the statistics. -->
-                <Border x:Name="StatisticsPart" Style="{StaticResource Part}" ToolTip="Click for Claude Usage: tokens and cost" AutomationProperties.Name="Claude Usage">
-                    <StackPanel Orientation="Horizontal">
-                        <Border Width="1" Background="{DynamicResource Line}" Margin="0,7,0,7" />
-                        <TextBlock Text="&#xE9D2;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{DynamicResource SizeSmall}" VerticalAlignment="Center" Margin="14,0,14,0" />
-                    </StackPanel>
-                </Border>
+                <ContentControl x:Name="StatisticsPart" Style="{StaticResource Part}" Padding="14,0,14,0" ToolTip="Click for Claude Usage: tokens and cost" AutomationProperties.Name="Claude Usage">
+                    <TextBlock Text="&#xE9D2;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{DynamicResource SizeSmall}" VerticalAlignment="Center" />
+                </ContentControl>
                 <!-- Right part: a click opens the list of processes. -->
-                <Border x:Name="UsagePart" Typography.NumeralAlignment="Tabular" Style="{StaticResource Part}" Padding="8,0,0,0" ToolTip="Click for the list of processes">
+                <ContentControl x:Name="UsagePart" Typography.NumeralAlignment="Tabular" Style="{StaticResource Part}" Padding="10,0,0,0" ToolTip="Click for the list of processes">
                     <StackPanel Orientation="Horizontal">
-                        <Border Width="1" Background="{DynamicResource Line}" Margin="0,7,8,7" />
                         <StackPanel x:Name="Cpu" Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,14,0" Visibility="Collapsed" ToolTip="Processor use of the whole PC">
                             <TextBlock Text="CPU" FontSize="{DynamicResource SizeSmall}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0" />
                             <!-- The invisible widest value reserves the space, so nothing shifts when the number gets longer. -->
@@ -77,18 +88,18 @@
                             <TextBlock x:Name="FrozenCount" FontSize="11" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1.5,0,0" />
                         </Border>
                     </StackPanel>
-                </Border>
+                </ContentControl>
                 <!-- Last part, only there if the plugin that makes the sounds is switched on. A click switches them. Like the
-                     other parts, it has a line before it and lights up from the top of the strip to the bottom. -->
+                     other parts, it has a line before it, and the space after the line lights up. -->
                 <Button x:Name="Sound" Visibility="Collapsed" Click="SoundClicked" Focusable="False">
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
-                            <Border x:Name="Back" Background="Transparent">
-                                <StackPanel Orientation="Horizontal">
-                                    <Border Width="1" Background="{DynamicResource Line}" Margin="0,7,0,7" />
-                                    <TextBlock Text="{TemplateBinding Content}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{DynamicResource SizeSmall}" VerticalAlignment="Center" Margin="14,0,16,0" />
-                                </StackPanel>
-                            </Border>
+                            <StackPanel Orientation="Horizontal" Background="Transparent" SnapsToDevicePixels="True">
+                                <Border Width="1" Background="{DynamicResource Line}" Margin="0,7,0,7" />
+                                <Border x:Name="Back" Background="Transparent" Padding="14,0,16,0">
+                                    <TextBlock Text="{TemplateBinding Content}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="{DynamicResource SizeSmall}" VerticalAlignment="Center" />
+                                </Border>
+                            </StackPanel>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Background" Value="{DynamicResource Hover}" /></Trigger>
                             </ControlTemplate.Triggers>
@@ -97,7 +108,7 @@
                 </Button>
             </StackPanel>
             <!-- Left part: a click opens the list of sessions. -->
-            <Border Style="{StaticResource Part}" Padding="14,0,0,0">
+            <Border Style="{StaticResource FirstPart}" Padding="14,0,0,0">
             <DockPanel>
             <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Typography.NumeralAlignment="Tabular">
                 <!-- A robot tells this strip from the one of the user's other app. It has no colour, because colour means status. -->
