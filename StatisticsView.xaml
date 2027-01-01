@@ -106,6 +106,8 @@
                         <ToggleButton x:Name="TimelineBySession" Style="{StaticResource Card}" Content="By session" Click="TimelineBySessionClicked" />
                     </WrapPanel>
                     <Canvas x:Name="Timeline" Background="Transparent" />
+                    <!-- Keeps anyone from reading the length of a block as hours. -->
+                    <TextBlock Style="{StaticResource Subtitle}" Margin="0,8,0,0" Text="Length shows days, not hours: one day means active on that day, even if only for a few minutes." />
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>
